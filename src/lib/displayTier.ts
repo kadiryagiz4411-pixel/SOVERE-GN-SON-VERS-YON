@@ -37,7 +37,7 @@ function hasAppSumoText(...values: Array<unknown>): boolean {
 }
 
 /**
- * AppSumo package titles are for redeemed licenses only.
+ * Lifetime package titles are for redeemed licenses only.
  * A numeric appsumo_tier of 1 is not enough: standard SaaS rows were backfilled to that value.
  */
 export function hasActiveAppSumoLicense(input: {

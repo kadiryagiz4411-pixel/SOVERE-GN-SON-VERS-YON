@@ -9,12 +9,6 @@ export const CHECKOUT_FALLBACK_URLS = {
   tier3: '/pricing',
 } as const;
 
-export const APPSUMO_PRODUCT_URLS = {
-  tier1: '/pricing',
-  tier2: '/pricing',
-  tier3: '/pricing',
-} as const;
-
 export type AppsumoLtdId = 'appsumo_tier1' | 'appsumo_tier2' | 'appsumo_tier3';
 
 export interface AppsumoLtdTier {
@@ -79,8 +73,4 @@ export function appsumoCreditsForNumericTier(tier: number): number {
   if (tier >= 2) return APPSUMO_MONTHLY_CREDITS[2];
   if (tier >= 1) return APPSUMO_MONTHLY_CREDITS[1];
   return 0;
-}
-
-export function appsumoLtdPriceLabel(_priceUsd: number): string {
-  return 'Included in your plan';
 }

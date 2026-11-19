@@ -47,7 +47,7 @@ export function isSuperAdminUser(user: AuthLike): boolean {
 
 /**
  * Local/dev override: set VITE_UNLOCK_AUTHENTICATED=true to treat any signed-in
- * email as full access. Production AppSumo users are NOT unlocked by default.
+ * email as full access. Production users are NOT unlocked by default.
  */
 export function isAuthenticatedUnlock(email?: string | null): boolean {
   if (!email) return false;

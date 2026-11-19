@@ -28,7 +28,7 @@ const COPY: Record<Exclude<PaywallKind, 'none'>, {
     cta: 'Renew Subscription',
     icon: RefreshCw,
   },
-  appsumo_credits: {
+  lifetime_credits: {
     title: 'Monthly credits reached',
     body: 'Monthly credits reached. They refresh next month, or upgrade for more now.',
     cta: 'Upgrade plan',

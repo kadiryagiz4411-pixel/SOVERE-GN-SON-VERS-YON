@@ -8,7 +8,7 @@
  *   2. profile.is_superadmin === true.
  *   3. profile.tier is 'unlimited' | 'superadmin' | 'enterprise' | 'appsumo_tier3' | 'B2B_ENTERPRISE'.
  *   4. isBYOKActive === true (user is providing their own OpenAI API key).
- *   5. SessionContext reports isByokUnlimited or hasBYOKAccess (Tier-3 AppSumo).
+ *   5. SessionContext reports isByokUnlimited or hasBYOKAccess (Enterprise).
  *
  * HOW TO USE:
  *   const unlimited = isUnlimitedUser(user?.email, profile, isByokUnlimited || hasBYOKAccess);
@@ -75,7 +75,7 @@ export function isUnlimitedUser(
     if (field && UNLIMITED_TIERS.has(field.toLowerCase())) return true;
   }
 
-  // 6. AppSumo Tier 3 (numeric tier >= 3)
+  // 6. Legacy lifetime Enterprise rank (numeric tier >= 3)
   if (Number(profile.appsumo_tier ?? 0) >= 3) return true;
 
   return false;

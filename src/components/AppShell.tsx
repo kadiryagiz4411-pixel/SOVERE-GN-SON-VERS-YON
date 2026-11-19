@@ -278,7 +278,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           <PaywallModal
             open
             kind={resolved.kind}
-            dismissible={resolved.kind === 'appsumo_credits'}
+            dismissible={resolved.kind === 'lifetime_credits'}
           />
         );
       })()}

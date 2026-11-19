@@ -1,5 +1,5 @@
 /**
- * Core AI execution wrapper: monthly credit reset, AppSumo gates, BYOK routing.
+ * Core AI execution wrapper: monthly credit reset, plan gates, BYOK routing.
  */
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileByAuthId, resetMonthlyCreditsIfDue, profileByAuthId } from '@/lib/profileQuery';
@@ -147,7 +147,7 @@ const DEV_TIER_LIMITS: Record<1 | 2 | 3, number> = {
   3: APPSUMO_MONTHLY_CREDITS[3],
 };
 
-/** Development-only: persist AppSumo numeric tier and refresh UI. */
+/** Development-only: persist numeric plan rank and refresh UI. */
 export async function applyDevAppsumoTier(userId: string, tier: 1 | 2 | 3): Promise<void> {
   const limit = DEV_TIER_LIMITS[tier];
   const planTier = tier === 3 ? 'agency' : tier === 2 ? 'pro' : 'starter';

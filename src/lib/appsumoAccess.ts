@@ -1,5 +1,5 @@
 /**
- * AppSumo license → product tier, monthly credits, and feature rank.
+ * Legacy lifetime-license rows → product tier, monthly credits, and feature rank.
  * A bare appsumo_tier of 1 is not a license: standard rows were backfilled to that value.
  * Credits stay 50 / 200 / 1000.
  */

@@ -2,7 +2,7 @@ import { isPaidPlan } from '@/lib/plans';
 import { isAppsumoLtdUser, toAppsumoPlanEnum } from '@/lib/b2bTrial';
 import { isOwnerEmail } from '@/lib/superadmin';
 
-export type PaywallKind = 'none' | 'saas_upgrade' | 'saas_renew' | 'appsumo_credits';
+export type PaywallKind = 'none' | 'saas_upgrade' | 'saas_renew' | 'lifetime_credits';
 
 export interface PaywallInput {
   isOwner?: boolean;
@@ -58,7 +58,7 @@ export function resolvePaywall(input: PaywallInput): { kind: PaywallKind; cta: '
 
   // Lifetime deals never hard-lock. Credits refresh monthly; prompt only at 0.
   if (isAppsumoLifetimeUser(input)) {
-    if (remaining <= 0) return { kind: 'appsumo_credits', cta: 'upgrade' };
+    if (remaining <= 0) return { kind: 'lifetime_credits', cta: 'upgrade' };
     return { kind: 'none', cta: 'upgrade' };
   }
 

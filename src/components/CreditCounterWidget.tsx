@@ -1,7 +1,7 @@
 /**
  * CreditCounterWidget
  * ──────────────────────────────────────────────────────────────────────────────
- * Displays the user's monthly AppSumo credit status.
+ * Displays the user's monthly credit status.
  * Used in the AppShell sidebar (desktop) and mobile header.
  *
  * Variants:
@@ -62,7 +62,7 @@ export function CreditCounterWidget({
 
   const tierName = status?.subscriptionTier || subscriptionTier || 'free';
   const hasCreditPlan = appsumoTier >= 1 || tierName.startsWith('appsumo') || (tierName !== 'free' && tierName !== '');
-  // Don't render for non-AppSumo / non-credit tiers
+  // Don't render for plans with no credit balance
   if (!unlimited && !hasCreditPlan && shownRemaining <= 0) {
     return null;
   }

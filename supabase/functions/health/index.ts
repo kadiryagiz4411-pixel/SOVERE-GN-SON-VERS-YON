@@ -3,7 +3,7 @@
  * GET/POST /functions/v1/health
  *
  * Returns: { status: "healthy", db: true, openai: true, ts: "ISO-string" }
- * Used by Vercel uptime monitors, AppSumo launch health probes, and CI smoke tests.
+ * Used by Vercel uptime monitors and CI smoke tests.
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';

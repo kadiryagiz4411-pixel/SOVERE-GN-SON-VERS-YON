@@ -9,7 +9,7 @@
  * Controls:
  *  - Subscription tier switcher (writes to localStorage → picked up by DevTierOverride)
  *  - BYOK simulation toggle
- *  - AppSumo code redemption test (calls redeem_stacking_code RPC)
+ *  - License code redemption test (calls redeem_stacking_code RPC)
  *
  * How to consume the tier override in hooks/useTierAccess.ts:
  *   const devTier = localStorage.getItem('dev_tier_override');
@@ -301,10 +301,10 @@ export function DevSandbox() {
                 Active override: <span className="text-amber-400 font-mono">{currentTier}</span>
               </p>
               <p className="text-[9px] text-muted-foreground/60">
-                AppSumo DB tier: <span className="text-amber-400 font-mono">{appsumoN || '—'}</span>
+                Lifetime DB rank: <span className="text-amber-400 font-mono">{appsumoN || '—'}</span>
               </p>
               <p className="text-[9px] text-muted-foreground/50 italic">
-                AppSumo buttons update profiles.appsumo_tier immediately.
+                Rank buttons update the lifetime plan columns immediately.
               </p>
             </div>
           </div>

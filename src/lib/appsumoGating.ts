@@ -1,6 +1,6 @@
 /**
- * AppSumo numeric tier gates.
- * Starter (1): ATS and single pitch. Pro (2): advanced match and priority queue. Agency (3): bulk pitch, knowledge base, BYOK.
+ * Numeric plan-rank gates.
+ * Standard (1): ATS and single pitch. Pro (2): advanced match and priority queue. Enterprise (3): bulk pitch, knowledge base, BYOK.
  * Monthly credits stay 50 / 200 / 1000.
  */
 import { APPSUMO_MONTHLY_CREDITS } from '@/config/appsumo';

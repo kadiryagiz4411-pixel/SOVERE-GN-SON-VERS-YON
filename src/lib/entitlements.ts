@@ -59,7 +59,7 @@ export const PLAN_TYPE_TO_TIER: Record<string, PlanTier> = {
   enterprise_plus:'enterprise',
   staffing_agency:'enterprise',
 
-  // AppSumo lifetime tiers — mapped to equivalent Sovereign plan tiers
+  // Legacy lifetime plan_type rows — mapped to equivalent Sovereign plan tiers
   appsumo_tier1:  'standard',   // Starter — 50 credits/mo, B2C extension, CV, proposals, ATS
   starter:        'standard',
   appsumo_tier2:  'pro',        // Pro — 200 credits/mo, advanced match, DNA, priority queue

@@ -4,7 +4,7 @@
  * Monthly credit management engine for Sovereign.
  *
  * Handles:
- *  - AppSumo LTD monthly credit checks (remaining_credits / monthly_credit_limit)
+ *  - Monthly credit checks (remaining_credits / monthly_credit_limit)
  *  - Lazy credit reset when credit_reset_date has passed
  *  - Annual plans: remaining_credits + monthly_credit_limit (capped at 2× limit)
  *  - Monthly plans: unused credits expire (overwrite remaining_credits)
@@ -40,14 +40,6 @@ export interface CreditStatus {
   isByokUnlimited: boolean;
 }
 
-export interface RedeemResult {
-  success: boolean;
-  message: string;
-  newTier?: string;
-  monthlyLimit?: number;
-  /** Raw tier string from the redeemed code ('tier1'|'tier2'|'b2b_tier') */
-  codeTier?: string;
-}
 
 // ─── Fetch current credit status ──────────────────────────────────────────────
 
@@ -63,7 +55,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
         remainingCredits: OWNER_PRIVILEGES.credits_remaining,
         monthlyLimit: OWNER_PRIVILEGES.monthly_credit_limit,
         resetDate: null,
-        subscriptionTier: 'appsumo_tier3',
+        subscriptionTier: 'enterprise',
         isExhausted: false,
         usagePct: 100,
         colorClass: 'text-emerald-400',
@@ -144,7 +136,7 @@ export async function hasEnoughCredits(userId: string, amount = COST_PER_ACTION)
 
   const status = await fetchCreditStatus(userId);
   if (!status) return false;
-  // isByokUnlimited is also set for AppSumo Tier 3 + encrypted DB key
+  // isByokUnlimited is also set for Enterprise + encrypted DB key
   if (status.isByokUnlimited) return true;
   return status.remainingCredits >= amount;
 }
@@ -190,7 +182,7 @@ export async function deductCredit(userId: string, amount = COST_PER_ACTION): Pr
   }
 }
 
-// ─── BYOK & AppSumo enforcement ──────────────────────────────────────────────
+// ─── BYOK enforcement ────────────────────────────────────────────────────────
 
 export interface ByokStatus {
   /** True when credits should be bypassed entirely */
@@ -206,7 +198,7 @@ export interface ByokStatus {
  * Priority:
  *   1. Dev sandbox simulation (localStorage dev_byok_simulate=true)
  *   2. profile.custom_openai_key present
- *   3. profile.byok_unlocked === true (granted by 3+ AppSumo code stacking)
+ *   3. profile.byok_unlocked === true
  *   4. Platform VITE_OPENAI_API_KEY (credits apply)
  */
 export async function resolveByokStatus(userId: string): Promise<ByokStatus> {
@@ -259,88 +251,6 @@ export async function deductCreditOrBypass(
   }
   const result = await deductCredit(userId, amount);
   return { ...result, bypassedViaByok: false };
-}
-
-// ─── AppSumo code redemption ──────────────────────────────────────────────────
-
-const REDEEM_MESSAGES: Record<string, string> = {
-  ok:               'Code activated. Your monthly credits are now live.',
-  invalid_code:     'Invalid code. Please check for typos and try again.',
-  already_redeemed: 'This code has already been used by another account.',
-  already_has_plan: 'You already have an active paid plan.',
-  disabled:         'This code has been disabled. Please contact support.',
-};
-
-/** Pass English redeem copy through. Map leftover Turkish database text. */
-function toEnglishRedeemCopy(raw: string, fallback: string): string {
-  const text = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (!text) return fallback;
-  if (/oturum gerekli|giri[sş]\s*yap/i.test(text)) return 'Sign in to redeem your code.';
-  if (/süresi dol/i.test(text)) return 'This code has expired.';
-  if (/kullanılmış/i.test(text)) return 'This code has already been used.';
-  if (/geçersiz/i.test(text)) return 'This code is not valid. Check it and try again.';
-  if (/[ğüşıöçĞÜŞİÖÇ]/.test(text)) return fallback;
-  return text;
-}
-
-export async function redeemAppSumoCode(
-  code: string,
-  _userId?: string,
-): Promise<RedeemResult> {
-  try {
-    const normalized = code.trim().toUpperCase();
-    const { data: authData } = await supabase.auth.getSession();
-    if (!authData.session?.user) {
-      return { success: false, message: 'Sign in to redeem your code.' };
-    }
-    const { data, error } = await supabase.rpc('redeem_appsumo_code', {
-      code_input: normalized,
-    });
-
-    if (error) {
-      const raw = error.message || '';
-      return { success: false, message: toEnglishRedeemCopy(raw, 'This code could not be redeemed. Please try again.') };
-    }
-
-    const payload = (typeof data === 'object' && data !== null ? data : {}) as {
-      success?: boolean;
-      error?: string;
-      tier?: string;
-      tier_label?: string;
-      monthly_limit?: number;
-      message?: string;
-    };
-
-    if (payload.success === false) {
-      return {
-        success: false,
-        message: toEnglishRedeemCopy(payload.message || '', 'This code could not be redeemed. Please try again.'),
-      };
-    }
-
-    const tier = payload.tier || 'tier_1';
-    const uiTier =
-      tier === 'tier_3' ? 'appsumo_b2b'
-      : tier === 'tier_2' ? 'appsumo_tier2'
-      : 'appsumo_tier1';
-    const label = payload.tier_label || (tier === 'tier_3' ? 'Enterprise' : tier === 'tier_2' ? 'Pro' : 'Standard');
-    const message = toEnglishRedeemCopy(payload.message || '', `${label} is now active.`);
-
-    try {
-      window.dispatchEvent(new CustomEvent('sovereign:profile-updated'));
-    } catch { /* ignore */ }
-
-    return {
-      success: true,
-      message,
-      newTier: uiTier,
-      monthlyLimit: Number(payload.monthly_limit ?? 50),
-      codeTier: tier,
-    };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Network error. Please check your connection.';
-    return { success: false, message: msg };
-  }
 }
 
 // ─── UI helpers ───────────────────────────────────────────────────────────────
