@@ -44,7 +44,7 @@ export function AccountEnginePanel({ userId }: { userId: string }) {
         <div>
           <p className="text-sm font-semibold text-foreground">Upgrade plan</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Opens a secure Polar checkout with your account email for webhook matching.
+            Opens a secure checkout with your account email for payment matching.
           </p>
         </div>
         <CheckoutButton href={upgradeHref} planId="elite" billingCycle="monthly" className="w-full">

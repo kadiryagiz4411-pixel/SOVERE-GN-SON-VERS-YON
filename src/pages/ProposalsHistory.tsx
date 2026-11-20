@@ -5,8 +5,7 @@ import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { useProfile } from '@/hooks/useProfile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { getPresetAvatarData } from '@/components/profile/AvatarUpload';
+import { UserAvatar } from '@/components/profile/UserAvatar';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { User } from '@supabase/supabase-js';
@@ -26,7 +25,6 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
-  User as UserIcon,
   Settings,
   TrendingUp,
   Clock,
@@ -56,16 +54,6 @@ const ProposalsHistory = () => {
   const [downloadsUsed, setDownloadsUsed] = useState(() => getDownloadsUsedToday());
 
   const { profile } = useProfile(user);
-
-  const getInitials = (name: string | null) => {
-    if (!name) return '';
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -249,28 +237,14 @@ const ProposalsHistory = () => {
         {/* Profile Summary Card */}
         <div className="rounded-xl border border-border bg-card p-6 mb-8">
           <div className="flex flex-col sm:flex-row items-center gap-6">
-            {/* Avatar - supports presets */}
-            {(() => {
-              const presetData = getPresetAvatarData(profile?.avatar_url || null);
-              return presetData ? (
-                <div
-                  className={`w-20 h-20 rounded-full flex items-center justify-center text-3xl border-4 border-primary/20 ${presetData.animation}`}
-                  style={{ backgroundColor: presetData.bg }}
-                >
-                  {presetData.emoji}
-                </div>
-              ) : (
-                <Avatar className="w-20 h-20 border-4 border-primary/20">
-                  <AvatarImage
-                    src={profile?.avatar_url || undefined}
-                    alt={profile?.full_name || 'Profile'}
-                  />
-                  <AvatarFallback className="text-xl bg-primary/10 text-primary">
-                    {getInitials(profile?.full_name) || <UserIcon className="w-8 h-8" />}
-                  </AvatarFallback>
-                </Avatar>
-              );
-            })()}
+            <UserAvatar
+              name={profile?.full_name}
+              email={user?.email}
+              src={profile?.avatar_url}
+              size="lg"
+              frameClassName="border-4 border-primary/20"
+              alt={profile?.full_name || 'Profile'}
+            />
             
             <div className="flex-1 text-center sm:text-left">
               <h2 className="text-xl font-semibold text-foreground">

@@ -36,7 +36,7 @@ export function InvoiceRequestModal({
             Tax Invoice / Company Details
           </DialogTitle>
           <DialogDescription>
-            Official PDF invoices are issued by Polar. Add your company name, VAT / Tax ID,
+            Official PDF invoices are issued by the payment processor. Add your company name, VAT / Tax ID,
             and billing address in the customer portal, then download invoices instantly.
           </DialogDescription>
         </DialogHeader>
@@ -61,7 +61,7 @@ export function InvoiceRequestModal({
             <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City, Country" />
           </div>
           <p className="text-xs text-muted-foreground">
-            These fields are a checklist. Polar stores the legal billing identity used on PDFs.
+            These fields are a checklist. The payment processor stores the legal billing identity used on PDFs.
             Click continue to open the portal and save them there.
           </p>
         </div>

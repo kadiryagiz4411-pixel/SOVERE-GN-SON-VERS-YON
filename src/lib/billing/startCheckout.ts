@@ -1,5 +1,5 @@
 /**
- * Ask the server to mint a Polar hosted checkout that carries user_id.
+ * Ask the server to mint a hosted checkout that carries user_id.
  */
 export async function createHostedCheckout(opts: {
   userId?: string | null;

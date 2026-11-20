@@ -32,6 +32,8 @@ import { QuickNavUpload } from '@/components/upload/QuickNavUpload';
 import { SidebarNav } from '@/components/layout/Sidebar';
 import { ExtensionReadyWidget } from '@/components/extension/ExtensionReadyWidget';
 import { Footer } from '@/components/Footer';
+import { UserAvatar } from '@/components/profile/UserAvatar';
+import { useProfile } from '@/hooks/useProfile';
 
 const AppShellPresenceContext = createContext(false);
 
@@ -117,11 +119,22 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
     b2bSubscriptionStatus,
   } = session;
   const { isAdmin } = useAdmin(user);
+  const { profile } = useProfile(user);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const access = useTierAccess();
   const planState = usePlan();
   const b2bTrial = useB2BTrial();
   const [lockModal, setLockModal] = useState<{ featureName: string; required: AccessTier } | null>(null);
+
+  const displayName =
+    (typeof profile?.full_name === 'string' && profile.full_name.trim()) ||
+    String(user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? '').trim() ||
+    (user?.email ? user.email.split('@')[0] : '') ||
+    'Account';
+  const avatarSrc =
+    (typeof profile?.avatar_url === 'string' && profile.avatar_url.trim()) ||
+    String(user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? '').trim() ||
+    null;
 
   const isSuperAdmin =
     user?.email === OWNER_EMAIL ||
@@ -352,6 +365,23 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
 
         {/* Bottom */}
         <div className="p-3 border-t border-border space-y-2">
+          {user && (
+            <Link
+              to="/profile"
+              className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3 py-2.5 transition-colors hover:border-zinc-700"
+            >
+              <UserAvatar
+                name={displayName}
+                email={user.email}
+                src={avatarSrc}
+                size="sm"
+                frameClassName="border-zinc-800"
+              />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-100">
+                {displayName}
+              </span>
+            </Link>
+          )}
           <LanguageSelector />
           {user ? (
           <button
@@ -386,6 +416,20 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            {user && (
+              <Link to="/profile" className="flex items-center gap-2">
+                <UserAvatar
+                  name={displayName}
+                  email={user.email}
+                  src={avatarSrc}
+                  size="xs"
+                  frameClassName="border-zinc-800"
+                />
+                <span className="hidden max-w-[7rem] truncate text-xs font-medium text-zinc-200 sm:inline">
+                  {displayName}
+                </span>
+              </Link>
+            )}
             <LanguageSelector />
           </div>
         </div>

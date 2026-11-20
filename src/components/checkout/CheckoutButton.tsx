@@ -4,14 +4,11 @@ import { cn } from '@/lib/utils';
 import { buttonVariants, type ButtonProps } from '@/components/ui/button';
 import { useSession } from '@/contexts/SessionContext';
 import {
-  attachAffiliateTracking,
   attachCheckoutIdentity,
   getBillingFallbackUrl,
-  isBrokenCheckoutUrl,
   parseCheckoutTarget,
-  sanitizeCheckoutUrl,
 } from '@/lib/checkout';
-import { createHostedCheckout } from '@/lib/billing/startCheckout';
+import { openCheckout, startCheckout } from '@/services/billing';
 import { getGuestState } from '@/lib/guestMode';
 
 export function openHostedCheckout(
@@ -19,16 +16,10 @@ export function openHostedCheckout(
   userEmail?: string | null,
   userId?: string | null,
 ): void {
-  const safeBase = isBrokenCheckoutUrl(checkoutUrl) ? getBillingFallbackUrl() : sanitizeCheckoutUrl(checkoutUrl);
-  const enrichedUrl = attachAffiliateTracking(attachCheckoutIdentity(safeBase, userEmail, userId));
-  const finalUrl = /^https?:\/\//i.test(enrichedUrl)
-    ? enrichedUrl
-    : (enrichedUrl.startsWith('/') ? enrichedUrl : getBillingFallbackUrl());
-
   try {
-    window.open(finalUrl, '_blank', 'noopener,noreferrer');
+    openCheckout({ checkoutUrl, email: userEmail, userId });
   } catch (err) {
-    console.error('[Checkout] Open failed', err, { finalUrl });
+    console.error('[Checkout] Open failed', err);
     toast.error('Could not open checkout. Please disable your ad blocker and try again.');
   }
 }
@@ -62,7 +53,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
-      void createHostedCheckout({
+      void startCheckout({
         userId: user?.id,
         email: user?.email,
         planId: resolvedPlanId,

@@ -1,7 +1,7 @@
 /**
- * Polar checkout plan mapping.
- * Dollar prices stay in src/config/pricing.ts — this file only maps checkout.
- * Hosted checkout is minted by POST /api/billing/checkout (Polar.sh).
+ * Checkout plan mapping.
+ * Dollar prices stay in src/config/pricing.ts. This file only maps checkout.
+ * Hosted checkout is minted by POST /api/billing/checkout.
  */
 
 import { getBillingFallbackUrl, sanitizeCheckoutUrl } from '@/lib/checkout';

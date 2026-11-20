@@ -1,5 +1,5 @@
 /**
- * In-app upgrade modal for Polar subscription plans.
+ * In-app upgrade modal for subscription plans.
  */
 import { useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -52,7 +52,7 @@ export function PricingModal({ open, onClose, currentTier }: PricingModalProps) 
         <div className="p-6 border-b border-border">
           <h2 className="text-xl font-bold text-foreground">Upgrade Sovereign</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Choose a monthly plan. Checkout is processed securely by Polar.
+            Choose a monthly plan. Checkout is processed securely.
           </p>
         </div>
         <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-3">

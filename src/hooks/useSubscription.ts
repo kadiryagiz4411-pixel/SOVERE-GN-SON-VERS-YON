@@ -1,5 +1,5 @@
 /**
- * useSubscription — pause / resume / portal for Polar subscriptions.
+ * useSubscription — pause / resume / portal for subscriptions.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";

@@ -120,13 +120,13 @@ const ALL_COMPANIES = [
     logo: '📧',
   },
   {
-    name: 'Polar',
+    name: 'Linear',
     role: 'Frontend Developer',
     location: 'Remote (Global)',
     pct: 60,
-    reason: { en: 'Your e-commerce checkout flow experience and payment UI knowledge are exactly what they need.', tr: 'E-ticaret ödeme akışı deneyimin ve ödeme UI bilgin tam aradıkları şey.' },
+    reason: { en: 'Your product UI work and component systems map cleanly to their roadmap tools team.', tr: 'Ürün UI işlerin ve bileşen sistemlerin, yol haritası araçları ekiplerine uyuyor.' },
     action: { en: 'Review and apply', tr: 'İncele ve başvur' },
-    logo: '🍋',
+    logo: '◈',
   },
   {
     name: 'Planetscale',

@@ -648,7 +648,7 @@ const DemoPage = () => {
           <section className="mt-12 rounded-2xl border border-amber-400/30 bg-gradient-to-br from-zinc-900 to-zinc-950 p-8 md:p-10 text-center shadow-[0_0_48px_rgba(245,158,11,0.12)]">
             <h2 className="text-3xl font-semibold text-zinc-50">Keep the next proposal and CV on your account.</h2>
             <p className="mt-3 mx-auto max-w-2xl text-base leading-relaxed text-zinc-300">
-              Create a free account to claim your proposal and CV credits, then upgrade on Polar when you are ready.
+              Create a free account to claim your proposal and CV credits, then upgrade when you are ready.
             </p>
             <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link to="/auth?mode=signup">

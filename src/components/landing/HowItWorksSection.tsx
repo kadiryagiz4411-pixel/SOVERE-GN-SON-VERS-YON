@@ -4,19 +4,19 @@ const STEPS = [
   {
     step: '01',
     icon: Target,
-    title: 'Enter Role + Target',
+    title: 'Enter role and target',
     description: 'Paste the job listing or select your freelance platform and profession.',
   },
   {
     step: '02',
     icon: Cpu,
-    title: 'Analyze & Optimize',
-    description: 'Our engine matches your profile against the role, platform, and competition level.',
+    title: 'Analyze and optimize',
+    description: 'The engine matches your profile against the role, platform, and competition level.',
   },
   {
     step: '03',
     icon: Award,
-    title: 'Get Score & Apply Smarter',
+    title: 'Score and apply',
     description: 'See your acceptance probability, improvement suggestions, and apply with confidence.',
   },
 ];

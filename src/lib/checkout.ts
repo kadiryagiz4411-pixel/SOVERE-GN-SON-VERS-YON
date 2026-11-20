@@ -1,5 +1,5 @@
 /**
- * Hosted checkout URL helpers. Payment is Polar.sh only (Stripe-backed).
+ * Hosted checkout URL helpers. Processor host allowlist is configured below.
  */
 
 const AFFILIATE_QUERY_KEYS = ['aff', 'via', 'aff_ref', 'ref', 'code'] as const;

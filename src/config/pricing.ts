@@ -1,7 +1,7 @@
 /**
  * Sovereign Pricing Configuration — v4
  * Single source of truth for pricing tiers and feature lists.
- * Checkout is minted by Polar.sh via POST /api/billing/checkout.
+ * Checkout is minted via POST /api/billing/checkout.
  */
 
 import { createCheckout, type CheckoutPlanId } from "./plans";

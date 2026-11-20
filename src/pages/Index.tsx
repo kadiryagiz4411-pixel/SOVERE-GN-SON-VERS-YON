@@ -17,6 +17,7 @@ import { PlanShowcaseSection } from '@/components/landing/PlanShowcaseSection';
 import { ReviewsSection } from '@/components/landing/ReviewsSection';
 import { PricingSection } from '@/components/landing/PricingSection';
 import { ExtensionDownloadSection } from '@/components/landing/ExtensionDownloadSection';
+import { FaqSection } from '@/components/landing/FaqSection';
 import { FreelancePlatformSection } from '@/components/landing/FreelancePlatformSection';
 import { AnimatedSection } from '@/components/landing/AnimatedSection';
 import { useSession } from '@/contexts/SessionContext';
@@ -101,6 +102,9 @@ const Index = () => {
           </AnimatedSection>
           <AnimatedSection delay={0.1}>
             <ExtensionDownloadSection />
+          </AnimatedSection>
+          <AnimatedSection delay={0.1}>
+            <FaqSection />
           </AnimatedSection>
           <ErrorBoundary fallback={<div className="py-16" />}>
             <div className="overflow-visible">

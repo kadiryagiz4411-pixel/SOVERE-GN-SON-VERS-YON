@@ -1,5 +1,5 @@
 // Plan System for Sovereign
-// Recurring subscriptions via Polar.sh (Stripe-backed)
+// Recurring subscription helpers
 // NOTE: Canonical pricing config is now src/config/pricing.ts
 // This file retains feature-gate logic used throughout the app.
 
@@ -125,7 +125,7 @@ export const getAnnualSavings = (plan: 'pro' | 'elite') => {
   return (monthly * 12) - annual;
 };
 
-// Polar checkout URLs — resolved from src/config/plans.ts
+// Checkout URLs — resolved from src/config/plans.ts
 // (variant IDs + env URLs). Default billing cycle is monthly so callers
 // that omit the second arg never silently open the yearly checkout.
 export const CHECKOUT_URLS = {

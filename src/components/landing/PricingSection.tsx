@@ -23,10 +23,13 @@ export const PricingSection = () => {
             Pricing
           </span>
           <h2 className="text-3xl md:text-5xl font-black text-slate-100 mb-4 leading-tight">
-            {t.pricing?.title ?? 'Choose Your Path to Success'}
+            {t.pricing?.title ?? 'Plans that match your workflow'}
           </h2>
           <p className="text-lg text-slate-400 max-w-2xl mx-auto">
-            {t.pricing?.subtitle ?? 'From individual job seekers to enterprise HR teams. Sovereign scales with your ambition.'}
+            {t.pricing?.subtitle ?? 'From individual freelancers to enterprise hiring teams. Pick a plan and start drafting.'}
+          </p>
+          <p className="mt-3 text-xs text-slate-500 max-w-xl mx-auto">
+            Prices shown in USD. Subscriptions renew until cancelled. Digital services only. See the Refund Policy for the 14 day money back guarantee.
           </p>
           <div className="mt-6 flex justify-center">
             <Link to="/demo">

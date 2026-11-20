@@ -22,7 +22,7 @@ const Features = () => {
     {
       icon: Clock,
       title: extra?.time?.title || 'Time Tracking',
-      description: extra?.time?.description || 'See exactly how much time you save with AI-assisted workflows.',
+      description: extra?.time?.description || 'See exactly how much time you save with assisted workflows.',
     },
     {
       icon: Users,

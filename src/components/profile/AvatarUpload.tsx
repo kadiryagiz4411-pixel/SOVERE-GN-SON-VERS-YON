@@ -1,34 +1,13 @@
 import { useState, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { Camera, Loader2, User, Check } from 'lucide-react';
+import { Camera, Loader2, Check } from 'lucide-react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
+import { UserAvatar } from '@/components/profile/UserAvatar';
+import { PRESET_AVATARS, getPresetAvatarData } from '@/components/profile/avatarPresets';
 
-const PRESET_AVATARS = [
-  { id: 'a1', emoji: '👨‍💻', bg: '#3B82F6', animation: 'animate-bounce' },
-  { id: 'a2', emoji: '👩‍💻', bg: '#8B5CF6', animation: 'animate-pulse' },
-  { id: 'a3', emoji: '🧑‍🚀', bg: '#0EA5E9', animation: 'animate-spin-slow' },
-  { id: 'a4', emoji: '👨‍🎨', bg: '#F59E0B', animation: 'animate-wiggle' },
-  { id: 'a5', emoji: '👩‍🔬', bg: '#10B981', animation: 'animate-float' },
-  { id: 'a6', emoji: '🧑‍💼', bg: '#6366F1', animation: 'animate-bounce' },
-  { id: 'a7', emoji: '👨‍🏫', bg: '#EC4899', animation: 'animate-pulse' },
-  { id: 'a8', emoji: '👩‍⚕️', bg: '#14B8A6', animation: 'animate-wiggle' },
-  { id: 'a9', emoji: '🦊', bg: '#F97316', animation: 'animate-float' },
-  { id: 'a10', emoji: '🐺', bg: '#64748B', animation: 'animate-spin-slow' },
-  { id: 'a11', emoji: '🦁', bg: '#D97706', animation: 'animate-wiggle' },
-  { id: 'a12', emoji: '🐧', bg: '#1E293B', animation: 'animate-bounce' },
-  { id: 'a13', emoji: '🦅', bg: '#7C3AED', animation: 'animate-float' },
-  { id: 'a14', emoji: '🐉', bg: '#DC2626', animation: 'animate-pulse' },
-  { id: 'a15', emoji: '🦄', bg: '#A855F7', animation: 'animate-wiggle' },
-];
-
-export const getPresetAvatarData = (url: string | null) => {
-  if (!url?.startsWith('preset:')) return null;
-  const id = url.replace('preset:', '');
-  return PRESET_AVATARS.find(p => p.id === id) || null;
-};
+export { getPresetAvatarData };
 
 interface AvatarUploadProps {
   userId: string;
@@ -48,13 +27,6 @@ export const AvatarUpload = ({ userId, currentAvatarUrl, fullName, onAvatarUpdat
     tr: { uploadPhoto: 'Fotoğraf Yükle', changePhoto: 'Fotoğrafı Değiştir', uploading: 'Yükleniyor...', orChoose: 'Veya bir avatar seç', presets: 'Avatar Seç', hidePresets: 'Avatarları Gizle' },
   };
   const t = txt[language] || txt.en;
-
-  const getInitials = (name: string | null) => {
-    if (!name) return '';
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  };
-
-  const presetData = getPresetAvatarData(currentAvatarUrl);
 
   const handlePresetSelect = async (preset: typeof PRESET_AVATARS[0]) => {
     const presetUrl = `preset:${preset.id}`;
@@ -99,21 +71,13 @@ export const AvatarUpload = ({ userId, currentAvatarUrl, fullName, onAvatarUpdat
     <div className="flex flex-col items-center gap-4">
       {/* Current Avatar */}
       <div className="relative group">
-        {presetData ? (
-          <div
-            className={`w-24 h-24 rounded-full flex items-center justify-center text-4xl border-4 border-primary/20 ${presetData.animation}`}
-            style={{ backgroundColor: presetData.bg }}
-          >
-            {presetData.emoji}
-          </div>
-        ) : (
-          <Avatar className="w-24 h-24 border-4 border-primary/20">
-            <AvatarImage src={currentAvatarUrl || undefined} alt={fullName || 'Profile'} />
-            <AvatarFallback className="text-2xl bg-primary/10 text-primary">
-              {getInitials(fullName) || <User className="w-8 h-8" />}
-            </AvatarFallback>
-          </Avatar>
-        )}
+        <UserAvatar
+          name={fullName}
+          src={currentAvatarUrl}
+          size="xl"
+          frameClassName="border-4 border-primary/20"
+          alt={fullName || 'Profile'}
+        />
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}

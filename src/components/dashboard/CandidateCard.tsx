@@ -66,18 +66,20 @@ function CandidateAvatar({ name, photoUrl, size = 'md' }: { name: string; photoU
   const [failed, setFailed] = useState(false);
   const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
   const s = size === 'md' ? 'w-12 h-12 text-base' : 'w-9 h-9 text-sm';
-  if (photoUrl && !failed) {
+  const safeSrc = String(photoUrl ?? '').trim();
+  const canLoad = Boolean(safeSrc) && /^(https?:|data:|blob:|\/)/i.test(safeSrc) && !failed;
+  if (canLoad) {
     return (
       <img
-        src={photoUrl}
+        src={safeSrc}
         alt={name}
-        className={cn('rounded-full object-cover shrink-0 bg-primary/10', s)}
+        className={cn('rounded-full object-cover shrink-0 border border-zinc-800 bg-zinc-950', s)}
         onError={() => setFailed(true)}
       />
     );
   }
   return (
-    <div className={cn('rounded-full bg-primary/20 text-primary font-bold flex items-center justify-center shrink-0', s)}>
+    <div className={cn('rounded-full border border-zinc-800 bg-zinc-950 text-zinc-100 font-bold flex items-center justify-center shrink-0', s)}>
       {initials || '?'}
     </div>
   );

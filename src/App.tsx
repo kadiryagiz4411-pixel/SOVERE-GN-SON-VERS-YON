@@ -62,6 +62,7 @@ const Features = lazy(() => import("./pages/Features"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Refund = lazy(() => import("./pages/Refund"));
+const Contact = lazy(() => import("./pages/Contact"));
 const UpgradeSuccess = lazy(() => import("./pages/UpgradeSuccess"));
 const EliteActivated = lazy(() => import("./pages/EliteActivated"));
 const Admin = lazy(() => import("./pages/Admin"));
@@ -247,6 +248,7 @@ const AppRoutes = () => (
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/refund" element={<Refund />} />
+      <Route path="/contact" element={<Contact />} />
       <Route path="/upgrade-success" element={<UpgradeSuccess />} />
       <Route path="/elite-activated" element={<EliteActivated />} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />

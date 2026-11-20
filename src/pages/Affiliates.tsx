@@ -134,7 +134,7 @@ export default function Affiliates() {
         )}
 
         <p className="mt-8 text-sm text-zinc-500">
-          Share your referral link. Commissions are tracked on paid Polar invoices.
+          Share your referral link. Commissions are tracked on paid invoices.
         </p>
       </main>
       <Footer />

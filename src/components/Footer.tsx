@@ -20,6 +20,7 @@ export const Footer = ({ compact = false }: FooterProps) => {
     { to: '/terms', label: t.footer.terms },
     { to: '/privacy', label: t.footer.privacy },
     { to: '/refund', label: t.footer.refund || 'Refund Policy' },
+    { to: '/contact', label: 'Contact' },
   ];
 
   return (
