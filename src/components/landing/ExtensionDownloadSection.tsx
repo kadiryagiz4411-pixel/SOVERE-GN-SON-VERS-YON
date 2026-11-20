@@ -1,6 +1,7 @@
 import { Chrome, Download, Puzzle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ExtensionSetupModal } from '@/components/extension/ExtensionSetupModal';
+import { ExtensionSecondPart } from '@/components/landing/ExtensionSecondPart';
 import { useState } from 'react';
 
 /**
@@ -28,25 +29,23 @@ export function ExtensionDownloadSection() {
           <h2 className="text-3xl font-black leading-tight text-slate-100 md:text-5xl">
             Analyze the open job. Pitch in one click.
           </h2>
-          <p className="mt-4 max-w-2xl text-lg text-slate-400">
-            The Sovereign side panel reads the job you actually opened, not the feed, then writes a human proposal or a tailored CV. Individual plans stay on B2C. Agency plans unlock B2B lead routing. It never auto-submits.
+          <p className="mt-4 max-w-2xl text-base text-slate-400">
+            The side panel reads the job you opened, then drafts a proposal or tailored CV for that listing. Personal plans stay on B2C. Agency plans unlock B2B lead routing. Forms are never submitted automatically.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
             {CWS_URL ? (
-              /* Published on Chrome Web Store */
               <Button size="lg" asChild className="gap-2">
                 <a href={CWS_URL} target="_blank" rel="noopener noreferrer">
                   <Chrome className="h-4 w-4" />
-                  Add to Chrome. Web Store
+                  Add to Chrome
                 </a>
               </Button>
             ) : (
-              /* Pre-built ZIP — standard HTML download, zero JS failure modes */
               <Button size="lg" asChild className="gap-2">
                 <a href={ZIP_URL} download="sovereign-extension.zip">
                   <Chrome className="h-4 w-4" />
-                  Download Extension (.zip)
+                  Download extension
                 </a>
               </Button>
             )}
@@ -59,9 +58,11 @@ export function ExtensionDownloadSection() {
 
           <p className="mt-4 text-xs text-slate-500">
             {CWS_URL
-              ? 'After installing from the Web Store, sign in here so the extension picks up your B2C or B2B workspace.'
-              : 'Unzip → enable Developer mode in Chrome → Load unpacked. Sign in on this site so the extension picks up your B2C or B2B workspace.'}
+              ? 'After installing from the Web Store, sign in here so the extension loads your workspace.'
+              : 'Unzip the package, enable Developer mode in Chrome, then Load unpacked. Sign in on this site so the extension loads your workspace.'}
           </p>
+
+          <ExtensionSecondPart />
         </div>
       </div>
 
