@@ -1,7 +1,7 @@
 /**
  * UpgradeModal — Context-aware "Upgrade Required" overlay.
  * Shows the locked feature, the minimum required tier, pricing, and
- * top features of the required plan. CTA opens the LS checkout overlay.
+ * top features of the required plan. CTA opens hosted checkout.
  */
 import { useNavigate } from 'react-router-dom';
 import { X, Lock, Check, ArrowRight, Zap, Crown, Building2, Star, Ticket } from 'lucide-react';

@@ -112,6 +112,7 @@ export function isBrokenCheckoutUrl(raw: string | null | undefined): boolean {
   const value = unwrapMarkdownUrl(String(raw));
   if (!value || value === '#' || value === 'undefined' || value === 'null') return true;
   if (value.includes('undefined') || value.includes('null')) return true;
+  // Reject known legacy marketplace checkout hosts so they never open.
   if (/lemonsqueezy\.com|lmsqueezy\.com|appsumo\.com/i.test(value)) return true;
   if (value.startsWith('/')) return false;
   if (!isHttpUrl(value)) return true;

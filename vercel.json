@@ -1,5 +1,6 @@
 {
   "trailingSlash": false,
+  "cleanUrls": true,
   "redirects": [
     { "source": "/checkout", "destination": "/pricing", "permanent": true },
     { "source": "/checkout/:path*", "destination": "/pricing", "permanent": true },

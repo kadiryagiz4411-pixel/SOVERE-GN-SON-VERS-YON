@@ -1,5 +1,5 @@
 const API_BASE_URL = 'https://www.sovereignapp.pro';
-const BUILD_AT = '2026-11-20T03:47:51.239Z'; // auto-injected by buildExtensionZip.mjs
+const BUILD_AT = '2026-11-22T00:27:50.894Z'; // auto-injected by buildExtensionZip.mjs
 const PARSE_DOM_PATH = '/api/extension/parse-dom';
 const GENERATE_CV_PATH = '/api/generate-cv';
 const SMART_MATCH_PATH = '/api/smart-match';
@@ -8,7 +8,7 @@ const EXTENSION_VERSION = '1.7.26';
 const ADMIN_EMAILS = ['kadiryagiz4411@gmail.com'];
 
 function canonicalizeApiBase(raw) {
-  // Prefer www: apex DNS currently resolves to a non-Vercel host (LemonSqueezy).
+  // Prefer www while apex DNS is misconfigured away from Vercel.
   const fallback = 'https://www.sovereignapp.pro';
   const trimmed = String(raw || '').trim().replace(/\/$/, '');
   if (!trimmed) return fallback;
