@@ -383,8 +383,8 @@ const Organization = () => {
               </div>
               <p className="text-xs text-muted-foreground">
                 Need help?{' '}
-                <a href="mailto:support@sovereignai.io" className="text-primary hover:underline">
-                  support@sovereignai.io
+                <a href="mailto:support@sovereignapp.pro" className="text-primary hover:underline">
+                  support@sovereignapp.pro
                 </a>
               </p>
             </>
@@ -411,7 +411,7 @@ const Organization = () => {
               </div>
               <p className="text-xs text-muted-foreground">
                 Already purchased?{' '}
-                <a href="mailto:support@sovereignai.io" className="text-primary hover:underline">
+                <a href="mailto:support@sovereignapp.pro" className="text-primary hover:underline">
                   Contact support
                 </a>{' '}
                 to get your organization linked.

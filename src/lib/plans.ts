@@ -155,8 +155,11 @@ export const getCheckoutUrl = (
 };
 
 
-// App domain
-export const APP_DOMAIN = 'https://sovereignapp.pro';
+// App domain — use www until apex DNS A records point only at Vercel.
+export const APP_DOMAIN =
+  (typeof import.meta !== 'undefined' &&
+    String((import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_APP_URL || '').trim()) ||
+  'https://www.sovereignapp.pro';
 
 // Feature metadata for UI
 export interface FeatureMeta {

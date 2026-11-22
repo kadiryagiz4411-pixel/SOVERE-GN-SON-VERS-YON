@@ -3,9 +3,19 @@
   <head>
     <script>
       (function () {
-        var host = String(location.hostname || '');
-        if (host === 'sovereignapp.pro' || host === 'localhost' || host === '127.0.0.1') return;
-        location.replace('https://sovereignapp.pro' + location.pathname + location.search + location.hash);
+        var host = String(location.hostname || '').toLowerCase();
+        // Keep traffic on hosts that actually serve this Vercel SPA.
+        // Do NOT force www → apex while apex DNS still points at a third party.
+        if (
+          host === 'sovereignapp.pro' ||
+          host === 'www.sovereignapp.pro' ||
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host.endsWith('.vercel.app')
+        ) {
+          return;
+        }
+        location.replace('https://www.sovereignapp.pro' + location.pathname + location.search + location.hash);
       })();
     </script>
     <script>

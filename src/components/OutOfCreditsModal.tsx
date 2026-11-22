@@ -74,7 +74,7 @@ export function OutOfCreditsModal({
         </div>
 
         <p className="text-center text-xs text-slate-600 pb-5">
-          Questions? <a href="mailto:support@sovereignapp.io" className="text-slate-500 hover:text-slate-300">Contact support</a>
+          Questions? <a href="mailto:support@sovereignapp.pro" className="text-slate-500 hover:text-slate-300">Contact support</a>
         </p>
       </div>
     </div>

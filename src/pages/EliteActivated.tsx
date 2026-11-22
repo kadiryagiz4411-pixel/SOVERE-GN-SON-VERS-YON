@@ -178,8 +178,8 @@ const EliteActivated = () => {
         {/* Footer note */}
         <p className="text-center text-xs text-muted-foreground mt-4">
           Need help? Contact{' '}
-          <a href="mailto:support@sovereignapp.com" className="text-amber-500 hover:underline">
-            support@sovereignapp.com
+          <a href="mailto:support@sovereignapp.pro" className="text-amber-500 hover:underline">
+            support@sovereignapp.pro
           </a>
         </p>
       </div>

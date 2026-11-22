@@ -1,4 +1,4 @@
-const CANONICAL_API = 'https://sovereignapp.pro';
+const CANONICAL_API = 'https://www.sovereignapp.pro';
 const PARSE_DOM_URL = `${CANONICAL_API}/api/extension/parse-dom`;
 const STORE = {
   SETTINGS: 'sovereign.settings.v1',
@@ -221,21 +221,21 @@ function showPaywall(kind) {
     if (body) body.textContent = APPSUMO_ZERO_MESSAGE;
     if (cta) {
       cta.textContent = 'Upgrade plan';
-      cta.href = 'https://sovereignapp.pro/pricing#appsumo';
+      cta.href = 'https://www.sovereignapp.pro/pricing#appsumo';
     }
   } else if (kind === 'renew') {
     if (title) title.textContent = 'Renew your subscription';
     if (body) body.textContent = 'Your plan has expired or payment did not go through. Renew to restore CV, proposal, and extension access.';
     if (cta) {
       cta.textContent = 'Renew Subscription';
-      cta.href = 'https://sovereignapp.pro/pricing';
+      cta.href = 'https://www.sovereignapp.pro/pricing';
     }
   } else {
     if (title) title.textContent = 'Upgrade your account';
     if (body) body.textContent = 'Your monthly credits are used up. Upgrade to keep generating CVs, proposals, and scrapes.';
     if (cta) {
       cta.textContent = 'Upgrade Account';
-      cta.href = 'https://sovereignapp.pro/pricing';
+      cta.href = 'https://www.sovereignapp.pro/pricing';
     }
   }
   if (cta) {
@@ -259,7 +259,7 @@ function reviewUrl() {
     const id = chrome.runtime?.id || '';
     if (/^[a-p]{32}$/.test(id)) return `https://chromewebstore.google.com/detail/${id}/reviews`;
   } catch { /* opened outside the extension */ }
-  return 'https://sovereignapp.pro/reviews';
+  return 'https://www.sovereignapp.pro/reviews';
 }
 
 function uiLanguage() {
@@ -304,7 +304,7 @@ async function noteAiSuccess() {
 function referralUrl() {
   const code = String(settings.referralCode || '').trim().toLowerCase();
   if (!/^[a-z0-9_-]{4,32}$/.test(code)) return '';
-  return `https://sovereignapp.pro/ref?code=${encodeURIComponent(code)}`;
+  return `https://www.sovereignapp.pro/ref?code=${encodeURIComponent(code)}`;
 }
 
 function applyCreditBadge() {
@@ -1102,7 +1102,7 @@ function renderAnalysisResults(data, pageTitle, pageUrl) {
   if (deployBtn) deployBtn.disabled = !isJob || !lastProposal;
   if (viewJobLink) {
     const href = /^https?:\/\//i.test(lastJobUrl) ? lastJobUrl : '';
-    viewJobLink.href = href || 'https://sovereignapp.pro/apply-queue';
+    viewJobLink.href = href || 'https://www.sovereignapp.pro/apply-queue';
     const showLink = isJob && Boolean(href);
     viewJobLink.classList.toggle('hidden', !showLink);
     actionsJobLink?.classList.toggle('hidden', !showLink);
@@ -3547,7 +3547,7 @@ function bindInstant() {
   });
   document.getElementById('shareMonster')?.addEventListener('click', () => {
     const safe = clampScore(lastScore || lastInstant.match);
-    const text = `Sovereign fit score: ${safe}/100. https://sovereignapp.pro #Sovereign`;
+    const text = `Sovereign fit score: ${safe}/100. https://www.sovereignapp.pro #Sovereign`;
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   });
   document.querySelectorAll('[data-armor]').forEach((btn) => {
@@ -3581,7 +3581,7 @@ function bindInstant() {
     const url = referralUrl();
     const statusEl = document.getElementById('instantStatus');
     if (!url) {
-      window.open('https://sovereignapp.pro/auth?mode=signup', '_blank', 'noopener');
+      window.open('https://www.sovereignapp.pro/auth?mode=signup', '_blank', 'noopener');
       if (statusEl) statusEl.textContent = 'Sign in to generate your referral link.';
       return;
     }
