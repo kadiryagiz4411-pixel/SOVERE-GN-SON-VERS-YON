@@ -14,7 +14,8 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 function originFrom(req: Request): string {
   const url = new URL(req.url);
   let host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host).split(',')[0].trim();
-  if (host === 'www.sovereignapp.pro') host = 'sovereignapp.pro';
+  // Prefer www while apex DNS may still resolve away from Vercel.
+  if (host === 'sovereignapp.pro') host = 'www.sovereignapp.pro';
   const proto = host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https';
   return `${proto}://${host}`;
 }
@@ -77,10 +78,20 @@ async function handleRequest(req: Request): Promise<Response> {
     const polarProduct = polarProductId(planId || (isSinglePass(planId) ? 'single_pass' : ''), billingCycle);
 
     if (!polarConfigured()) {
-      return json({ error: 'Checkout is not configured. Set POLAR_ACCESS_TOKEN and Polar product IDs.' }, 503);
+      return json({
+        error: 'Checkout is not configured yet. You can request a manual invoice from support.',
+        fallbackUrl: `${origin}/pricing`,
+        supportEmail: 'support@sovereignapp.pro',
+        bankTransfer: true,
+      }, 503);
     }
     if (!polarProduct) {
-      return json({ error: 'No Polar product is mapped for this plan. Set POLAR_PRODUCT_* env vars.' }, 500);
+      return json({
+        error: 'This plan is not mapped for hosted checkout. Request a manual invoice from support.',
+        fallbackUrl: `${origin}/pricing`,
+        supportEmail: 'support@sovereignapp.pro',
+        bankTransfer: true,
+      }, 503);
     }
 
     const successUrl = `${origin}/dashboard?payment=success&checkout_id={CHECKOUT_ID}&kind=${encodeURIComponent(planId || 'single_pass')}`;
@@ -105,10 +116,20 @@ async function handleRequest(req: Request): Promise<Response> {
       });
     }
     console.error('[checkout] Polar failed', polar.error);
-    return json({ error: polar.error || 'Checkout is temporarily unavailable. Please try again.' }, 502);
+    return json({
+      error: polar.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
+      fallbackUrl: `${origin}/pricing`,
+      supportEmail: 'support@sovereignapp.pro',
+      bankTransfer: true,
+    }, 502);
   } catch (err: unknown) {
     console.error('Checkout handler exception:', err);
-    return json({ error: 'Could not start checkout. Please try again.' }, 500);
+    return json({
+      error: 'Could not start checkout. Please try again or email support@sovereignapp.pro for a manual invoice.',
+      fallbackUrl: '/pricing',
+      supportEmail: 'support@sovereignapp.pro',
+      bankTransfer: true,
+    }, 500);
   }
 }
 

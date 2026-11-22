@@ -1,6 +1,12 @@
 /**
  * Ask the server to mint a hosted checkout that carries user_id.
  */
+import {
+  CheckoutUnavailableError,
+  friendlyCheckoutMessage,
+  pricingFallbackPath,
+} from '@/lib/billing/paymentFallback';
+
 export async function createHostedCheckout(opts: {
   userId?: string | null;
   email?: string | null;
@@ -14,6 +20,8 @@ export async function createHostedCheckout(opts: {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
+  const fallback = pricingFallbackPath(opts.planId, opts.billingCycle);
+
   try {
     const res = await fetch('/api/billing/checkout', {
       method: 'POST',
@@ -29,12 +37,35 @@ export async function createHostedCheckout(opts: {
       }),
     });
 
-    const data = await res.json().catch(() => ({})) as { checkoutUrl?: string; url?: string; error?: string };
+    const data = await res.json().catch(() => ({})) as {
+      checkoutUrl?: string;
+      url?: string;
+      error?: string;
+      fallbackUrl?: string;
+    };
     const checkoutUrl = data.checkoutUrl || data.url;
     if (!res.ok || !checkoutUrl) {
-      throw new Error(data.error || 'Could not create checkout');
+      throw new CheckoutUnavailableError(
+        friendlyCheckoutMessage(res.status, data.error),
+        res.status || 503,
+        data.fallbackUrl || fallback,
+      );
     }
     return checkoutUrl;
+  } catch (err) {
+    if (err instanceof CheckoutUnavailableError) throw err;
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new CheckoutUnavailableError(
+        friendlyCheckoutMessage(408),
+        408,
+        fallback,
+      );
+    }
+    throw new CheckoutUnavailableError(
+      err instanceof Error ? err.message : 'Could not create checkout',
+      503,
+      fallback,
+    );
   } finally {
     clearTimeout(timer);
   }

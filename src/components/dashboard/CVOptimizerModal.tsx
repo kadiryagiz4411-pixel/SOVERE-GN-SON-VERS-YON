@@ -340,7 +340,7 @@ export const CVOptimizerModal = ({
 
         console.error('[optimize-cv] HTTP error', response.status, errMsg);
         const displayMsg = response.status === 402
-          ? `${errMsg}. Add your BYOK key in Profile → Settings to optimize without credits.`
+          ? `${errMsg}. Add a BYOK key in Profile Settings, or upgrade your plan. Email support@sovereignapp.pro for a manual invoice if checkout is unavailable.`
           : errMsg;
         setOptimizeError(displayMsg);
         toast.error(`CV Optimization Failed: ${displayMsg}`);

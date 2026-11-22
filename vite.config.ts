@@ -29,9 +29,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === "development" && componentTagger(),
+    // Manifest-only PWA shell. Self-destroying SW clears legacy bloated precaches
+    // (old builds cached thousands of entries) and stops intercepting SPA routes.
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.ico", "brand-logo.png", "robots.txt"],
+      injectRegister: false,
+      selfDestroying: true,
+      includeAssets: ["favicon.ico", "robots.txt"],
       manifest: {
         name: "Sovereign",
         short_name: "Sovereign",
@@ -58,23 +62,21 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: "index.html",
-        navigateFallbackDenylist: [/^\/~oauth/, /^\/api\//],
-        globPatterns: ["index.html", "assets/**/*.{js,css}", "brand-logo.png", "manifest.webmanifest"],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "google-fonts-cache",
-              expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 365,
-              },
-            },
-          },
+        // Only shell HTML. Never precache hashed chunks, zips, or media.
+        globPatterns: ["index.html"],
+        globIgnores: [
+          "**/node_modules/**/*",
+          "**/assets/**",
+          "**/*.{js,css,map,png,jpg,jpeg,webp,gif,svg,ico,zip,pdf,woff,woff2,ttf,eot}",
+          "**/extension/**",
+          "**/sovereign-extension.zip",
+          "**/pwa-*.png",
+          "**/brand-logo.png",
         ],
+        maximumFileSizeToCacheInBytes: 256 * 1024,
+        navigateFallback: undefined,
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [],
       },
     }),
   ].filter(Boolean),

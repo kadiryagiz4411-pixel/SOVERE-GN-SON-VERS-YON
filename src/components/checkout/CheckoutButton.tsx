@@ -10,6 +10,11 @@ import {
 } from '@/lib/checkout';
 import { openCheckout, startCheckout } from '@/services/billing';
 import { getGuestState } from '@/lib/guestMode';
+import {
+  BANK_TRANSFER_HINT,
+  CheckoutUnavailableError,
+  checkoutSupportMailto,
+} from '@/lib/billing/paymentFallback';
 
 export function openHostedCheckout(
   checkoutUrl: string,
@@ -64,8 +69,20 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         .then(open)
         .catch((err) => {
           console.warn('[Checkout] Hosted checkout failed', err);
-          toast.error(err instanceof Error ? err.message : 'Could not start checkout. Please try again.');
-          open(safeHref);
+          const unavailable = err instanceof CheckoutUnavailableError ? err : null;
+          const message = unavailable?.message
+            || (err instanceof Error ? err.message : 'Could not start checkout. Please try again.');
+          toast.error(message, {
+            description: BANK_TRANSFER_HINT,
+            action: {
+              label: 'Email support',
+              onClick: () => {
+                window.location.href = checkoutSupportMailto(resolvedPlanId);
+              },
+            },
+            duration: 10000,
+          });
+          open(unavailable?.fallbackPath || safeHref);
         })
         .finally(() => setBusy(false));
     };
