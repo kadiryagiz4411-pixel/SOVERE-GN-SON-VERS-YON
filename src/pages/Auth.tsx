@@ -198,7 +198,7 @@ const Auth = () => {
    */
   const getResetRedirectUrl = (): string =>
     window.location.origin.includes('sovereignapp.pro')
-      ? 'https://sovereignapp.pro/reset-password'
+      ? 'https://www.sovereignapp.pro/reset-password'
       : `${window.location.origin}/reset-password`;
 
   const postAuthPath = () => {

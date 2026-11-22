@@ -1,11 +1,19 @@
 /**
- * Hosted checkout URL helpers. Processor host allowlist is configured below.
+ * Hosted checkout URL helpers.
+ * Only relative /pricing links and the active processor allowlist may open.
+ * All other external checkout hosts are treated as broken and remapped.
  */
 
 const AFFILIATE_QUERY_KEYS = ['aff', 'via', 'aff_ref', 'ref', 'code'] as const;
 const AFFILIATE_STORAGE = 'affiliate_ref';
 const BILLING_FALLBACK = '/pricing';
-const ALLOWED_CHECKOUT_HOSTS = new Set(['polar.sh', 'sandbox.polar.sh', 'buy.polar.sh']);
+const SITE_ORIGIN = 'https://www.sovereignapp.pro';
+const ALLOWED_CHECKOUT_HOSTS = new Set([
+  'polar.sh',
+  'sandbox.polar.sh',
+  'buy.polar.sh',
+  'sovereignapp.pro',
+]);
 
 function firstSearchParam(params: URLSearchParams, keys: readonly string[]): string {
   for (const key of keys) {
@@ -67,9 +75,14 @@ function firstEnv(...keys: string[]): string {
   return '';
 }
 
+function defaultOrigin(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
+  return SITE_ORIGIN;
+}
+
 export function getSupportUrl(): string {
-  const support = unwrapMarkdownUrl(firstEnv('VITE_SUPPORT_URL') || 'https://sovereignapp.pro/pricing');
-  return isHttpUrl(support) ? support : 'https://sovereignapp.pro/pricing';
+  const support = unwrapMarkdownUrl(firstEnv('VITE_SUPPORT_URL') || `${SITE_ORIGIN}/pricing`);
+  return isHttpUrl(support) ? support : `${SITE_ORIGIN}/pricing`;
 }
 
 const CHECKOUT_PLAN_IDS = new Set(['standard', 'pro', 'elite', 'enterprise', 'single_pass']);
@@ -91,8 +104,7 @@ export function getBillingFallbackUrl(planId?: string, cycle?: string): string {
 
 export function parseCheckoutTarget(href: string): { planId?: string; billingCycle?: string } {
   try {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://sovereignapp.pro';
-    const url = href.startsWith('/') ? new URL(href, origin) : new URL(href);
+    const url = href.startsWith('/') ? new URL(href, defaultOrigin()) : new URL(href);
     const plan = (url.searchParams.get('plan') || url.searchParams.get('planId') || '').trim().toLowerCase();
     const cycleRaw = (url.searchParams.get('cycle') || url.searchParams.get('billingCycle') || url.searchParams.get('interval') || '').trim().toLowerCase();
     const planId = CHECKOUT_PLAN_IDS.has(plan) ? plan : undefined;
@@ -112,15 +124,19 @@ export function isBrokenCheckoutUrl(raw: string | null | undefined): boolean {
   const value = unwrapMarkdownUrl(String(raw));
   if (!value || value === '#' || value === 'undefined' || value === 'null') return true;
   if (value.includes('undefined') || value.includes('null')) return true;
-  // Reject known legacy marketplace checkout hosts so they never open.
-  if (/lemonsqueezy\.com|lmsqueezy\.com|appsumo\.com/i.test(value)) return true;
+  // Relative in-app routes are always safe.
   if (value.startsWith('/')) return false;
   if (!isHttpUrl(value)) return true;
   try {
     const url = new URL(value);
     const host = url.hostname.replace(/^www\./, '').toLowerCase();
-    if (ALLOWED_CHECKOUT_HOSTS.has(host) || host.endsWith('.polar.sh')) return false;
-    if (host === 'sovereignapp.pro' && (url.pathname === '/pricing' || url.pathname.startsWith('/pricing'))) return false;
+    if (ALLOWED_CHECKOUT_HOSTS.has(host) || host.endsWith('.polar.sh')) {
+      if (host === 'sovereignapp.pro') {
+        return !(url.pathname === '/pricing' || url.pathname.startsWith('/pricing'));
+      }
+      return false;
+    }
+    // Anything else (legacy marketplaces, dead payment domains) is rejected.
     return true;
   } catch {
     return true;
@@ -136,8 +152,7 @@ export function sanitizeCheckoutUrl(raw: string | null | undefined, fallback = g
 export function attachAffiliateTracking(baseUrl: string): string {
   if (!isHttpUrl(baseUrl) && !baseUrl.startsWith('/')) return baseUrl;
   try {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://sovereignapp.pro';
-    const urlObj = baseUrl.startsWith('/') ? new URL(baseUrl, origin) : new URL(baseUrl);
+    const urlObj = baseUrl.startsWith('/') ? new URL(baseUrl, defaultOrigin()) : new URL(baseUrl);
     if (firstSearchParam(urlObj.searchParams, AFFILIATE_QUERY_KEYS)) return urlObj.toString();
     const code = readAffiliateCode();
     if (!code) return baseUrl.startsWith('/') ? `${urlObj.pathname}${urlObj.search}${urlObj.hash}` : urlObj.toString();

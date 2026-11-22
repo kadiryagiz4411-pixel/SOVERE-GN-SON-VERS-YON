@@ -144,7 +144,7 @@ export function openGuestGate(detail?: { kind?: GuestActionKind }): void {
 
 export function oauthRedirectUrl(path = '/dashboard'): string {
   const origin = window.location.origin.includes('sovereignapp.pro')
-    ? 'https://sovereignapp.pro'
+    ? 'https://www.sovereignapp.pro'
     : window.location.origin;
   const safe = path.startsWith('/') ? path : '/dashboard';
   const url = new URL(safe, origin);
