@@ -20,10 +20,18 @@
     </script>
     <script>
       (function () {
-        if (!('serviceWorker' in navigator)) return;
-        navigator.serviceWorker.getRegistrations().then(function (regs) {
-          for (var i = 0; i < regs.length; i++) regs[i].unregister();
-        }).catch(function () {});
+        // Kill legacy SW + Cache Storage before any module code runs.
+        // Prevents ghost network requests from old precached billing bundles.
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            for (var i = 0; i < regs.length; i++) regs[i].unregister();
+          }).catch(function () {});
+        }
+        if ('caches' in window) {
+          caches.keys().then(function (keys) {
+            for (var j = 0; j < keys.length; j++) caches.delete(keys[j]);
+          }).catch(function () {});
+        }
       })();
     </script>
     <!-- Google tag (gtag.js) -->

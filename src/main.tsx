@@ -6,19 +6,28 @@ import { APP_VERSION, VERSION_STORAGE_KEY, PRESERVED_KEYS } from "./config/versi
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { resetAppState } from "./lib/resetAppState.ts";
 
-// ── 1. Aggressive Service Worker Unregister ──────────────────────────────────
-// Removes any stale Workbox / PWA service workers so cached assets from a
-// previous build can never serve outdated JS/CSS.
-if ('serviceWorker' in navigator) {
+// ── 1. Aggressive Service Worker + Cache Storage purge ───────────────────────
+// Removes any stale Workbox / PWA workers and Cache Storage entries so old
+// bundles (including legacy billing scripts) can never be replayed.
+if (typeof window !== 'undefined') {
   const swFlag = `sovereign_sw_cleared_${APP_VERSION}`;
   try {
     if (!sessionStorage.getItem(swFlag)) {
       sessionStorage.setItem(swFlag, '1');
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (const registration of registrations) {
-          registration.unregister().catch(() => {});
-        }
-      }).catch(() => {});
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          for (const registration of registrations) {
+            registration.unregister().catch(() => {});
+          }
+        }).catch(() => {});
+      }
+      if ('caches' in window) {
+        caches.keys().then((keys) => {
+          for (const key of keys) {
+            caches.delete(key).catch(() => {});
+          }
+        }).catch(() => {});
+      }
     }
   } catch {
     // sessionStorage unavailable

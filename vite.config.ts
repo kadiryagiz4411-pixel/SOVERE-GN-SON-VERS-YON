@@ -29,8 +29,9 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === "development" && componentTagger(),
-    // Manifest-only PWA shell. Self-destroying SW clears legacy bloated precaches
-    // (old builds cached thousands of entries) and stops intercepting SPA routes.
+    // Manifest-only shell. Self-destroying SW uninstalls itself and clears
+    // Cache Storage so legacy precaches (including old billing hosts) die.
+    // injectRegister:false — app never auto-registers a persistent worker.
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false,
@@ -62,20 +63,14 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        // Only shell HTML. Never precache hashed chunks, zips, or media.
-        globPatterns: ["index.html"],
-        globIgnores: [
-          "**/node_modules/**/*",
-          "**/assets/**",
-          "**/*.{js,css,map,png,jpg,jpeg,webp,gif,svg,ico,zip,pdf,woff,woff2,ttf,eot}",
-          "**/extension/**",
-          "**/sovereign-extension.zip",
-          "**/pwa-*.png",
-          "**/brand-logo.png",
-        ],
-        maximumFileSizeToCacheInBytes: 256 * 1024,
+        // Never precache JS/CSS/assets. Empty runtimeCaching = no network hijack.
+        globPatterns: [],
+        globIgnores: ["**/*"],
+        maximumFileSizeToCacheInBytes: 1,
         navigateFallback: undefined,
         cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         runtimeCaching: [],
       },
     }),

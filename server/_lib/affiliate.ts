@@ -111,6 +111,7 @@ export async function creditAffiliateCommission(input: {
       body: JSON.stringify({
         partner_id: partner.id,
         referred_user_id: input.referredUserId,
+        // Column names are historical DB fields; values are provider-agnostic IDs.
         ls_subscription_id: input.subscriptionId || null,
         ls_invoice_id: invoiceId,
         source_event: input.eventName,

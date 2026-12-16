@@ -9,7 +9,7 @@
  * one-time hard reload so users get a clean slate.
  */
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.2.0';
 export const VERSION_STORAGE_KEY = 'sovereign_app_version';
 
 /**
