@@ -787,8 +787,8 @@ function renderProposalList(list) {
     <article class="list-item" data-id="${escapeHtml(item.id)}">
       <h3>${escapeHtml(cleanCardTitle(item.title, 'Untitled proposal'))}</h3>
       <div class="when">${escapeHtml(formatWhen(item.at))} · ${escapeHtml(item.score || 0)}% match</div>
-      <p>${escapeHtml(item.text || '')}</p>
       <div class="row">
+        <button class="ghost" type="button" data-open="${escapeHtml(item.id)}">Open</button>
         <button class="ghost" type="button" data-copy="${escapeHtml(item.id)}">Copy</button>
         <button class="danger" type="button" data-delete="${escapeHtml(item.id)}">Remove</button>
       </div>
@@ -2206,7 +2206,18 @@ outreachBtn?.addEventListener('click', async () => {
 proposalListEl?.addEventListener('click', async (event) => {
   const copyId = event.target.closest('[data-copy]')?.getAttribute('data-copy');
   const deleteId = event.target.closest('[data-delete]')?.getAttribute('data-delete');
+  const openId = event.target.closest('[data-open]')?.getAttribute('data-open');
   const list = await storageGet(STORE.PROPOSALS, []);
+  if (openId) {
+    const item = list.find((row) => row.id === openId);
+    if (item?.text) {
+      const out = document.getElementById('instantProposal');
+      if (out) out.textContent = item.text;
+      document.getElementById('homeResult')?.classList.add('on');
+      document.getElementById('view-history')?.classList.remove('on');
+      document.getElementById('view-home')?.classList.remove('off');
+    }
+  }
   if (copyId) {
     const item = list.find((row) => row.id === copyId);
     if (item?.text) {
@@ -4202,3 +4213,141 @@ if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
 }
 
 boot();
+
+function showHomeHistory(on) {
+  document.getElementById('view-history')?.classList.toggle('on', on);
+  document.getElementById('view-home')?.classList.toggle('off', on);
+  document.getElementById('legacyMain')?.classList.add('legacy-hide');
+}
+
+async function paintHomeHistory() {
+  const list = await storageGet(STORE.PROPOSALS, []);
+  const root = document.getElementById('homeHistoryList');
+  if (!root) return;
+  if (!list?.length) {
+    root.innerHTML = '<p class="line">No saved proposals yet.</p>';
+    return;
+  }
+  root.innerHTML = list.map((item) => `
+    <article class="history-row">
+      <strong>${escapeHtml(cleanCardTitle(item.title, 'Untitled proposal'))}</strong>
+      <span>${escapeHtml(formatWhen(item.at))} · ${escapeHtml(item.score || 0)}% estimate</span>
+      <div class="acts">
+        <button type="button" data-home-open="${escapeHtml(item.id)}">Open</button>
+        <button type="button" data-home-copy="${escapeHtml(item.id)}">Copy</button>
+        <button type="button" data-home-delete="${escapeHtml(item.id)}">Delete</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+async function refreshSimpleHome() {
+  const job = String(document.getElementById('instantJob')?.value || '').trim();
+  const cv = String(document.getElementById('instantCv')?.value || '').trim();
+  let onUpwork = false;
+  try {
+    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    onUpwork = /upwork\.com/i.test(String(tabs?.[0]?.url || ''));
+  } catch { /* not in extension context */ }
+  const jobEl = document.getElementById('homeJob');
+  const cvEl = document.getElementById('homeCv');
+  const scoreEl = document.getElementById('homeScore');
+  const upload = document.getElementById('homeUpload');
+  if (jobEl) {
+    jobEl.textContent = job.length >= 40
+      ? (onUpwork ? 'Upwork job detected.' : 'Job text is ready.')
+      : 'Open an Upwork job page. Sovereign reads it from the tab.';
+  }
+  if (cvEl) cvEl.textContent = cv.length >= 20 ? 'CV saved on this device.' : 'No CV saved yet.';
+  if (upload) upload.hidden = cv.length >= 20;
+  const raw = String(document.getElementById('instantMatch')?.textContent || '').trim();
+  const score = raw && raw !== '—' ? raw : '';
+  if (scoreEl) {
+    scoreEl.innerHTML = score
+      ? `${escapeHtml(score)}<small>Estimated fit. Not a hiring decision.</small>`
+      : '<span class="pending">No estimate yet</span><small>Estimated fit. Not a hiring decision.</small>';
+  }
+  const liveProposal = String(document.getElementById('instantProposal')?.textContent || '').trim();
+  const result = document.getElementById('homeResult');
+  const pre = document.getElementById('homeProposal');
+  if (pre && liveProposal.length > 20) pre.textContent = liveProposal;
+  const shown = String(pre?.textContent || '').trim();
+  if (result) result.classList.toggle('on', shown.length > 20);
+  const status = document.getElementById('homeStatus');
+  const live = String(document.getElementById('instantStatus')?.textContent || '').trim();
+  if (status && live && !(shown.length > 20 && /paste a job/i.test(live))) status.textContent = live;
+}
+
+document.getElementById('homeGenerate')?.addEventListener('click', () => {
+  const status = document.getElementById('homeStatus');
+  if (status) status.textContent = 'Writing your proposal…';
+  document.getElementById('instantRun')?.click();
+});
+document.getElementById('homeUpload')?.addEventListener('click', () => {
+  document.getElementById('cvFile')?.click();
+});
+document.getElementById('homeCopy')?.addEventListener('click', async () => {
+  const text = document.getElementById('homeProposal')?.textContent || '';
+  if (!text.trim()) return;
+  await copyText(text);
+  const status = document.getElementById('homeStatus');
+  if (status) status.textContent = 'Copied. Paste it on Upwork yourself. Sovereign does not send it.';
+});
+document.getElementById('homeHistoryBtn')?.addEventListener('click', () => {
+  showHomeHistory(true);
+  void paintHomeHistory();
+});
+document.getElementById('homeBack')?.addEventListener('click', () => showHomeHistory(false));
+document.getElementById('homeAccount')?.addEventListener('click', () => {
+  document.getElementById('legacyMain')?.classList.remove('legacy-hide');
+  document.getElementById('simpleApp')?.classList.add('legacy-hide');
+  if (typeof switchTab === 'function') switchTab('settings');
+  const settings = document.getElementById('tab-settings');
+  if (settings && !document.getElementById('leaveAccount')) {
+    const back = document.createElement('button');
+    back.id = 'leaveAccount';
+    back.type = 'button';
+    back.className = 'ghost';
+    back.textContent = 'Back to proposal';
+    back.addEventListener('click', () => {
+      document.getElementById('legacyMain')?.classList.add('legacy-hide');
+      document.getElementById('simpleApp')?.classList.remove('legacy-hide');
+    });
+    settings.prepend(back);
+  }
+});
+document.getElementById('homeHistoryList')?.addEventListener('click', async (event) => {
+  const openId = event.target.closest('[data-home-open]')?.getAttribute('data-home-open');
+  const copyId = event.target.closest('[data-home-copy]')?.getAttribute('data-home-copy');
+  const deleteId = event.target.closest('[data-home-delete]')?.getAttribute('data-home-delete');
+  const list = await storageGet(STORE.PROPOSALS, []);
+  if (openId) {
+    const item = list.find((row) => row.id === openId);
+    if (item?.text) {
+      const pre = document.getElementById('homeProposal');
+      if (pre) pre.textContent = item.text;
+      document.getElementById('homeResult')?.classList.add('on');
+      showHomeHistory(false);
+    }
+  }
+  if (copyId) {
+    const item = list.find((row) => row.id === copyId);
+    if (item?.text) await copyText(item.text);
+  }
+  if (deleteId) {
+    const next = list.filter((row) => row.id !== deleteId);
+    await storageSet(STORE.PROPOSALS, next);
+    renderProposalList(next);
+    void paintHomeHistory();
+  }
+});
+
+const homeWatch = new MutationObserver(() => { void refreshSimpleHome(); });
+['instantJob', 'instantCv', 'instantProposal', 'instantStatus', 'instantMatch'].forEach((id) => {
+  const node = document.getElementById(id);
+  if (!node) return;
+  homeWatch.observe(node, { childList: true, characterData: true, subtree: true, attributes: true });
+  node.addEventListener?.('input', () => { void refreshSimpleHome(); });
+});
+setTimeout(() => { void refreshSimpleHome(); }, 600);
+setInterval(() => { void refreshSimpleHome(); }, 1200);

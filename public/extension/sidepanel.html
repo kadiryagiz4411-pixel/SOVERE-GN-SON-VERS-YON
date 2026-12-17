@@ -21,10 +21,53 @@
         width: 100%;
         max-width: 400px;
         height: 100%;
-        max-height: 650px;
         overflow-x: hidden;
         box-sizing: border-box;
       }
+      .legacy-hide { display: none !important; }
+      #simpleApp {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+        padding: 22px 18px 18px;
+        gap: 18px;
+      }
+      #simpleApp .mark { display: flex; align-items: center; gap: 10px; }
+      #simpleApp .mark img { width: 28px; height: 28px; border-radius: 8px; }
+      #simpleApp h1 { margin: 0; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-2); }
+      #simpleApp .lead { margin: 14px 0 0; font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -0.02em; }
+      #simpleApp .line { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+      #simpleApp .score-line { margin: 0; font-size: 32px; font-weight: 700; color: var(--gold-2); letter-spacing: -0.03em; }
+      #simpleApp .score-line small { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+      #simpleApp .score-line .pending { font-size: 16px; font-weight: 600; color: var(--text); }
+      #simpleApp .primary { margin-top: 4px; height: 48px; font-size: 15px; }
+      #homeResult, #view-history { display: none; }
+      #homeResult.on, #view-history.on { display: block; }
+      #view-home.off { display: none; }
+      #homeProposal {
+        margin: 12px 0;
+        white-space: pre-wrap;
+        font: inherit;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--text);
+        max-height: 240px;
+        overflow: auto;
+      }
+      .quiet {
+        display: block;
+        background: transparent;
+        color: var(--muted);
+        padding: 8px 0;
+        font-weight: 600;
+        font-size: 13px;
+        text-align: left;
+      }
+      .history-row { padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); }
+      .history-row strong { display: block; font-size: 14px; }
+      .history-row span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+      .history-row .acts { display: flex; gap: 12px; margin-top: 8px; }
+      .history-row button { padding: 0; background: none; color: var(--gold-2); font-size: 12px; }
       body {
         margin: 0;
         display: flex;
@@ -1084,6 +1127,31 @@
     </style>
   </head>
   <body data-theme="obsidian">
+    <div id="simpleApp">
+      <div class="mark">
+        <img src="assets/logo.png" alt="" />
+        <h1>Sovereign</h1>
+      </div>
+      <section id="view-home">
+        <p class="lead">Write the proposal. You send it.</p>
+        <p id="homeJob" class="line">Open an Upwork job page.</p>
+        <p id="homeCv" class="line">No CV saved yet.</p>
+        <button id="homeUpload" class="quiet" type="button">Upload CV</button>
+        <p id="homeScore" class="score-line"><span class="pending">No estimate yet</span><small>Estimated fit. Not a hiring decision.</small></p>
+        <button id="homeGenerate" class="primary" type="button">Generate my proposal</button>
+        <p id="homeStatus" class="line"></p>
+        <div id="homeResult">
+          <pre id="homeProposal"></pre>
+          <button id="homeCopy" class="primary" type="button">Copy proposal</button>
+        </div>
+        <button id="homeHistoryBtn" class="quiet" type="button">Saved proposals</button>
+        <button id="homeAccount" class="quiet" type="button">Account</button>
+      </section>
+      <section id="view-history">
+        <button id="homeBack" class="quiet" type="button">Back</button>
+        <div id="homeHistoryList"></div>
+      </section>
+    </div>
     <aside id="contextDrawer" class="context-drawer" aria-hidden="true">
       <div class="context-head">
         <h2>Files</h2>
@@ -1096,7 +1164,7 @@
       <p id="contextStatus" class="hint"></p>
       <button id="contextClear" class="ghost" type="button">Clear this block</button>
     </aside>
-    <header class="header">
+    <header class="header legacy-hide">
       <div class="header-top">
         <div class="brand">
           <img class="logo" src="assets/logo.png" alt="Sovereign" />
@@ -1125,25 +1193,25 @@
         </span>
       </button>
     </header>
-    <div id="targetBadge" class="target-badge" role="status">
+    <div id="targetBadge" class="target-badge legacy-hide" role="status">
       <span class="dot" aria-hidden="true"></span>
       <span id="targetBadgeText">Open a job post, then scan.</span>
     </div>
-    <div class="channels" aria-label="Connect a job board">
+    <div class="channels legacy-hide" aria-label="Connect a job board">
       <button type="button" data-channel="linkedin" data-open="https://www.linkedin.com/jobs/">LinkedIn <span data-live>Connect</span></button>
       <button type="button" data-channel="upwork" data-open="https://www.upwork.com/nx/find-work/">Upwork <span data-live>Connect</span></button>
       <button type="button" data-channel="indeed" data-open="https://www.indeed.com/">Indeed <span data-live>Connect</span></button>
       <button type="button" data-channel="glassdoor" data-open="https://www.glassdoor.com/Job/index.htm">Glassdoor <span data-live>Connect</span></button>
     </div>
-    <div id="creditResetBanner" class="credit-reset" role="status">
+    <div id="creditResetBanner" class="credit-reset legacy-hide" role="status">
       Monthly credits reached. Credits refresh next month. Your workspace stays open.
     </div>
     <div id="guestGate" class="paywall" role="dialog" aria-modal="true">
       <div class="paywall-card">
         <h2>Sovereign Gate</h2>
         <p>You used your 2 free generations. Sign in to keep going. Your draft stays on this device.</p>
-        <a id="guestGoogle" href="https://sovereignapp.pro/auth?provider=google" target="_blank" rel="noopener noreferrer">Continue with Google</a>
-        <a id="guestLinkedin" href="https://sovereignapp.pro/auth?provider=linkedin" target="_blank" rel="noopener noreferrer">Continue with LinkedIn</a>
+        <a id="guestGoogle" href="https://www.sovereignapp.pro/auth?provider=google" target="_blank" rel="noopener noreferrer">Continue with Google</a>
+        <a id="guestLinkedin" href="https://www.sovereignapp.pro/auth?provider=linkedin" target="_blank" rel="noopener noreferrer">Continue with LinkedIn</a>
         <button id="guestGateDismiss" type="button">Keep reading this draft</button>
       </div>
     </div>
@@ -1151,11 +1219,11 @@
       <div class="paywall-card">
         <h2 id="paywallTitle">Upgrade Account</h2>
         <p id="paywallBody">Renew or upgrade to keep generating CVs, proposals, and scrapes.</p>
-        <a id="paywallCta" href="https://sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Upgrade Account</a>
+        <a id="paywallCta" href="https://www.sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Upgrade Account</a>
         <button id="paywallDismiss" type="button">Not now</button>
       </div>
     </div>
-    <nav class="nav" id="navB2c">
+    <nav class="nav legacy-hide" id="navB2c">
       <button type="button" data-tab="instant" class="on"><span>⚡</span>Instant</button>
       <button type="button" data-tab="proposal"><span>✎</span>Proposal</button>
       <button type="button" data-tab="cv"><span>📄</span>CV</button>
@@ -1170,16 +1238,16 @@
       <button type="button" data-tab="team"><span>🏢</span>Team</button>
       <button type="button" data-tab="settings" title="Settings" aria-label="Settings"><span>⚙️</span></button>
     </nav>
-    <div id="matchBanner" class="match-banner">
+    <div id="matchBanner" class="match-banner legacy-hide">
       <strong id="matchBannerScore">—</strong>
       <span id="matchBannerLabel">Analyze the open job to score fit.</span>
     </div>
-    <div id="poachBanner" class="poach-banner" role="status">
+    <div id="poachBanner" class="poach-banner legacy-hide" role="status">
       <p>Instant Poach. This client is hiring on the open page.</p>
       <small id="poachMeta"></small>
       <button id="poachDeploy" class="primary" type="button">Deploy custom proposal</button>
     </div>
-    <main>
+    <main class="legacy-hide" id="legacyMain">
       <section id="tab-instant" class="tab-view on">
         <div class="instant-box">
           <div class="box-head">
@@ -1497,7 +1565,7 @@
         </div>
       </section>
     </main>
-    <footer class="panel-footer">
+    <footer class="panel-footer legacy-hide">
       <a href="https://sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
       <span class="sep" aria-hidden="true">·</span>
       <a href="https://sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Pricing</a>
