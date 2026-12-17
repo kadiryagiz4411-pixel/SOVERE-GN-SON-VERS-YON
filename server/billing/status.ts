@@ -1,11 +1,11 @@
 /**
  * GET /api/billing/status
- * Post-checkout polling: plan + pass credits after Polar/LS webhooks settle.
+ * Post-checkout polling after a Paddle transaction settles.
  */
 import { json, preflight } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
-import { asRecord, fetchPolarCheckout } from '../_lib/polar.js';
+import { asRecord, fetchPaddleTransaction } from '../_lib/paddle.js';
 import { readEntitlements } from '../_lib/billingFulfill.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
@@ -29,6 +29,10 @@ async function callerUser(req: Request): Promise<{ id: string; email: string } |
   return { id, email: String(user.email || '').trim().toLowerCase() };
 }
 
+function paidStatus(status: string): boolean {
+  return /paid|completed|billed|ready/i.test(status);
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
@@ -37,25 +41,25 @@ async function handleRequest(req: Request): Promise<Response> {
 
   try {
     const url = new URL(req.url);
-    const checkoutId = url.searchParams.get('checkout_id') || url.searchParams.get('checkoutId') || '';
+    const checkoutId = url.searchParams.get('checkout_id') || url.searchParams.get('checkoutId') || url.searchParams.get('_ptxn') || '';
     const user = await callerUser(req);
 
-    let polarStatus = '';
+    let transactionStatus = '';
     if (checkoutId) {
-      const checkout = await fetchPolarCheckout(checkoutId);
-      polarStatus = String(asRecord(checkout).status || '');
+      const transaction = await fetchPaddleTransaction(checkoutId);
+      transactionStatus = String(asRecord(transaction).status || '');
     }
 
     if (!user) {
-      const succeeded = /succeed|confirm|paid|complete/i.test(polarStatus);
+      const succeeded = paidStatus(transactionStatus);
       return json({
         activating: !succeeded,
         ready: succeeded,
         signedIn: false,
-        polarStatus: polarStatus || null,
+        transactionStatus: transactionStatus || null,
         message: succeeded
-          ? 'Payment received. Sign in with the same email to activate your pass.'
-          : 'Activating your pass...',
+          ? 'Payment received. Sign in with the same email to activate your plan.'
+          : 'Activating your plan...',
       });
     }
 
@@ -83,7 +87,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const plan = String(entitlements?.planType || 'free').toLowerCase();
     const paid = plan !== 'free' && plan !== '' && plan !== 'none' && plan !== 'trial';
     const ready = pass > 0 || remaining > 0 || paid;
-    const polarPaid = /succeed|confirm|paid|complete/i.test(polarStatus);
+    const transactionPaid = paidStatus(transactionStatus);
 
     return json({
       activating: !ready,
@@ -93,13 +97,13 @@ async function handleRequest(req: Request): Promise<Response> {
       remainingCredits: remaining,
       singlePassCredits: pass,
       subscriptionStatus: entitlements?.subscriptionStatus || 'active',
-      polarStatus: polarStatus || null,
-      polarPaid,
-      message: ready ? 'Your pass is active.' : 'Activating your pass...',
+      transactionStatus: transactionStatus || null,
+      transactionPaid,
+      message: ready ? 'Your plan is active.' : 'Activating your plan...',
     });
   } catch (err) {
     console.error('[billing/status]', err);
-    return json({ activating: true, ready: false, message: 'Activating your pass...' }, 200);
+    return json({ activating: true, ready: false, message: 'Activating your plan...' }, 200);
   }
 }
 

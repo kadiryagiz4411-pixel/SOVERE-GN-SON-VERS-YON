@@ -1,12 +1,12 @@
 /**
  * POST /api/billing/checkout
- * Polar.sh hosted checkout (Stripe-backed merchant of record).
- * Polar product/price IDs map each plan. Amounts come from server/_lib/money.ts.
+ * Paddle Billing hosted checkout. Price IDs stay server-side.
+ * Amounts come from server/_lib/money.ts.
  */
 import { preflight, json } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
-import { createPolarCheckout, polarConfigured, polarProductId } from '../_lib/polar.js';
+import { createPaddleCheckout, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
 import { SINGLE_PASS_USD, planAmountCents } from '../_lib/money.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
@@ -14,7 +14,6 @@ export const config = { runtime: 'nodejs', maxDuration: 30 };
 function originFrom(req: Request): string {
   const url = new URL(req.url);
   let host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host).split(',')[0].trim();
-  // Prefer www while apex DNS may still resolve away from Vercel.
   if (host === 'sovereignapp.pro') host = 'www.sovereignapp.pro';
   const proto = host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https';
   return `${proto}://${host}`;
@@ -75,29 +74,27 @@ async function handleRequest(req: Request): Promise<Response> {
     const origin = originFrom(req);
     const planId = String(body.planId || '').trim();
     const billingCycle = isSinglePass(planId) ? 'once' : String(body.billingCycle || 'monthly');
-    const polarProduct = polarProductId(planId || (isSinglePass(planId) ? 'single_pass' : ''), billingCycle);
+    const priceId = paddlePriceId(planId || 'single_pass', billingCycle);
 
-    if (!polarConfigured()) {
+    if (!paddleConfigured()) {
       return json({
-        error: 'Checkout is not configured yet. You can request a manual invoice from support.',
+        error: 'Checkout is not configured yet. Add the Paddle API key and price IDs, or request a manual invoice from support.',
         fallbackUrl: `${origin}/pricing`,
         supportEmail: 'support@sovereignapp.pro',
         bankTransfer: true,
       }, 503);
     }
-    if (!polarProduct) {
+    if (!priceId) {
       return json({
-        error: 'This plan is not mapped for hosted checkout. Request a manual invoice from support.',
+        error: 'This plan is not mapped to a Paddle price yet. Request a manual invoice from support.',
         fallbackUrl: `${origin}/pricing`,
         supportEmail: 'support@sovereignapp.pro',
         bankTransfer: true,
       }, 503);
     }
 
-    const successUrl = `${origin}/dashboard?payment=success&checkout_id={CHECKOUT_ID}&kind=${encodeURIComponent(planId || 'single_pass')}`;
-    const polar = await createPolarCheckout({
-      productId: polarProduct,
-      successUrl,
+    const paddle = await createPaddleCheckout({
+      priceId,
       email: identity.email,
       userId: identity.userId,
       planId: planId || undefined,
@@ -105,19 +102,20 @@ async function handleRequest(req: Request): Promise<Response> {
       referredBy: body.referredBy,
       guestId: body.guestId,
     });
-    if ('url' in polar) {
+    if ('url' in paddle) {
       return json({
-        checkoutUrl: polar.url,
-        url: polar.url,
-        checkoutId: polar.id,
-        provider: 'polar',
+        checkoutUrl: paddle.url,
+        url: paddle.url,
+        checkoutId: paddle.id,
+        priceId: paddle.priceId,
+        provider: 'paddle',
         amountCents: planAmountCents(planId, billingCycle),
         ...(isSinglePass(planId) ? { description: `Single Pass: one tailored CV and job match report. $${SINGLE_PASS_USD.toFixed(2)}, no subscription.` } : {}),
       });
     }
-    console.error('[checkout] Polar failed', polar.error);
+    console.error('[checkout] Paddle failed', paddle.error);
     return json({
-      error: polar.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
+      error: paddle.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
       fallbackUrl: `${origin}/pricing`,
       supportEmail: 'support@sovereignapp.pro',
       bankTransfer: true,

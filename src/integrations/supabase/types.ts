@@ -433,6 +433,9 @@ export type Database = {
           subscription_pause_reason: string | null
           ls_subscription_id: string | null
           ls_customer_id: string | null
+          paddle_customer_id: string | null
+          paddle_subscription_id: string | null
+          paddle_transaction_id: string | null
           appsumo_tier: number | null
           appsumo_codes_count: number | null
           credits_remaining: number | null
@@ -488,6 +491,9 @@ export type Database = {
           subscription_pause_reason?: string | null
           ls_subscription_id?: string | null
           ls_customer_id?: string | null
+          paddle_customer_id?: string | null
+          paddle_subscription_id?: string | null
+          paddle_transaction_id?: string | null
           appsumo_tier?: number | null
           appsumo_codes_count?: number | null
           credits_remaining?: number | null
@@ -543,6 +549,9 @@ export type Database = {
           subscription_pause_reason?: string | null
           ls_subscription_id?: string | null
           ls_customer_id?: string | null
+          paddle_customer_id?: string | null
+          paddle_subscription_id?: string | null
+          paddle_transaction_id?: string | null
           appsumo_tier?: number | null
           appsumo_codes_count?: number | null
           credits_remaining?: number | null

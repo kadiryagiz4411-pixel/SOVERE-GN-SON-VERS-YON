@@ -7,14 +7,19 @@ import {
   pricingFallbackPath,
 } from '@/lib/billing/paymentFallback';
 
-export async function createHostedCheckout(opts: {
+export interface CheckoutSession {
+  url: string;
+  priceId?: string;
+}
+
+export async function requestCheckoutSession(opts: {
   userId?: string | null;
   email?: string | null;
   planId?: string;
   billingCycle?: string;
   accessToken?: string | null;
   guestId?: string | null;
-}): Promise<string> {
+}): Promise<CheckoutSession> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (opts.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
 
@@ -40,6 +45,7 @@ export async function createHostedCheckout(opts: {
     const data = await res.json().catch(() => ({})) as {
       checkoutUrl?: string;
       url?: string;
+      priceId?: string;
       error?: string;
       fallbackUrl?: string;
     };
@@ -51,15 +57,11 @@ export async function createHostedCheckout(opts: {
         data.fallbackUrl || fallback,
       );
     }
-    return checkoutUrl;
+    return { url: checkoutUrl, priceId: data.priceId };
   } catch (err) {
     if (err instanceof CheckoutUnavailableError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new CheckoutUnavailableError(
-        friendlyCheckoutMessage(408),
-        408,
-        fallback,
-      );
+      throw new CheckoutUnavailableError(friendlyCheckoutMessage(408), 408, fallback);
     }
     throw new CheckoutUnavailableError(
       err instanceof Error ? err.message : 'Could not create checkout',
@@ -69,4 +71,16 @@ export async function createHostedCheckout(opts: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function createHostedCheckout(opts: {
+  userId?: string | null;
+  email?: string | null;
+  planId?: string;
+  billingCycle?: string;
+  accessToken?: string | null;
+  guestId?: string | null;
+}): Promise<string> {
+  const session = await requestCheckoutSession(opts);
+  return session.url;
 }

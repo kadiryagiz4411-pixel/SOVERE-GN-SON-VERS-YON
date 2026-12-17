@@ -9,9 +9,11 @@ const AFFILIATE_STORAGE = 'affiliate_ref';
 const BILLING_FALLBACK = '/pricing';
 const SITE_ORIGIN = 'https://www.sovereignapp.pro';
 const ALLOWED_CHECKOUT_HOSTS = new Set([
-  'polar.sh',
-  'sandbox.polar.sh',
-  'buy.polar.sh',
+  'paddle.com',
+  'checkout.paddle.com',
+  'buy.paddle.com',
+  'sandbox-checkout.paddle.com',
+  'sandbox-buy.paddle.com',
   'sovereignapp.pro',
 ]);
 
@@ -130,7 +132,7 @@ export function isBrokenCheckoutUrl(raw: string | null | undefined): boolean {
   try {
     const url = new URL(value);
     const host = url.hostname.replace(/^www\./, '').toLowerCase();
-    if (ALLOWED_CHECKOUT_HOSTS.has(host) || host.endsWith('.polar.sh')) {
+    if (ALLOWED_CHECKOUT_HOSTS.has(host) || host.endsWith('.paddle.com')) {
       if (host === 'sovereignapp.pro') {
         return !(url.pathname === '/pricing' || url.pathname.startsWith('/pricing'));
       }

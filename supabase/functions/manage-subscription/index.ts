@@ -1,6 +1,7 @@
 /**
  * manage-subscription
- * Pause / unpause billing in Supabase and return the Polar customer portal URL.
+ * Pause / unpause billing in Supabase.
+ * Customer portal sessions are minted by POST /api/billing/portal (Paddle).
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -18,9 +19,7 @@ function maxPauseMonths(planType: string | null | undefined): number {
 }
 
 function portalUrl(): string {
-  return Deno.env.get("POLAR_CUSTOMER_PORTAL_URL")
-    || Deno.env.get("VITE_POLAR_CUSTOMER_PORTAL_URL")
-    || "https://sovereignapp.pro/settings/billing";
+  return "https://www.sovereignapp.pro/settings/billing";
 }
 
 Deno.serve(async (req) => {

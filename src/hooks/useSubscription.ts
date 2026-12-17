@@ -44,7 +44,7 @@ function isB2BPlan(planType: string): boolean {
 }
 
 export function useSubscription() {
-  const { user } = useSession();
+  const { user, session } = useSession();
   const [state, setState] = useState<SubscriptionState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -111,11 +111,32 @@ export function useSubscription() {
   const pause = useCallback((reason: string) => invoke("pause", reason), [invoke]);
   const unpause = useCallback(() => invoke("unpause"), [invoke]);
   const openPortal = useCallback(async () => {
-    const result = await invoke("portal");
-    const url = result.data?.portalUrl || CUSTOMER_PORTAL_FALLBACK;
-    window.open(url, "_blank", "noopener,noreferrer");
-    return url;
-  }, [invoke]);
+    setBusy(true);
+    setError(null);
+    try {
+      const token = session?.access_token;
+      const res = await fetch('/api/billing/portal', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json().catch(() => ({})) as { portalUrl?: string; error?: string };
+      if (!res.ok || !data.portalUrl) {
+        const message = data.error || 'Could not open billing management.';
+        setError(message);
+        window.location.assign(CUSTOMER_PORTAL_FALLBACK);
+        return CUSTOMER_PORTAL_FALLBACK;
+      }
+      window.open(data.portalUrl, '_blank', 'noopener,noreferrer');
+      return data.portalUrl;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not open billing management.';
+      setError(message);
+      window.location.assign(CUSTOMER_PORTAL_FALLBACK);
+      return CUSTOMER_PORTAL_FALLBACK;
+    } finally {
+      setBusy(false);
+    }
+  }, [session?.access_token]);
 
   const isPaused = state?.status === "paused";
 

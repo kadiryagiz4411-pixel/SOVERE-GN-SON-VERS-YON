@@ -8,7 +8,9 @@ import {
   getBillingFallbackUrl,
   parseCheckoutTarget,
 } from '@/lib/checkout';
-import { openCheckout, startCheckout } from '@/services/billing';
+import { openCheckout } from '@/services/billing';
+import { requestCheckoutSession } from '@/lib/billing/startCheckout';
+import { openPaddleCheckout } from '@/lib/paddleClient';
 import { getGuestState } from '@/lib/guestMode';
 import {
   BANK_TRANSFER_HINT,
@@ -58,7 +60,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
-      void startCheckout({
+      void requestCheckoutSession({
         userId: user?.id,
         email: user?.email,
         planId: resolvedPlanId,
@@ -66,7 +68,16 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         accessToken: session?.access_token,
         guestId: user ? undefined : getGuestState().id,
       })
-        .then(open)
+        .then(async (checkout) => {
+          const opened = await openPaddleCheckout({
+            priceId: checkout.priceId,
+            email: user?.email,
+            userId: user?.id,
+            planId: resolvedPlanId,
+            billingCycle: resolvedCycle,
+          }).catch(() => false);
+          if (!opened) open(checkout.url);
+        })
         .catch((err) => {
           console.warn('[Checkout] Hosted checkout failed', err);
           const unavailable = err instanceof CheckoutUnavailableError ? err : null;

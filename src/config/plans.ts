@@ -14,13 +14,6 @@ export function normalizeBillingCycle(cycle: BillingCycle | 'annual' | boolean |
   return 'monthly';
 }
 
-export function getVariantId(
-  _planId: CheckoutPlanId,
-  _cycle: BillingCycle | 'annual' | boolean = 'monthly',
-): string {
-  return '';
-}
-
 export function resolveCheckoutUrl(
   planId: CheckoutPlanId,
   cycle: BillingCycle | 'annual' | boolean = 'monthly',
@@ -37,7 +30,6 @@ export function describeCheckoutTarget(
   return {
     planId,
     billingCycle: billing,
-    variantId: '',
     checkoutUrl: resolveCheckoutUrl(planId, cycle),
   };
 }
