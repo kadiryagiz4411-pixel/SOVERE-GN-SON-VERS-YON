@@ -11,15 +11,15 @@ interface DocumentViewProps {
   blurred?: boolean;
 }
 
-function SectionCard({ section }: { section: DocumentSection }) {
+function SectionCard({ section, paper }: { section: DocumentSection; paper?: boolean }) {
   return (
-    <section className="sovereign-doc-section rounded-xl border border-slate-800/80 bg-slate-900/60 p-5">
+    <section className={paper ? 'border-b border-stone-200 py-4' : 'sovereign-doc-section rounded-xl border border-slate-800/80 bg-slate-900/60 p-5'}>
       {section.title ? (
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-widest text-amber-400">
+        <h3 className={paper ? 'mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-amber-600' : 'mb-3 text-xs font-semibold uppercase tracking-widest text-amber-400'}>
           {section.title}
         </h3>
       ) : null}
-      <div className="space-y-3 text-[15px] leading-relaxed text-slate-200">
+      <div className={paper ? 'space-y-2 text-[15px] leading-relaxed text-neutral-900' : 'space-y-3 text-[15px] leading-relaxed text-slate-200'}>
         {section.paragraphs.map((paragraph, index) => (
           <p key={`p-${index}`}>{paragraph}</p>
         ))}
@@ -45,6 +45,7 @@ function DocumentFrame({
   className,
   maxHeightClass,
   blurred,
+  paper,
 }: {
   title: string;
   subtitle: string;
@@ -52,16 +53,17 @@ function DocumentFrame({
   className?: string;
   maxHeightClass?: string;
   blurred?: boolean;
+  paper?: boolean;
 }) {
   return (
     <article
       className={cn(
-        'relative overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17] font-sans',
+        paper ? 'relative overflow-hidden rounded-xl border border-stone-200 bg-white font-serif text-black' : 'relative overflow-hidden rounded-xl border border-slate-800/80 bg-[#0B0F17] font-sans',
         className,
       )}
     >
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950 via-[#0B0F17] to-zinc-950" />
-      <SovereignWatermark />
+      {paper ? <div className="h-1.5 bg-amber-400" /> : <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950 via-[#0B0F17] to-zinc-950" />}
+      {paper ? null : <SovereignWatermark />}
       <div
         className={cn(
           'relative z-[1] p-6 sm:p-8',
@@ -70,11 +72,11 @@ function DocumentFrame({
           blurred ? 'select-none blur-[2px] pointer-events-none' : '',
         )}
       >
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-400/90">{subtitle}</p>
-        <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-50 sm:text-3xl">{title}</h2>
-        <div className="mt-6 space-y-4">
+        <p className={paper ? 'text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-700' : 'text-xs font-semibold uppercase tracking-widest text-amber-400/90'}>{subtitle}</p>
+        <h2 className={paper ? 'mt-1 text-3xl font-semibold tracking-tight text-black' : 'mt-2 text-2xl font-bold tracking-tight text-slate-50 sm:text-3xl'}>{title}</h2>
+        <div className={paper ? 'mt-4' : 'mt-6 space-y-4'}>
           {sections.map((section, index) => (
-            <SectionCard key={`${section.title}-${index}`} section={section} />
+            <SectionCard key={`${section.title}-${index}`} section={section} paper={paper} />
           ))}
         </div>
       </div>
@@ -89,7 +91,8 @@ export function CVDocumentView({
   className,
   maxHeightClass = 'max-h-[600px]',
   blurred = false,
-}: DocumentViewProps) {
+  paper = true,
+}: DocumentViewProps & { paper?: boolean }) {
   const sections = parseDocumentSections(text);
   const safeSections = sections.length
     ? sections
@@ -103,6 +106,7 @@ export function CVDocumentView({
       className={className}
       maxHeightClass={maxHeightClass}
       blurred={blurred}
+      paper={paper}
     />
   );
 }

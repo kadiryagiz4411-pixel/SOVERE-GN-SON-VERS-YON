@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
+import { consumeOauthNext } from '@/lib/guestMode';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
 
@@ -262,7 +263,7 @@ const Auth = () => {
 
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        navigate(postAuthPath() || '/dashboard', { replace: true });
+        navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
       }
     };
 
@@ -275,7 +276,7 @@ const Auth = () => {
       }
 
       if (event === 'SIGNED_IN' && session && mode !== 'signup') {
-        navigate(postAuthPath() || '/dashboard', { replace: true });
+        navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
       }
     });
 

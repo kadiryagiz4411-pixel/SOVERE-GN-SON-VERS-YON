@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { FileUp, Gauge, CheckCircle2 } from 'lucide-react';
+import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
+import { toast } from 'sonner';
 import { useSession } from '@/contexts/SessionContext';
 import { supabase } from '@/integrations/supabase/client';
 import { profileByAuthId } from '@/lib/profileQuery';
@@ -247,6 +249,31 @@ export function ExtensionSecondPart() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 md:col-span-2">
+          <DocumentDropzone
+            label="Drop a CV or job file"
+            hint="PDF, DOCX, or TXT. This is the main way to bring a document into the workspace."
+            onText={(text, file) => {
+              if (!text) return;
+              try {
+                localStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify({
+                  importedAt: new Date().toISOString(),
+                  source: file.name,
+                  recordCount: 1,
+                  records: [{ cv: text, file_name: file.name }],
+                  profile: { summary: text.slice(0, 4000), resume: text },
+                }));
+              } catch { /* private mode */ }
+              setRecordCount(1);
+              setStatus('Successfully imported.');
+              toast.success('Document read. Review it before you run an analysis.');
+            }}
+            onError={(message) => {
+              setStatus('Error: Invalid file format.');
+              toast.error(message);
+            }}
+          />
+        </div>
         <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-5">
           <div className="mb-4 flex items-center gap-2 text-zinc-200">
             <FileUp className="h-4 w-4 text-amber-400" />
@@ -294,7 +321,7 @@ export function ExtensionSecondPart() {
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span className="font-mono text-[10px] uppercase tracking-[0.14em]">Data Accuracy</span>
             </div>
-            <p className="text-2xl font-semibold tabular-nums text-zinc-50">100%</p>
+            <p className="text-2xl font-semibold tabular-nums text-zinc-50">PDF</p>
           </div>
         </div>
       </div>

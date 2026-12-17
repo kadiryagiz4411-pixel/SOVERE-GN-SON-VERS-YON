@@ -28,6 +28,7 @@ import { GatedFeature } from '@/components/auth/TierGate';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
 import { useSession } from '@/contexts/SessionContext';
 import { toast } from 'sonner';
+import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
 import {
   runBatchProposals,
   downloadBatchCsv,
@@ -541,6 +542,16 @@ export default function BatchProposal() {
                 </div>
               </div>
 
+              <DocumentDropzone
+                label="Drop a job description"
+                hint="PDF, DOCX, or TXT. Text is added below. You can still type."
+                onText={(text) => {
+                  if (!text) return;
+                  setRawInput((current) => current ? `${current}\n\n---\n\n${text}` : text);
+                  toast.success('Job file added.');
+                }}
+                onError={(message) => toast.error(message)}
+              />
               <Textarea
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}

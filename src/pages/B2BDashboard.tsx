@@ -423,7 +423,7 @@ export default function B2BDashboard() {
                         Bulk CV Upload
                       </h3>
                       <p className="text-sm text-slate-500 mt-1">
-                        Upload up to 50 CVs at once. The AI engine will evaluate each candidate against
+                        Queue up to 2,000 CVs. Files are evaluated in small batches against
                         <span className="text-violet-400 font-medium"> {selectedJob.title}</span> concurrently.
                       </p>
                     </div>
@@ -577,7 +577,8 @@ function AnalyticsPanel({ candidates, jobTitle }: { candidates: CandidateEvaluat
           </div>
 
           <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-            <h4 className="text-sm font-medium text-slate-300 mb-3">Risk Profile</h4>
+                  <h4 className="text-sm font-medium text-slate-300 mb-3">Review notes</h4>
+                  <p className="text-xs text-slate-500 mb-3">Scores compare the CV with the job criteria. They are decision support, not a hiring decision, and they do not rank people by sensitive personal traits.</p>
             <div className="space-y-2">
               {Object.entries(riskCounts).map(([risk, count]) => (
                 <div key={risk} className="flex items-center justify-between">

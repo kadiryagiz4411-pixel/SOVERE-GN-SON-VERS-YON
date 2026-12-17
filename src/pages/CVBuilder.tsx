@@ -26,6 +26,7 @@ import { readGeneratedText } from '@/lib/liveGenerate';
 import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads, getFreePremiumDownloadsRemaining } from '@/lib/downloads';
 import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
+import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { GatedButton } from '@/components/entitlements/FeatureGate';
 import {
@@ -118,7 +119,7 @@ const CVBuilder = () => {
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generatedCV, setGeneratedCV] = useState('');
   const [acceptanceScore, setAcceptanceScore] = useState<any>(null);
-  const [activeTab, setActiveTab] = useState('form');
+  const [activeTab, setActiveTab] = useState('upload');
   const [showCVLimitModal, setShowCVLimitModal] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [paywallKind, setPaywallKind] = useState<Exclude<PaywallKind, 'none'> | null>(null);
@@ -865,23 +866,19 @@ const CVBuilder = () => {
                       toast.success(`Parsed ${first.fullName} into the builder`);
                     }}
                   />
-                  <div className="border border-dashed border-border rounded-xl p-6 text-center">
-                    <Upload className="w-8 h-8 mx-auto mb-3 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground mb-3">{language === 'tr' ? 'PDF, DOCX veya TXT dosyası yükleyin' : 'Upload a PDF, DOCX, or TXT file'}</p>
-                    <input type="file" accept=".txt,.pdf,.docx,.doc" onChange={handleFileUpload} className="hidden" id="cv-upload" />
-                    <label htmlFor="cv-upload" className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
-                      {cv.chooseFile || 'Choose File'}
-                    </label>
-                    {uploadedText && (
-                      <div className="mt-3 p-3 rounded-lg bg-muted/50 border border-border text-left">
-                        <p className="text-xs font-medium text-green-500 flex items-center gap-1">
-                          <CheckCircle className="w-3 h-3" />
-                          {language === 'tr' ? 'Dosya yüklendi' : 'File loaded'}. {uploadedText.length} {language === 'tr' ? 'karakter' : 'chars'}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{uploadedText.slice(0, 150)}...</p>
-                      </div>
-                    )}
-                  </div>
+                  <DocumentDropzone
+                    label={language === 'tr' ? 'CV dosyasını bırakın' : 'Drop your CV'}
+                    hint={language === 'tr' ? 'PDF, DOCX veya TXT. En fazla 10 MB.' : 'PDF, DOCX, or TXT. Max 10 MB.'}
+                    onText={(text) => {
+                      if (!text) {
+                        setUploadedText('');
+                        return;
+                      }
+                      setUploadedText(text);
+                      toast.success(language === 'tr' ? 'Dosya okundu. Metni kontrol edin.' : 'File read. Review the text before optimizing.');
+                    }}
+                    onError={(message) => toast.error(message)}
+                  />
                   <Textarea
                     value={uploadedText}
                     onChange={(e) => setUploadedText(e.target.value)}
@@ -940,7 +937,7 @@ const CVBuilder = () => {
                 <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-5">
                   <div className="flex items-center gap-3 mb-4">
                     <Target className="w-5 h-5 text-amber-500" />
-                    <h3 className="text-lg font-bold text-foreground">{cv.acceptanceScore || 'Acceptance Score'}</h3>
+                    <h3 className="text-lg font-bold text-foreground">{cv.acceptanceScore || 'Fit estimate'}</h3>
                     <span className={`text-2xl font-bold ml-auto ${
                       acceptanceScore.score >= 75 ? 'text-green-500' : acceptanceScore.score >= 50 ? 'text-amber-500' : 'text-red-500'
                     }`}>
@@ -973,6 +970,7 @@ const CVBuilder = () => {
                       </div>
                     )}
                   </div>
+                  <p className="mt-3 text-xs text-muted-foreground">This percentage is an estimate from the CV and the job text. It is not a hiring decision.</p>
                   {acceptanceScore.suggestions?.length > 0 && (
                     <div className="mt-4 pt-4 border-t border-border">
                       <p className="text-sm font-medium text-primary mb-2">{cv.suggestions || 'Suggestions'}</p>

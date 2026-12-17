@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Provider } from '@supabase/supabase-js';
-import { oauthRedirectUrl, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
+import { oauthRedirectUrl, rememberOauthNext, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
 
 export type SocialProvider = 'google' | 'linkedin_oidc';
 
@@ -16,7 +16,8 @@ export async function startSocialLogin(
     };
   },
 ): Promise<{ error: string | null }> {
-  const path = opts?.redirectPath || `${window.location.pathname}${window.location.search}` || '/dashboard';
+  const path = opts?.redirectPath || '/dashboard';
+  rememberOauthNext(path);
   if (opts?.draft) {
     stashGuestDraft({
       kind: opts.draft.kind,
@@ -30,7 +31,7 @@ export async function startSocialLogin(
   const { error } = await supabase.auth.signInWithOAuth({
     provider: provider as Provider,
     options: {
-      redirectTo: oauthRedirectUrl(path.startsWith('/') ? path.split('?')[0] : '/dashboard'),
+      redirectTo: oauthRedirectUrl(),
       queryParams: provider === 'google'
         ? { access_type: 'offline', prompt: 'select_account' }
         : undefined,

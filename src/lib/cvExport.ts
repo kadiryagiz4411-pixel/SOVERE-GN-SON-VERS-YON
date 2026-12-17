@@ -19,6 +19,8 @@ const WHITE = { r: 248, g: 250, b: 252 };
 const GRAY = { r: 148, g: 163, b: 184 };
 const BODY = { r: 226, g: 232, b: 240 };
 const MARGIN = 18;
+const INK = { r: 17, g: 17, b: 17 };
+let paperExport = false;
 const FONT_DISPLAY = 'times';
 const FONT_LABEL = 'helvetica';
 
@@ -83,6 +85,13 @@ function drawBrandWatermark(doc: jsPDF) {
 function drawDarkBackground(doc: jsPDF) {
   const pw = doc.internal.pageSize.getWidth();
   const ph = doc.internal.pageSize.getHeight();
+  if (paperExport) {
+    doc.setFillColor(255, 255, 255);
+    doc.rect(0, 0, pw, ph, 'F');
+    doc.setFillColor(GOLD.r, GOLD.g, GOLD.b);
+    doc.rect(0, 0, pw, 2.2, 'F');
+    return;
+  }
   doc.setFillColor(DARK.r, DARK.g, DARK.b);
   doc.rect(0, 0, pw, ph, 'F');
   doc.setFillColor(GOLD.r, GOLD.g, GOLD.b);
@@ -95,9 +104,11 @@ function drawCVHeader(doc: jsPDF, opts: ExportOptions): number {
   const pw = doc.internal.pageSize.getWidth();
   const headerH = 48;
 
+  if (!paperExport) {
   // Dark header area with slightly lighter shade
   doc.setFillColor(CHARCOAL.r, CHARCOAL.g, CHARCOAL.b);
   doc.rect(3, 1.5, pw - 6, headerH, 'F');
+  }
 
   // Gold separator under header
   doc.setFillColor(GOLD.r, GOLD.g, GOLD.b);
@@ -112,7 +123,7 @@ function drawCVHeader(doc: jsPDF, opts: ExportOptions): number {
   if (displayName) {
     setDisplayFont(doc, 'bold');
     doc.setFontSize(20);
-    doc.setTextColor(WHITE.r, WHITE.g, WHITE.b);
+    doc.setTextColor(paperExport ? INK.r : WHITE.r, paperExport ? INK.g : WHITE.g, paperExport ? INK.b : WHITE.b);
     doc.text(displayName.toUpperCase(), leftX, nameY);
     nameY += 7;
   }
@@ -234,7 +245,11 @@ function renderContentLines(
 
     setDisplayFont(doc, 'normal');
     doc.setFontSize(10);
-    doc.setTextColor(BODY.r, BODY.g, BODY.b);
+    doc.setTextColor(
+      paperExport ? INK.r : BODY.r,
+      paperExport ? INK.g : BODY.g,
+      paperExport ? INK.b : BODY.b,
+    );
 
     const wrapped = doc.splitTextToSize(text, maxWidth - (isBullet ? 8 : 0));
     for (const wLine of wrapped) {
@@ -265,7 +280,8 @@ function sectionLines(section: DocumentSection): string[] {
 }
 
 export function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
-  const opts: ExportOptions = { fileName, type: 'cv', isPaid: false, ...options };
+  paperExport = true;
+  const opts: ExportOptions = { ...options, fileName, type: 'cv', isPaid: true };
   const doc = new jsPDF();
   const sections = parseDocumentSections(cvText);
   const pw = doc.internal.pageSize.getWidth();
@@ -295,11 +311,13 @@ export function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial
     y += 5;
   }
 
-  drawPageFooter(doc, showWatermark, pageNum.value);
+  drawPageFooter(doc, false, pageNum.value);
+  paperExport = false;
   doc.save(`${opts.fileName}-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
 export function exportProposalAsPDF(proposalText: string, fileName = 'proposal', options?: Partial<ExportOptions>) {
+  paperExport = false;
   const opts: ExportOptions = { fileName, type: 'proposal', isPaid: false, ...options };
   const doc = new jsPDF();
   const sections = parseDocumentSections(proposalText);
@@ -461,12 +479,13 @@ async function generateDOCX(content: string, opts: ExportOptions) {
   const sections = parseDocumentSections(content);
   const headerXml = buildDocxHeader(opts);
   const bodyXml = buildDocxParagraphs(sections);
-  const footerXml = buildDocxFooter(!opts.isPaid);
+  const cvPaper = opts.type === 'cv';
+  const footerXml = buildDocxFooter(cvPaper ? false : !opts.isPaid);
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
-    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/><w:color w:val="E2E8F0"/></w:rPr></w:rPrDefault>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/><w:color w:val="${opts.type === 'cv' ? '111111' : 'E2E8F0'}"/></w:rPr></w:rPrDefault>
     <w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault>
   </w:docDefaults>
   <w:style w:type="paragraph" w:styleId="Heading1">
@@ -540,7 +559,7 @@ ${footerXml}
 }
 
 export async function exportCVAsDOCX(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
-  await generateDOCX(cvText, { fileName, type: 'cv', isPaid: false, ...options });
+  await generateDOCX(cvText, { ...options, fileName, type: 'cv', isPaid: true });
 }
 
 export async function exportProposalAsDOCX(proposalText: string, fileName = 'proposal', options?: Partial<ExportOptions>) {

@@ -142,12 +142,28 @@ export function openGuestGate(detail?: { kind?: GuestActionKind }): void {
   window.dispatchEvent(new CustomEvent(GUEST_GATE_EVENT, { detail: detail || {} }));
 }
 
-export function oauthRedirectUrl(path = '/dashboard'): string {
+const OAUTH_NEXT_KEY = 'sovereign_oauth_next';
+
+/** One stable callback. Extra paths and query strings fail Supabase's allow list. */
+export function oauthRedirectUrl(): string {
   const origin = window.location.origin.includes('sovereignapp.pro')
     ? 'https://www.sovereignapp.pro'
     : window.location.origin;
-  const safe = path.startsWith('/') ? path : '/dashboard';
-  const url = new URL(safe, origin);
-  url.searchParams.set('oauth', '1');
-  return url.toString();
+  return `${origin}/auth`;
+}
+
+export function rememberOauthNext(path: string) {
+  const safe = path.startsWith('/') && !path.startsWith('//') && !path.includes('://')
+    ? path
+    : '/dashboard';
+  try { sessionStorage.setItem(OAUTH_NEXT_KEY, safe); } catch { /* private mode */ }
+}
+
+export function consumeOauthNext(): string | null {
+  try {
+    const value = sessionStorage.getItem(OAUTH_NEXT_KEY);
+    sessionStorage.removeItem(OAUTH_NEXT_KEY);
+    if (value && value.startsWith('/') && !value.startsWith('//') && !value.includes('://')) return value;
+  } catch { /* ignore */ }
+  return null;
 }

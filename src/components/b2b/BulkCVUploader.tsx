@@ -18,7 +18,8 @@ interface Props {
   onComplete?: () => void;
 }
 
-const MAX_FILES = 50;
+const MAX_FILES = 2000;
+const PROCESS_CHUNK = 25;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const ACCEPTED_TYPES = [
   "application/pdf",
@@ -43,7 +44,9 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
     const valid: File[] = [];
 
     for (const f of newFiles) {
-      if (!ACCEPTED_TYPES.includes(f.type)) {
+      const ext = f.name.toLowerCase().split('.').pop() || '';
+      const allowed = ACCEPTED_TYPES.includes(f.type) || ext === 'pdf' || ext === 'docx' || ext === 'txt';
+      if (!allowed) {
         typeRejected.push(f.name);
       } else if (f.size > MAX_FILE_BYTES) {
         sizeRejected.push(f.name);
@@ -102,22 +105,25 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
     const startIndex = queue.findIndex(q => q.status === "queued");
 
     try {
-      await processBulkCVs({
-        files: pending.map(q => q.file),
-        jobPosting,
-        orgId,
-        concurrency: 4,
-        onItemUpdate: (relativeIndex, update) => {
-          updateItem(startIndex + relativeIndex, update);
-          // Surface per-item errors as structured toasts instead of a generic modal.
-          if (update.status === "error" && update.error) {
-            const fileName = pending[relativeIndex]?.file?.name ?? 'File';
-            const errMsg = update.error.length > 120 ? update.error.slice(0, 120) + '…' : update.error;
-            toast.error(`${fileName} — ${errMsg}`);
-          }
-        },
-      });
-      const doneCount = queue.filter(q => q.status === "done").length + pending.length;
+      const pendingFiles = pending.map(q => q.file);
+      for (let offset = 0; offset < pendingFiles.length; offset += PROCESS_CHUNK) {
+        const slice = pendingFiles.slice(offset, offset + PROCESS_CHUNK);
+        await processBulkCVs({
+          files: slice,
+          jobPosting,
+          orgId,
+          concurrency: 3,
+          onItemUpdate: (relativeIndex, update) => {
+            updateItem(startIndex + offset + relativeIndex, update);
+            if (update.status === "error" && update.error) {
+              const fileName = slice[relativeIndex]?.name ?? 'File';
+              const errMsg = update.error.length > 120 ? update.error.slice(0, 120) + '…' : update.error;
+              toast.error(`${fileName} — ${errMsg}`);
+            }
+          },
+        });
+      }
+      const doneCount = pending.length;
       toast.success(`✅ ${doneCount} CV${doneCount !== 1 ? 's' : ''} evaluated successfully.`);
     } catch (err: any) {
       const isNetwork = err instanceof TypeError || /fetch|network|CORS|failed to fetch/i.test(err?.message ?? '');

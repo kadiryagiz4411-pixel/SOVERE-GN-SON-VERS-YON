@@ -1,0 +1,9 @@
+
+{
+  "mcpServers": {
+    "paddle": {
+      "url": "https://mcp.paddle.com/mcp",
+      "type": "http"
+    }
+  }
+}
