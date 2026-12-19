@@ -27,10 +27,9 @@ const EXPIRED_STATUSES = new Set([
   'paused',
 ]);
 
+/** Legacy AppSumo plan_type rows only. Session planRank must not count as AppSumo. */
 export function isAppsumoLifetimeUser(input: PaywallInput): boolean {
-  if (Number(input.appsumoTier ?? 0) >= 1) return true;
-  const appsumo = toAppsumoPlanEnum(input.appsumoPlan, input.appsumoTier);
-  if (isAppsumoLtdUser(appsumo)) return true;
+  if (isAppsumoLtdUser(toAppsumoPlanEnum(input.appsumoPlan, input.appsumoTier))) return true;
   const blob = `${input.appsumoPlan || ''} ${input.subscriptionTier || ''} ${input.planType || ''}`.toLowerCase();
   return blob.includes('appsumo');
 }

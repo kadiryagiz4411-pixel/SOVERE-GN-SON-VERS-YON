@@ -10,7 +10,8 @@ ALTER TABLE public.organizations
   ADD COLUMN IF NOT EXISTS cv_evaluations_limit INTEGER NOT NULL DEFAULT 500;
 
 -- Allow org members to read their own org row
-CREATE POLICY IF NOT EXISTS "Members can read own org"
+DROP POLICY IF EXISTS "Members can read own org" ON public.organizations;
+CREATE POLICY "Members can read own org"
   ON public.organizations
   FOR SELECT
   USING (

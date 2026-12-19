@@ -13,7 +13,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { type PlanTier, planTypeToTier } from '@/lib/entitlements';
 import { hasFullWorkspaceAccess, SUPERADMIN_PLAN_LABEL, SUPERADMIN_PLAN_TYPE } from '@/lib/superadmin';
 import { SUBSCRIPTION_PLANS, numericTierFromPlanType, type CatalogPlan } from '@/data/plans';
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
+import { numericAppSumoTier } from '@/lib/appsumoGating';
 import { resolveDisplayTier } from '@/lib/displayTier';
 import { fallbackPlanAfterTrial, resolveB2BAccess, type TrialProfileSlice } from '@/lib/b2bTrial';
 import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
@@ -143,13 +143,10 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         setB2bStatus(access.b2bStatus);
         setHasEnterpriseAccess(access.hasEnterpriseAccess);
         setDaysRemaining(access.daysRemaining);
-        const license = readAppsumoLicense((profile ?? null) as Record<string, unknown> | null);
-        if (access.hasEnterpriseAccess || license.rank >= 3) {
-          setPlanType(license.rank >= 3 ? license.gatePlan : SUPERADMIN_PLAN_TYPE);
+        const planRank = numericAppSumoTier((profile ?? null) as Record<string, unknown> | null);
+        if (access.hasEnterpriseAccess || planRank >= 3) {
+          setPlanType(SUPERADMIN_PLAN_TYPE);
           setTier('enterprise');
-        } else if (license.rank >= 1) {
-          setPlanType(license.gatePlan);
-          setTier(planTypeToTier(license.gatePlan));
         } else {
           const raw =
             (profile as TrialProfileSlice)?.plan_type ??

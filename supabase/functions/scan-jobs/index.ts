@@ -50,13 +50,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const plan = String(profile.subscription_plan || profile.plan_type || "free");
-    const appsumoN = Number(profile.appsumo_tier ?? profile.appsumo_codes_count ?? 0);
-    const appsumoPlan = String(profile.appsumo_plan || "");
+    const plan = String(profile.subscription_plan || profile.plan_type || "free").toLowerCase();
+    // Sovereign plans + legacy plan_type labels (AppSumo product discontinued).
     const unlocked =
-      ["pro", "elite", "standard", "B2B_ENTERPRISE", "enterprise", "appsumo_tier1", "appsumo_tier2", "appsumo_tier3", "appsumo_b2b"].includes(plan)
-      || appsumoN >= 1
-      || ["tier_1", "tier_2", "tier_3"].includes(appsumoPlan)
+      ["pro", "elite", "standard", "starter", "b2b_enterprise", "enterprise", "agency",
+        "appsumo_tier1", "appsumo_tier2", "appsumo_tier3", "appsumo_b2b"].includes(plan)
+      || plan.includes("enterprise")
+      || plan.includes("b2b")
+      || plan.includes("appsumo")
       || profile.b2b_access === true
       || profile.apply_queue_access === true;
 
@@ -67,7 +68,14 @@ Deno.serve(async (req) => {
     }
 
     const creditCost = 30;
-    const skipCredits = appsumoN >= 2 || profile.byok_unlocked === true || profile.b2b_access === true;
+    const skipCredits =
+      profile.byok_unlocked === true
+      || profile.b2b_access === true
+      || plan === "elite"
+      || plan.includes("enterprise")
+      || plan.includes("agency")
+      || plan === "appsumo_tier3"
+      || plan === "appsumo_b2b";
     if (!skipCredits && (profile.credits_balance || profile.remaining_credits || 0) < creditCost) {
       return new Response(JSON.stringify({ error: "Insufficient credits" }), {
         status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },

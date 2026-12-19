@@ -5,9 +5,13 @@
 -- =============================================================================
 
 -- ── 1. Update license_keys.tier CHECK constraint ──────────────────────────────
--- Drop old constraint and add the correct one (tier1 | tier2 | b2b_tier)
+-- Drop old constraint, remap legacy tier3 → b2b_tier (top AppSumo / B2B tier),
+-- then add the correct check (tier1 | tier2 | b2b_tier).
 ALTER TABLE public.license_keys
   DROP CONSTRAINT IF EXISTS license_keys_tier_check;
+
+-- Must run BEFORE the new CHECK: 20260818 seeded 'tier3' as the top LTD tier.
+UPDATE public.license_keys SET tier = 'b2b_tier' WHERE tier = 'tier3';
 
 ALTER TABLE public.license_keys
   ADD CONSTRAINT license_keys_tier_check

@@ -320,13 +320,12 @@ function settingsAllowDeep(settings) {
   const email = String(settings?.accountEmail || '').trim().toLowerCase();
   const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : ['kadiryagiz4411@gmail.com'];
   if (settings?.isAdmin === true || allow.includes(email)) return true;
-  const tier = Number(settings?.appsumoTier || 0);
-  if (tier >= 2) return true;
-  if (tier === 1) return false;
+  const planRank = Number(settings?.plan_rank || settings?.planRank || 0);
+  if (planRank >= 2) return true;
   const status = String(settings?.subscriptionStatus || '').toLowerCase();
   if (['active', 'trialing', 'paid'].includes(status)) return true;
-  const membership = String(settings?.membership || '').toLowerCase();
-  if (membership === 'pro' || membership === 'elite') return true;
+  const membership = String(settings?.membership || settings?.planType || '').toLowerCase();
+  if (membership === 'pro' || membership === 'elite' || membership.includes('enterprise')) return true;
   return settings?.b2bAccess === true || settings?.workspace === 'dual' || settings?.workspace === 'b2b';
 }
 
@@ -468,8 +467,9 @@ function persistPlanFromMe(data, fallbackEmail) {
         role: admin ? 'admin' : (data.role || prev.role || ''),
         isAdmin: admin,
         b2bAccess: granted,
-        isAppsumoUser: Boolean(data.is_appsumo_user || data.isAppsumoUser),
-        appsumoTier: Number(data.appsumo_tier || 0),
+        isAppsumoUser: false,
+        appsumoTier: 0,
+        plan_rank: Number(data.plan_rank ?? data.planRank ?? 0),
         remainingCredits: Number(data.remainingCredits ?? prev.remainingCredits ?? 0),
         singlePassCredits: Number(data.singlePassCredits ?? prev.singlePassCredits ?? 0),
         planType: data.planType || prev.planType || '',

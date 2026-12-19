@@ -1,10 +1,8 @@
 /**
- * Numeric plan-rank gates.
- * Standard (1): ATS and single pitch. Pro (2): advanced match and priority queue. Enterprise (3): bulk pitch, knowledge base, BYOK.
- * Monthly credits stay 50 / 200 / 1000.
+ * Plan feature rank from Sovereign SaaS / B2B fields.
+ * Legacy AppSumo plan_type strings still map to ranks so existing rows keep access,
+ * but AppSumo is not an active product (no redemption, no license helpers).
  */
-import { APPSUMO_MONTHLY_CREDITS } from '@/config/appsumo';
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
 
 export type AppSumoFeature =
   | 'ats_optimize'
@@ -13,25 +11,48 @@ export type AppSumoFeature =
   | 'agency_knowledge'
   | 'byok_setup';
 
+/** @deprecated Name kept for call-site compatibility; values follow SaaS plans. */
 export const APPSUMO_STACK_LIMITS = {
-  1: { monthlyCredits: APPSUMO_MONTHLY_CREDITS[1], label: 'Standard' },
-  2: { monthlyCredits: APPSUMO_MONTHLY_CREDITS[2], label: 'Pro' },
-  3: { monthlyCredits: APPSUMO_MONTHLY_CREDITS[3], label: 'Enterprise' },
+  1: { monthlyCredits: 50, label: 'Standard' },
+  2: { monthlyCredits: 200, label: 'Pro' },
+  3: { monthlyCredits: 1000, label: 'Enterprise' },
 } as const;
 
-export const MAX_APPSUMO_CODES = 3;
+export const MAX_APPSUMO_CODES = 0;
 
 function saasFeatureRank(row: Record<string, unknown>): number {
-  const raw = String(row.plan_type ?? row.subscription_tier ?? row.subscription_plan ?? '').toLowerCase();
-  if (raw.includes('enterprise') || raw === 'b2b_enterprise' || raw === 'appsumo_b2b' || raw === 'appsumo_tier3') return 3;
-  if (raw === 'elite' || raw === 'pro' || raw === 'appsumo_tier2') return 2;
-  if (raw === 'standard' || raw === 'appsumo_tier1' || raw === 'starter') return 1;
+  const raw = String(
+    row.plan_type ?? row.subscription_tier ?? row.subscription_plan ?? row.plan_tier ?? '',
+  ).toLowerCase().replace(/[\s-]/g, '_');
+
+  if (
+    raw.includes('enterprise')
+    || raw === 'b2b_enterprise'
+    || raw === 'agency'
+    || raw === 'elite'
+    // Legacy AppSumo labels kept for existing paid rows only.
+    || raw === 'appsumo_b2b'
+    || raw === 'appsumo_tier3'
+  ) {
+    return 3;
+  }
+  if (raw === 'pro' || raw === 'appsumo_tier2') return 2;
+  if (
+    raw === 'standard'
+    || raw === 'starter'
+    || raw === 'single_pass'
+    || raw === 'appsumo_tier1'
+  ) {
+    return 1;
+  }
+  if (row.b2b_access === true || row.byok_unlocked === true) return 3;
   return 0;
 }
 
+/** Feature rank 0–3 from current Sovereign plan fields (not AppSumo codes). */
 export function numericAppSumoTier(row: Record<string, unknown> | null | undefined): number {
   if (!row) return 0;
-  return Math.max(readAppsumoLicense(row).rank, saasFeatureRank(row));
+  return saasFeatureRank(row);
 }
 
 export function minTierFor(feature: AppSumoFeature): number {
@@ -46,9 +67,9 @@ export function minTierFor(feature: AppSumoFeature): number {
   }
 }
 
-export function assertFeatureAccess(appsumoTier: number, feature: AppSumoFeature): void {
+export function assertFeatureAccess(planRank: number, feature: AppSumoFeature): void {
   const need = minTierFor(feature);
-  if (appsumoTier >= need) return;
+  if (planRank >= need) return;
   if (feature === 'batch_proposals') {
     throw new Error('Bulk pitch requires Enterprise');
   }
@@ -61,6 +82,6 @@ export function assertFeatureAccess(appsumoTier: number, feature: AppSumoFeature
   throw new Error('Requires a paid plan');
 }
 
-export function canUseFeature(appsumoTier: number, feature: AppSumoFeature): boolean {
-  return appsumoTier >= minTierFor(feature);
+export function canUseFeature(planRank: number, feature: AppSumoFeature): boolean {
+  return planRank >= minTierFor(feature);
 }

@@ -10,13 +10,12 @@ import {
   type B2BSubscriptionStatus,
   type TrialProfileSlice,
   APPSUMO_UPSELL_DISMISS_KEY,
-  isAppsumoLtdUser,
   resolveB2BAccess,
 } from '@/lib/b2bTrial';
 
 export function useB2BTrial() {
   const { user, refreshCredits } = useSession();
-  const { refresh, isSuperAdmin } = usePlan();
+  const { refresh } = usePlan();
   const [profile, setProfile] = useState<TrialProfileSlice | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -138,16 +137,9 @@ export function useB2BTrial() {
     setBannerDismissed(true);
   }, []);
 
-  const showUpsellBanner =
-    !isSuperAdmin &&
-    !access.hasEnterpriseAccess &&
-    isAppsumoLtdUser(access.appsumoPlan) &&
-    !bannerDismissed;
-
-  const showSidebarUpsellBadge =
-    !isSuperAdmin &&
-    !access.hasEnterpriseAccess &&
-    isAppsumoLtdUser(access.appsumoPlan);
+  // AppSumo product discontinued — upsell surfaces stay off.
+  const showUpsellBanner = false;
+  const showSidebarUpsellBadge = false;
 
   return {
     loading,

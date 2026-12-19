@@ -1,6 +1,6 @@
 /**
- * Silent mapping for existing lifetime-plan rows in the database.
- * No purchase URLs, badges, or marketplace checkout.
+ * Legacy AppSumo constants kept for import compatibility only.
+ * AppSumo is discontinued — do not use these for new entitlements or checkout.
  */
 
 export const CHECKOUT_FALLBACK_URLS = {

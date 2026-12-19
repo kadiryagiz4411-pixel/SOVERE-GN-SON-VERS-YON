@@ -2,7 +2,7 @@
  * Unified plan → feature-flag authorization.
  * Superadmin `kadiryagiz4411@gmail.com` receives every flag.
  */
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
+import { numericAppSumoTier } from '@/lib/appsumoGating';
 import { isOwnerEmail, isSuperAdminUser, OWNER_EMAIL } from '@/lib/superadmin';
 import { planTypeToTier, TIER_RANK, type PlanTier, type FeatureKey, canAccess } from '@/lib/entitlements';
 
@@ -123,30 +123,31 @@ export function resolvePermissionTier(input: {
   planTier?: string | null;
 }): PermissionTier | 'free' {
   if (isOwnerEmail(input.email)) return 'enterprise';
-  const license = readAppsumoLicense({
-    plan_tier: input.planTier,
-    plan_type: input.planType,
-    subscription_tier: input.subscriptionTier,
-    appsumo_tier: input.appsumoLicensed ? input.appsumoTier : 0,
-    is_appsumo: input.appsumoLicensed === true,
-  });
-  if (license.rank >= 3) return 'enterprise';
+  const planRank = Math.max(
+    Number(input.appsumoTier ?? 0),
+    numericAppSumoTier({
+      plan_tier: input.planTier,
+      plan_type: input.planType,
+      subscription_tier: input.subscriptionTier,
+    }),
+  );
+  if (planRank >= 3) return 'enterprise';
   const plan = planTypeToTier(input.planType || input.subscriptionTier);
   if (plan === 'enterprise' || TIER_RANK[plan] >= TIER_RANK.enterprise) return 'enterprise';
-  if (license.rank >= 2) return 'pro';
+  if (planRank >= 2) return 'pro';
   if (plan === 'elite') return 'elite';
   if (plan === 'pro') return 'pro';
-  if (license.rank >= 1 || plan === 'standard' || plan === 'single_pass') return 'standard';
+  if (planRank >= 1 || plan === 'standard' || plan === 'single_pass') return 'standard';
   return 'free';
 }
 
-export function flagsForTier(tier: PermissionTier | 'free', isSuperAdmin = false, appsumoRank = 0): FeatureFlags {
+export function flagsForTier(tier: PermissionTier | 'free', isSuperAdmin = false, planRank = 0): FeatureFlags {
   if (isSuperAdmin) return { ...ALL_FLAGS };
-  if (tier === 'free' && appsumoRank < 1) return { ...FREE_FLAGS };
-  const elite = tier === 'elite' || tier === 'enterprise' || appsumoRank >= 3;
-  const enterprise = tier === 'enterprise' || appsumoRank >= 3;
-  const pro = tier === 'pro' || elite || appsumoRank >= 2;
-  const starter = tier !== 'free' || appsumoRank >= 1;
+  if (tier === 'free' && planRank < 1) return { ...FREE_FLAGS };
+  const elite = tier === 'elite' || tier === 'enterprise' || planRank >= 3;
+  const enterprise = tier === 'enterprise' || planRank >= 3;
+  const pro = tier === 'pro' || elite || planRank >= 2;
+  const starter = tier !== 'free' || planRank >= 1;
   return {
     standardTemplates: starter,
     basicAtsScore: starter,
@@ -180,14 +181,15 @@ export function getFeatureFlags(input: {
   const email = input.email ?? input.user?.email;
   const admin = isOwnerEmail(email) || isSuperAdminUser(input.user) || email === SUPERADMIN_EMAIL;
   const tier = resolvePermissionTier({ ...input, email });
-  const license = readAppsumoLicense({
-    plan_tier: input.planTier,
-    plan_type: input.planType,
-    subscription_tier: input.subscriptionTier,
-    appsumo_tier: input.appsumoLicensed ? input.appsumoTier : 0,
-    is_appsumo: input.appsumoLicensed === true,
-  });
-  return flagsForTier(tier, admin, license.rank);
+  const planRank = Math.max(
+    Number(input.appsumoTier ?? 0),
+    numericAppSumoTier({
+      plan_tier: input.planTier,
+      plan_type: input.planType,
+      subscription_tier: input.subscriptionTier,
+    }),
+  );
+  return flagsForTier(tier, admin, planRank);
 }
 
 export function canUseGuardFeature(feature: GuardFeature, flags: FeatureFlags): boolean {

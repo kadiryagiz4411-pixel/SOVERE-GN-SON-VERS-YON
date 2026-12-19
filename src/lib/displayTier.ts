@@ -32,15 +32,8 @@ export function firstPaidPlanLabel(...values: Array<unknown>): string {
   return paid ?? 'free';
 }
 
-function hasAppSumoText(...values: Array<unknown>): boolean {
-  return values.some((value) => String(value ?? '').toLowerCase().includes('appsumo'));
-}
-
-/**
- * Lifetime package titles are for redeemed licenses only.
- * A numeric appsumo_tier of 1 is not enough: standard SaaS rows were backfilled to that value.
- */
-export function hasActiveAppSumoLicense(input: {
+/** AppSumo product discontinued — never treat rows as an active AppSumo license. */
+export function hasActiveAppSumoLicense(_input?: {
   isAppsumo?: boolean | null;
   appsumoLicenseKey?: string | null;
   appsumoCodesCount?: number | null;
@@ -49,16 +42,7 @@ export function hasActiveAppSumoLicense(input: {
   subscriptionPlan?: string | null;
   subscriptionTier?: string | null;
 }): boolean {
-  if (input.isAppsumo === true) return true;
-  const key = String(input.appsumoLicenseKey ?? '').trim();
-  if (key && !/^(none|null|undefined|0)$/i.test(key)) return true;
-  if (Number(input.appsumoCodesCount ?? 0) >= 1) return true;
-  return hasAppSumoText(
-    input.appsumoPlan,
-    input.planType,
-    input.subscriptionPlan,
-    input.subscriptionTier,
-  );
+  return false;
 }
 
 export function resolveDisplayTier(input: {
@@ -77,23 +61,6 @@ export function resolveDisplayTier(input: {
     return { id: 'superadmin', label: 'UNLIMITED', className: TIER3, isPaid: true };
   }
 
-  const appsumo = String(input.appsumoPlan ?? '').toLowerCase().replace(/[\s-]/g, '_');
-  const n = Number(input.appsumoTier ?? 0);
-  const licensed = hasActiveAppSumoLicense(input);
-  const appsumoLooksTier3 = licensed && (appsumo === 'tier_3' || appsumo.includes('tier3') || appsumo.includes('tier_3'));
-  const appsumoLooksTier2 = licensed && (appsumo === 'tier_2' || appsumo.includes('tier2') || appsumo.includes('tier_2'));
-  const appsumoLooksTier1 = licensed && (appsumo === 'tier_1' || appsumo.includes('tier1') || appsumo.includes('tier_1'));
-
-  if (licensed && (appsumoLooksTier3 || n >= 3)) {
-    return { id: 'tier_3', label: 'Enterprise', className: TIER3, isPaid: true };
-  }
-  if (licensed && (appsumoLooksTier2 || n >= 2)) {
-    return { id: 'tier_2', label: 'Pro', className: TIER2, isPaid: true };
-  }
-  if (licensed && (appsumoLooksTier1 || n >= 1)) {
-    return { id: 'tier_1', label: 'Standard', className: TIER1, isPaid: true };
-  }
-
   if (input.hasB2BAccess) {
     return { id: 'enterprise', label: 'Enterprise B2B', className: TIER3, isPaid: true };
   }
@@ -104,23 +71,24 @@ export function resolveDisplayTier(input: {
     input.subscriptionTier,
   );
 
-  if (raw.includes('enterprise') || raw.includes('b2b')) {
+  if (raw.includes('enterprise') || raw.includes('b2b') || raw.includes('agency')) {
     return { id: 'enterprise', label: 'Enterprise B2B', className: TIER3, isPaid: true };
   }
-  if (licensed && raw.includes('appsumo') && (raw.includes('tier3') || raw.includes('tier_3') || raw.includes('b2b'))) {
-    return { id: 'tier_3', label: 'Enterprise', className: TIER3, isPaid: true };
+  // Legacy AppSumo plan_type values still display as Sovereign tiers (no active product).
+  if (raw.includes('appsumo') && (raw.includes('tier3') || raw.includes('tier_3') || raw.includes('b2b'))) {
+    return { id: 'enterprise', label: 'Enterprise', className: TIER3, isPaid: true };
   }
   if (raw.includes('elite')) {
     return { id: 'elite', label: 'Elite', className: TIER3, isPaid: true };
   }
-  if (licensed && raw.includes('appsumo') && (raw.includes('tier2') || raw.includes('tier_2'))) {
-    return { id: 'tier_2', label: 'Pro', className: TIER2, isPaid: true };
+  if (raw.includes('appsumo') && (raw.includes('tier2') || raw.includes('tier_2'))) {
+    return { id: 'pro', label: 'Pro Plan', className: TIER2, isPaid: true };
   }
   if (raw === 'pro' || raw.includes('pro')) {
     return { id: 'pro', label: 'Pro Plan', className: TIER2, isPaid: true };
   }
-  if (licensed && raw.includes('appsumo') && (raw.includes('tier1') || raw.includes('tier_1'))) {
-    return { id: 'tier_1', label: 'Standard', className: TIER1, isPaid: true };
+  if (raw.includes('appsumo') && (raw.includes('tier1') || raw.includes('tier_1'))) {
+    return { id: 'standard', label: 'Standart', className: TIER1, isPaid: true };
   }
   if (raw === 'standard' || raw.includes('standard') || raw.includes('single_pass')) {
     return { id: 'standard', label: 'Standart', className: TIER1, isPaid: true };

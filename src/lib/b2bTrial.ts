@@ -1,4 +1,3 @@
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
 import { OWNER_EMAIL, isOwnerEmail, isSuperAdminUser } from '@/lib/superadmin';
 import { createCheckout } from '@/config/plans';
 import { sanitizeCheckoutUrl } from '@/lib/checkout';
@@ -44,8 +43,9 @@ export function toAppsumoPlanEnum(
   return 'none';
 }
 
-export function isAppsumoLtdUser(plan: AppsumoPlanEnum): boolean {
-  return plan === 'tier_1' || plan === 'tier_2' || plan === 'tier_3';
+/** AppSumo LTD product discontinued. */
+export function isAppsumoLtdUser(_plan?: AppsumoPlanEnum): boolean {
+  return false;
 }
 
 export function trialDaysRemaining(trialEndsAt: string | null | undefined): number {
@@ -121,10 +121,7 @@ export function resolveB2BAccess(input: {
       ? statusRaw
       : 'none';
 
-  const license = readAppsumoLicense((input.profile ?? null) as Record<string, unknown> | null);
-  const appsumoPlan = license.licensed
-    ? toAppsumoPlanEnum(input.profile?.appsumo_plan, license.rank)
-    : 'none';
+  const appsumoPlan: AppsumoPlanEnum = 'none';
   const liveTrial = isTrialWindowOpen(Boolean(input.profile?.is_trial_active), input.profile?.trial_ends_at);
   const paid = b2bStatus === 'active';
   const hasUsedTrial = Boolean(input.profile?.has_used_trial || input.profile?.trial_claimed);
@@ -134,17 +131,12 @@ export function resolveB2BAccess(input: {
       ? trialDaysRemaining(input.profile?.trial_ends_at)
       : 0;
 
-  const belowAgency = license.licensed && license.rank > 0 && license.rank < 3;
   const planBlob = `${input.profile?.plan_type || ''} ${input.profile?.subscription_plan || ''} ${input.profile?.subscription_tier || ''} ${input.profile?.plan_tier || ''} ${input.profile?.tier || ''}`.toLowerCase();
   const planTypeIsEnterprise =
-    license.rank >= 3 ||
-    (!belowAgency && (
-      planBlob.includes('enterprise') ||
-      planBlob.includes('agency') ||
-      planBlob.includes('appsumo_b2b') ||
-      planBlob.includes('b2b_enterprise') ||
-      input.profile?.b2b_access === true
-    ));
+    planBlob.includes('enterprise') ||
+    planBlob.includes('agency') ||
+    planBlob.includes('b2b_enterprise') ||
+    input.profile?.b2b_access === true;
 
   const hasEnterpriseAccess = isSuperAdmin || paid || liveTrial || planTypeIsEnterprise;
   const trialExpiredUnpaid =
@@ -166,8 +158,6 @@ export function resolveB2BAccess(input: {
 }
 
 export function fallbackPlanAfterTrial(profile?: TrialProfileSlice | null): string {
-  const license = readAppsumoLicense((profile ?? null) as Record<string, unknown> | null);
-  if (license.rank >= 1) return license.gatePlan;
   const raw = String(profile?.plan_type ?? profile?.subscription_plan ?? 'free');
   if (raw === 'B2B_ENTERPRISE' || raw === 'enterprise') return 'free';
   return raw || 'free';

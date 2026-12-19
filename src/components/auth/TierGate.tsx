@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { TIER_LABELS, type AccessTier, useTierAccess } from '@/hooks/useTierAccess';
 import { StartB2BTrialButton } from '@/components/trial/StartB2BTrialButton';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
-import { enterpriseCheckoutUrl, isAppsumoLtdUser, toAppsumoPlanEnum } from '@/lib/b2bTrial';
+import { enterpriseCheckoutUrl } from '@/lib/b2bTrial';
 import { useSession } from '@/contexts/SessionContext';
 import { hasFullWorkspaceAccess } from '@/lib/superadmin';
 
@@ -179,11 +179,10 @@ interface GatedPageProps {
 
 /** Page wrapper: shows children when allowed, otherwise banner + lock modal. */
 export function GatedFeature({ required, featureName, description, children }: GatedPageProps) {
-  const { user, appsumoTier, appsumoPlan, hasB2BAccess } = useSession();
+  const { user, hasB2BAccess } = useSession();
   const access = useTierAccess(required);
   const [modalOpen, setModalOpen] = useState(true);
   const unlocked = hasFullWorkspaceAccess(user) || hasB2BAccess;
-  const appsumoLtd = isAppsumoLtdUser(toAppsumoPlanEnum(appsumoPlan, appsumoTier));
 
   if (unlocked || access.isLoading) {
     return <>{children}</>;
@@ -198,7 +197,7 @@ export function GatedFeature({ required, featureName, description, children }: G
       <TierGateBanner featureName={featureName} requiredTier={required} description={description} />
       <div className="relative">
         <div className="pointer-events-none select-none opacity-40 blur-[2px]">{children}</div>
-        {required === 'enterprise' && appsumoLtd && (
+        {required === 'enterprise' && (
           <div className="absolute inset-0 z-10 flex items-center justify-center p-4">
             <div className="w-full max-w-lg rounded-2xl border border-amber-500/30 bg-slate-950/95 p-5 shadow-2xl">
               <h3 className="text-lg font-semibold text-foreground">Enterprise B2B required</h3>

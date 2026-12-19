@@ -1,7 +1,6 @@
 /**
  * GET /api/extension/me
  * Resolves the signed-in user's B2C / B2B / admin workspace from Supabase.
- * Lifetime-plan users are gated by monthly credits, never by SaaS subscription status.
  */
 import { preflight, jsonNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
@@ -10,8 +9,6 @@ import { firstEnv } from '../_lib/env.js';
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
 const OWNER_EMAIL = 'kadiryagiz4411@gmail.com';
-const APPSUMO_ZERO_MESSAGE =
-  'Monthly credits reached. Credits refresh next month, or upgrade for more.';
 
 function bearerToken(req: Request): string {
   const header = req.headers.get('authorization') || req.headers.get('Authorization') || '';
@@ -22,11 +19,19 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};
 }
 
-function isAppsumoUser(profile: Record<string, unknown>): boolean {
-  if (Number(profile.appsumo_tier || 0) >= 1) return true;
-  if (Number(profile.appsumo_codes_count || 0) >= 1) return true;
-  const blob = `${profile.appsumo_plan || ''} ${profile.plan_type || ''} ${profile.subscription_tier || ''}`.toLowerCase();
-  return blob.includes('appsumo');
+function saasPlanRank(profile: Record<string, unknown>): number {
+  const raw = String(profile.plan_type || profile.subscription_tier || profile.subscription_plan || '')
+    .toLowerCase()
+    .replace(/[\s-]/g, '_');
+  if (raw.includes('enterprise') || raw.includes('agency') || raw === 'elite' || raw.includes('b2b')) return 3;
+  if (raw === 'pro') return 2;
+  if (raw === 'standard' || raw === 'starter' || raw === 'single_pass') return 1;
+  // Legacy AppSumo plan_type labels still count for existing rows.
+  if (raw === 'appsumo_tier3' || raw === 'appsumo_b2b') return 3;
+  if (raw === 'appsumo_tier2') return 2;
+  if (raw === 'appsumo_tier1') return 1;
+  if (profile.b2b_access === true) return 3;
+  return 0;
 }
 
 async function fetchProfile(
@@ -164,29 +169,21 @@ async function handleRequest(req: Request): Promise<Response> {
       || flagTrue(profile.is_admin);
     const planType = String(profile.plan_type || profile.subscription_plan || appMeta.plan || userMeta.plan || '').toLowerCase();
     const b2bStatus = String(profile.b2b_subscription_status || '').toLowerCase();
-    const appsumo = isAdmin || isAppsumoUser(profile);
-    const appsumoTier = Number(profile.appsumo_tier || 0);
+    const planRank = saasPlanRank(profile);
     const remainingCredits = Number(
       profile.credits_remaining ?? profile.remaining_credits ?? 0,
     );
     const singlePassCredits = Number(profile.single_pass_credits ?? 0) || 0;
     const monthlyCreditLimit = Number(profile.monthly_credit_limit ?? 0);
     const subscriptionStatus = String(profile.subscription_status || 'active').toLowerCase();
-    const saasExpired = !appsumo && ['canceled', 'cancelled', 'expired', 'past_due', 'unpaid', 'paused'].includes(subscriptionStatus);
-    const forcedB2C = !isAdmin && (appsumoTier === 1 || appsumoTier === 2);
+    const saasExpired = ['canceled', 'cancelled', 'expired', 'past_due', 'unpaid', 'paused'].includes(subscriptionStatus);
     const agencyPlan = planType.includes('enterprise')
       || planType.includes('agency')
       || planType.includes('b2b');
-    const paidSaaS = !forcedB2C && !saasExpired && (
-      planType.includes('standard')
-      || planType.includes('starter')
-      || planType.includes('pro')
-      || planType.includes('elite')
-      || planType.includes('unlimited')
-    );
-    const hasB2BAccess = isAdmin || paidSaaS || (
-      !forcedB2C && (
-        appsumoTier >= 3
+    const paidSaaS = !saasExpired && planRank >= 1;
+    const hasB2BAccess = isAdmin || (
+      !saasExpired && (
+        planRank >= 3
         || agencyPlan
         || profile.b2b_access === true
         || b2bStatus === 'active'
@@ -196,7 +193,8 @@ async function handleRequest(req: Request): Promise<Response> {
     const creditsDepleted = !isAdmin && remainingCredits <= 0 && singlePassCredits <= 0;
     const canGenerate = isAdmin
       || singlePassCredits > 0
-      || (appsumo ? remainingCredits > 0 : !saasExpired && remainingCredits > 0);
+      || ((paidSaaS || hasB2BAccess) && remainingCredits > 0)
+      || (!saasExpired && remainingCredits > 0 && planRank >= 1);
     const profileSkills = Array.isArray(profile.skills)
       ? profile.skills.map((item) => String(item || '').trim()).filter((item) => item.length >= 2).slice(0, 24)
       : String(profile.skills || '').split(/[,|\n]+/).map((item) => item.trim()).filter((item) => item.length >= 2).slice(0, 24);
@@ -220,19 +218,20 @@ async function handleRequest(req: Request): Promise<Response> {
       b2bAccessState: hasB2BAccess ? 'granted' : 'locked',
       planType: planType || 'free',
       workspace,
-      is_appsumo_user: appsumo,
-      isAppsumoUser: appsumo,
-      appsumo_tier: appsumoTier,
+      is_appsumo_user: false,
+      isAppsumoUser: false,
+      appsumo_tier: 0,
+      plan_rank: planRank,
       remainingCredits,
       singlePassCredits,
       monthlyCredits: monthlyCreditLimit,
       monthlyCreditLimit,
-      subscriptionStatus: appsumo ? 'lifetime' : subscriptionStatus,
+      subscriptionStatus,
       canGenerate,
       creditsDepleted,
       accountLocked: false,
       saasExpired,
-      creditPrompt: appsumo && creditsDepleted ? APPSUMO_ZERO_MESSAGE : null,
+      creditPrompt: null,
       referralCode: String(profile.referral_code || '').trim().toLowerCase(),
       profileSkills,
       hourlyRate: Number(profile.hourly_rate || 0) || 0,

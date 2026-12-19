@@ -3,7 +3,6 @@
  */
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileByAuthId, resetMonthlyCreditsIfDue, profileByAuthId } from '@/lib/profileQuery';
-import { APPSUMO_MONTHLY_CREDITS } from '@/config/appsumo';
 import { deductCredit, COST_PER_ACTION } from '@/services/creditService';
 import {
   assertFeatureAccess,
@@ -41,25 +40,26 @@ export interface EngineProfile {
 export async function loadEngineProfile(userId: string): Promise<EngineProfile> {
   await resetMonthlyCreditsIfDue(userId);
   const { data } = await fetchProfileByAuthId(userId,
-    'appsumo_tier, appsumo_codes_count, appsumo_plan, plan_type, plan_tier, subscription_tier, subscription_plan, is_appsumo, remaining_credits, credits_remaining, credits_limit, monthly_credit_limit, encrypted_openai_key, subscription_status',
+    'plan_type, plan_tier, subscription_tier, subscription_plan, b2b_access, byok_unlocked, remaining_credits, credits_remaining, credits_limit, monthly_credit_limit, encrypted_openai_key, subscription_status',
   );
   const row = (data ?? {}) as Record<string, unknown>;
   const remaining = Number(row.credits_remaining ?? row.remaining_credits ?? 0);
   const key = String(row.encrypted_openai_key ?? '').trim() || null;
-  const license = numericAppSumoTier(row);
+  const planRank = numericAppSumoTier(row);
   const storedLimit = Number(row.credits_limit ?? row.monthly_credit_limit ?? 0);
+  const eliteOrAgency = planRank >= 3 || row.byok_unlocked === true || row.b2b_access === true;
   return {
-    appsumoTier: license,
+    appsumoTier: planRank,
     remaining,
     monthlyLimit: Number.isFinite(storedLimit) && storedLimit > 0 ? storedLimit : 0,
-    byokUnlocked: license >= 3 && Boolean(key),
+    byokUnlocked: eliteOrAgency && Boolean(key),
     openaiKey: key,
     paused: row.subscription_status === 'paused',
   };
 }
 
 export function isByokActive(profile: EngineProfile): boolean {
-  return profile.appsumoTier >= 3 && Boolean(profile.openaiKey);
+  return profile.byokUnlocked && Boolean(profile.openaiKey);
 }
 
 export async function prepareAiExecution(
@@ -113,8 +113,7 @@ export async function runAiAction<T>(options: {
   if (owner || byok) {
     return { result, byok: true, remaining: OWNER_PRIVILEGES.credits_remaining };
   }
-  const cost = options.creditCost
-    ?? (profile.appsumoTier >= 1 && profile.appsumoTier < 3 ? 1 : COST_PER_ACTION);
+  const cost = options.creditCost ?? COST_PER_ACTION;
   const deduct = await deductCredit(options.userId, cost);
   if (!deduct.success) throw new CreditLimitError();
   return { result, byok: false, remaining: deduct.remaining };
@@ -139,39 +138,4 @@ export async function saveEncryptedOpenAiKey(userId: string, key: string | null)
     } as never),
     userId,
   );
-}
-
-const DEV_TIER_LIMITS: Record<1 | 2 | 3, number> = {
-  1: APPSUMO_MONTHLY_CREDITS[1],
-  2: APPSUMO_MONTHLY_CREDITS[2],
-  3: APPSUMO_MONTHLY_CREDITS[3],
-};
-
-/** Development-only: persist numeric plan rank and refresh UI. */
-export async function applyDevAppsumoTier(userId: string, tier: 1 | 2 | 3): Promise<void> {
-  const limit = DEV_TIER_LIMITS[tier];
-  const planTier = tier === 3 ? 'agency' : tier === 2 ? 'pro' : 'starter';
-  const subscriptionTier = tier === 3 ? 'appsumo_b2b' : `appsumo_tier${tier}`;
-  await profileByAuthId(
-    supabase.from('profiles').update({
-      appsumo_tier: tier,
-      appsumo_codes_count: tier,
-      is_appsumo: true,
-      plan_tier: planTier,
-      tier: planTier,
-      credits_limit: limit,
-      monthly_credit_limit: limit,
-      remaining_credits: limit,
-      credits_remaining: limit,
-      credits_balance: limit,
-      credits: limit,
-      subscription_tier: subscriptionTier,
-      plan_type: subscriptionTier,
-      b2b_access: tier >= 3,
-      apply_queue_access: tier >= 2,
-      updated_at: new Date().toISOString(),
-    } as never),
-    userId,
-  );
-  window.dispatchEvent(new Event('sovereign:profile-updated'));
 }
