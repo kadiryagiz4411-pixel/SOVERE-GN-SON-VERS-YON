@@ -14,12 +14,19 @@ import { consumeOauthNext } from '@/lib/guestMode';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
 
+function authModeFromParam(value: string | null): AuthMode {
+  const mode = String(value || '').trim().toLowerCase();
+  if (mode === 'signup') return 'signup';
+  if (mode === 'forgot' || mode === 'forgot-password') return 'forgot-password';
+  return 'signin';
+}
+
 const Auth = () => {
   const { t, language } = useLanguage();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const paramMode = searchParams.get('mode');
-  const [mode, setMode] = useState<AuthMode>(paramMode === 'signup' ? 'signup' : 'signin');
+  const [mode, setMode] = useState<AuthMode>(() => authModeFromParam(paramMode));
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -233,6 +240,10 @@ const Auth = () => {
   };
 
   useEffect(() => {
+    setMode(authModeFromParam(paramMode));
+  }, [paramMode]);
+
+  useEffect(() => {
     setShowPassword(false);
     setShowConfirmPassword(false);
   }, [mode]);
@@ -241,9 +252,9 @@ const Auth = () => {
   useEffect(() => {
     const provider = (searchParams.get('provider') || '').toLowerCase();
     if (oauthKickoff.current) return;
-    if (provider === 'google' || provider === 'linkedin' || provider === 'linkedin_oidc') {
+    if (provider === 'google') {
       oauthKickoff.current = true;
-      void startSocialLogin(provider === 'google' ? 'google' : 'linkedin_oidc', {
+      void startSocialLogin('google', {
         redirectPath: '/dashboard',
       }).then((result) => {
         if (result.error) {

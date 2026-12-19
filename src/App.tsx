@@ -147,6 +147,18 @@ const AffiliateTracker = () => {
   return null;
 };
 
+const PaddleTransactionBridge = () => {
+  const [searchParams] = useSearchParams();
+  const transactionId = searchParams.get('_ptxn');
+  useEffect(() => {
+    if (!transactionId) return;
+    void import("@/lib/paddleClient")
+      .then(({ openPaddleCheckoutFromUrl }) => openPaddleCheckoutFromUrl(`?_ptxn=${encodeURIComponent(transactionId)}`))
+      .catch((err) => console.warn('[Checkout] Could not open Paddle transaction', err));
+  }, [transactionId]);
+  return null;
+};
+
 const FailSafe = () => {
   useEffect(() => {
     const onReject = (event: PromiseRejectionEvent) => {
@@ -356,6 +368,7 @@ const App = () => {
                     <ScrollLockGuard />
                     <AffiliateTracker />
                     <PoachBridge />
+                    <PaddleTransactionBridge />
                     <FailSafe />
                     <AppRoutes />
                     <GuestGateHost />

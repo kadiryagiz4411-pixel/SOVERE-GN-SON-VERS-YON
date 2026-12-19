@@ -25,14 +25,6 @@ function GoogleMark() {
   );
 }
 
-function LinkedInMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-      <path fill="#0A66C2" d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.47-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45z" />
-    </svg>
-  );
-}
-
 export function SocialAuthButtons({ redirectPath, draft, compact }: SocialAuthButtonsProps) {
   const [busy, setBusy] = useState<SocialProvider | null>(null);
 
@@ -55,15 +47,6 @@ export function SocialAuthButtons({ redirectPath, draft, compact }: SocialAuthBu
       >
         <GoogleMark />
         {busy === 'google' ? 'Connecting…' : 'Continue with Google'}
-      </button>
-      <button
-        type="button"
-        disabled={Boolean(busy)}
-        onClick={() => void run('linkedin_oidc')}
-        className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-[#0A66C2]/40 bg-[#0A66C2] text-sm font-semibold text-white hover:bg-[#0A66C2]/90 disabled:opacity-70"
-      >
-        <LinkedInMark />
-        {busy === 'linkedin_oidc' ? 'Connecting…' : 'Continue with LinkedIn'}
       </button>
     </div>
   );

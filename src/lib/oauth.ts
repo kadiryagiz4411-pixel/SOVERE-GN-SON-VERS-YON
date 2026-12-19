@@ -2,10 +2,10 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Provider } from '@supabase/supabase-js';
 import { oauthRedirectUrl, rememberOauthNext, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
 
-export type SocialProvider = 'google' | 'linkedin_oidc';
+export type SocialProvider = 'google';
 
 export async function startSocialLogin(
-  provider: SocialProvider,
+  provider: SocialProvider | string,
   opts?: {
     redirectPath?: string;
     draft?: {
@@ -16,6 +16,10 @@ export async function startSocialLogin(
     };
   },
 ): Promise<{ error: string | null }> {
+  if (provider !== 'google') {
+    return { error: 'This sign-in method is not available.' };
+  }
+
   const path = opts?.redirectPath || '/dashboard';
   rememberOauthNext(path);
   if (opts?.draft) {
@@ -29,13 +33,10 @@ export async function startSocialLogin(
   }
 
   const { error } = await supabase.auth.signInWithOAuth({
-    provider: provider as Provider,
+    provider: 'google' as Provider,
     options: {
       redirectTo: oauthRedirectUrl(),
-      queryParams: provider === 'google'
-        ? { access_type: 'offline', prompt: 'select_account' }
-        : undefined,
-      scopes: provider === 'linkedin_oidc' ? 'openid profile email' : undefined,
+      queryParams: { access_type: 'offline', prompt: 'select_account' },
     },
   });
 

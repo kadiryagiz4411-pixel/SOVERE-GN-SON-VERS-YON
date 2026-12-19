@@ -70,11 +70,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       })
         .then(async (checkout) => {
           const opened = await openPaddleCheckout({
-            priceId: checkout.priceId,
-            email: user?.email,
-            userId: user?.id,
-            planId: resolvedPlanId,
-            billingCycle: resolvedCycle,
+            transactionId: checkout.transactionId,
           }).catch(() => false);
           if (!opened) open(checkout.url);
         })
@@ -93,7 +89,6 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
             },
             duration: 10000,
           });
-          open(unavailable?.fallbackPath || safeHref);
         })
         .finally(() => setBusy(false));
     };

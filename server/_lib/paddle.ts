@@ -31,6 +31,19 @@ export function paddleConfigured(): boolean {
   return Boolean(paddleApiKey());
 }
 
+/** Paddle checkout and webhooks require a Price ID (`pri_...`). Product IDs (`pro_...`) are invalid here. */
+export function isPaddlePriceId(value: string): boolean {
+  return /^pri_[a-z0-9]+$/i.test(String(value || '').trim());
+}
+
+function firstPriceEnv(...keys: string[]): string {
+  for (const key of keys) {
+    const value = firstEnv(key);
+    if (isPaddlePriceId(value)) return value.trim();
+  }
+  return '';
+}
+
 function priceKeys(planId: string, cycle: string): string[] {
   const yearly = /year|annual/.test(cycle);
   const once = /once|pass|one/.test(planId) || cycle === 'once';
@@ -44,7 +57,7 @@ function priceKeys(planId: string, cycle: string): string[] {
   }
   if (id === 'pro') return [`PADDLE_PRICE_PRO_${interval}`];
   if (id === 'elite') return [`PADDLE_PRICE_ELITE_${interval}`];
-  if (id === 'enterprise' || id === 'agency' || id === 'b2b_enterprise') {
+  if (id === 'enterprise' || id === 'agency' || id === 'b2b' || id === 'b2b_enterprise') {
     return [`PADDLE_PRICE_AGENCY_${interval}`, `PADDLE_PRICE_ENTERPRISE_${interval}`];
   }
   return [];
@@ -53,7 +66,7 @@ function priceKeys(planId: string, cycle: string): string[] {
 export function paddlePriceId(planId?: string, billingCycle?: string): string {
   const plan = String(planId || '').trim().toLowerCase();
   const cycle = String(billingCycle || 'monthly').trim().toLowerCase();
-  return firstEnv(...priceKeys(plan, cycle));
+  return firstPriceEnv(...priceKeys(plan, cycle));
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -94,7 +107,8 @@ export function planFromPaddlePrice(priceId: string): TierConfig | null {
     'PADDLE_PRICE_ENTERPRISE_ANNUAL',
   ];
   for (const key of keys) {
-    if (firstEnv(key) === needle) return planFromKey(key);
+    const configured = firstEnv(key);
+    if (isPaddlePriceId(configured) && configured === needle) return planFromKey(key);
   }
   return null;
 }
@@ -128,7 +142,7 @@ export function planFromMetadata(raw: string): { tier: PlanTier; period: Billing
   if (plan === 'standard' || plan === 'starter') return { tier: 'standard', period: 'monthly' };
   if (plan === 'pro') return { tier: 'pro', period: 'monthly' };
   if (plan === 'elite') return { tier: 'elite', period: 'monthly' };
-  if (plan.includes('enterprise') || plan === 'agency') return { tier: 'B2B_ENTERPRISE', period: 'monthly' };
+  if (plan.includes('enterprise') || plan === 'agency' || plan === 'b2b') return { tier: 'B2B_ENTERPRISE', period: 'monthly' };
   return null;
 }
 
@@ -214,6 +228,32 @@ export async function fetchPaddleTransaction(transactionId: string): Promise<Rec
   const result = await paddleFetch(`/transactions/${encodeURIComponent(transactionId)}`, { method: 'GET' });
   if (!result.ok) return null;
   return asRecord(result.data.data);
+}
+
+export class PaddleApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'PaddleApiError';
+  }
+}
+
+/** Current state of a Paddle entity. `null` when Paddle says it does not exist; throws on anything retryable. */
+async function fetchPaddleEntity(kind: 'subscriptions' | 'customers', id: string): Promise<Record<string, unknown> | null> {
+  if (!id) return null;
+  if (!paddleConfigured()) throw new PaddleApiError('PADDLE_API_KEY is not configured', 0);
+  const result = await paddleFetch(`/${kind}/${encodeURIComponent(id)}`, { method: 'GET' });
+  if (result.status === 404) return null;
+  if (!result.ok) throw new PaddleApiError(`Paddle ${kind} lookup failed`, result.status);
+  return asRecord(result.data.data);
+}
+
+export function fetchPaddleSubscription(subscriptionId: string): Promise<Record<string, unknown> | null> {
+  return fetchPaddleEntity('subscriptions', subscriptionId);
+}
+
+export async function fetchPaddleCustomerEmail(customerId: string): Promise<string> {
+  const customer = await fetchPaddleEntity('customers', customerId);
+  return String(customer?.email || '').trim().toLowerCase();
 }
 
 export async function createPaddlePortalUrl(customerId: string, subscriptionId?: string | null): Promise<string | null> {

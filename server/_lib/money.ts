@@ -2,7 +2,7 @@ export const ANNUAL_DISCOUNT_PERCENT = 25;
 
 export const PLAN_PRICES_CENTS = {
   single_pass: { oneTime: 199 },
-  standard: { monthly: 899, annual: 8091 },
+  standard: { monthly: 899, annual: 8291 },
   pro: { monthly: 1699, annual: 15291 },
   elite: { monthly: 4399, annual: 39591 },
   enterprise: { monthly: 17899, annual: 161091 },
@@ -36,7 +36,7 @@ export function planAmountCents(planId?: string, billingCycle?: string): number 
   if (plan === 'elite') {
     return yearly ? PLAN_PRICES_CENTS.elite.annual : PLAN_PRICES_CENTS.elite.monthly;
   }
-  if (plan === 'enterprise' || plan === 'agency' || plan === 'b2b_enterprise') {
+  if (plan === 'enterprise' || plan === 'agency' || plan === 'b2b' || plan === 'b2b_enterprise') {
     return yearly ? PLAN_PRICES_CENTS.enterprise.annual : PLAN_PRICES_CENTS.enterprise.monthly;
   }
   return undefined;
