@@ -20,9 +20,7 @@ import { firstEnv } from './env.js';
 
 export type PaddleEnvName = 'sandbox' | 'production';
 
-export type PaddleEnvCheck =
-  | { ok: true; env: PaddleEnvName }
-  | { ok: false; reason: string };
+export type PaddleEnvCheck = { ok: boolean; env?: PaddleEnvName; reason?: string };
 
 const SANDBOX_KEY_PREFIX = 'pdl_sdbx_';
 const LIVE_KEY_PREFIX = 'pdl_live_';
@@ -67,5 +65,5 @@ export function checkPaddleEnvironment(): PaddleEnvCheck {
 /** Why the Paddle configuration is refused, or null when it is usable. */
 export function paddleEnvironmentProblem(): string | null {
   const check = checkPaddleEnvironment();
-  return check.ok ? null : check.reason;
+  return check.ok ? null : (check.reason || 'invalid Paddle environment');
 }

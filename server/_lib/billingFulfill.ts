@@ -172,20 +172,6 @@ export async function findProfileByUserId(userId: string): Promise<{ id: string;
   return { id: String(row.id || row.user_id), userId: String(row.user_id || row.id) };
 }
 
-export async function readLocalPause(userId: string): Promise<boolean> {
-  const id = uuidOrNull(userId);
-  if (!id) return false;
-  const qs = new URLSearchParams({
-    select: 'subscription_status,is_account_paused',
-    user_id: `eq.${id}`,
-    limit: '1',
-  });
-  const res = await rest(`/rest/v1/profiles?${qs.toString()}`, { method: 'GET', headers: headers() });
-  if (!res.ok) throw new BillingWriteError('profile pause lookup failed', res.status);
-  const row = rows(res.json)[0];
-  return String(row?.subscription_status || '') === 'paused' || row?.is_account_paused === true;
-}
-
 /** Renewals may arrive without custom_data; fall back to the IDs stored at activation. */
 export async function findUserIdByPaddleIds(subscriptionId?: string | null, customerId?: string | null): Promise<string | null> {
   const lookups: Array<[string, string]> = [];
@@ -203,29 +189,33 @@ export async function findUserIdByPaddleIds(subscriptionId?: string | null, cust
 
 // ─── Profile writes ───────────────────────────────────────────────────────────
 
-async function patchProfile(userId: string, body: Record<string, unknown>): Promise<void> {
-  const res = await rest(`/rest/v1/profiles?${profileFilter(userId)}&select=id`, {
-    method: 'PATCH',
-    headers: headers('return=representation'),
-    body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
-  });
-  if (!res.ok) throw new BillingWriteError('profile update failed', res.status);
-  if (rows(res.json).length === 0) throw new BillingWriteError('profile not found for billing update', 404);
+/** What the database did with a subscription snapshot. */
+export type SubscriptionApplyResult = {
+  /** false when the snapshot was stale or the billing period had been refunded. */
+  applied: boolean;
+  reason: string;
+  paused: boolean;
+};
+
+/**
+ * Compare two Paddle `updated_at` timestamps. Paddle sends microsecond precision; the database is the
+ * authority for real rows (timestamptz keeps microseconds), this is only used for the pending-upgrade
+ * queue. Returns <0 when a is older than b.
+ */
+export function compareVersions(a: string | null | undefined, b: string | null | undefined): number {
+  if (!a || !b) return 0;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta < tb ? -1 : 1;
+  return a === b ? 0 : a < b ? -1 : 1;
 }
 
-async function isAppSumoLifetime(userId: string): Promise<boolean> {
-  const res = await rest(
-    `/rest/v1/profiles?select=appsumo_tier,appsumo_plan,appsumo_codes_count,plan_type,subscription_tier&${profileFilter(userId)}&limit=1`,
-    { method: 'GET', headers: headers() },
-  );
-  if (!res.ok) throw new BillingWriteError('profile lookup failed', res.status);
-  const row = rows(res.json)[0];
-  if (!row) throw new BillingWriteError('profile not found for billing update', 404);
-  if (Number(row.appsumo_tier || 0) >= 1 || Number(row.appsumo_codes_count || 0) >= 1) return true;
-  return `${row.appsumo_plan || ''} ${row.plan_type || ''} ${row.subscription_tier || ''}`.toLowerCase().includes('appsumo');
-}
-
-/** Active or trialing subscription: plan fields plus the configured credit quota. */
+/**
+ * Active or trialing subscription: plan fields plus the configured credit quota.
+ * `version` is Paddle's subscription `updated_at`; the database refuses a snapshot older than the one
+ * it already holds (under the profile row lock), so out-of-order or concurrent deliveries cannot
+ * overwrite newer state. An app-level pause the user chose is kept by the database itself.
+ */
 export async function applySubscriptionPlan(opts: {
   userId: string;
   plan: PlanTier;
@@ -234,7 +224,8 @@ export async function applySubscriptionPlan(opts: {
   customerId?: string | null;
   subscriptionId?: string | null;
   periodStart?: string | null;
-}): Promise<void> {
+  version?: string | null;
+}): Promise<SubscriptionApplyResult> {
   const period = opts.period === 'once' ? 'monthly' : opts.period;
   const grantKey = opts.subscriptionId
     ? subscriptionGrantKey({
@@ -255,31 +246,117 @@ export async function applySubscriptionPlan(opts: {
       customer_id_input: opts.customerId || null,
       subscription_id_input: opts.subscriptionId || null,
       grant_key_input: grantKey,
+      version_input: opts.version || null,
     }),
   });
   if (!res.ok) throw new BillingWriteError('apply_subscription_entitlements failed', res.status);
+  const out = asObject(res.json);
+  return {
+    applied: out.applied !== false,
+    reason: String(out.reason || ''),
+    paused: out.paused === true,
+  };
 }
 
-/** Restore an app-level pause after a Paddle active/trialing sync. Does not call Paddle. */
-export async function preserveLocalPause(userId: string): Promise<void> {
-  await patchProfile(userId, { subscription_status: 'paused', is_account_paused: true });
+function asObject(value: unknown): Record<string, unknown> {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v && typeof v === 'object' ? v as Record<string, unknown> : {};
 }
 
-/** past_due / paused / canceled. Plan is kept; AppSumo lifetime accounts are never touched. */
+/**
+ * past_due / paused / canceled. Plan is kept; AppSumo lifetime accounts are never touched.
+ * The database only accepts the state for the subscription the profile currently runs on and only if
+ * it is not older than the stored version.
+ */
 export async function setSubscriptionStatus(opts: {
   userId: string;
   status: 'past_due' | 'paused' | 'canceled';
+  subscriptionId: string;
+  version?: string | null;
   agency?: boolean;
-}): Promise<'updated' | 'appsumo_skipped'> {
-  if (await isAppSumoLifetime(opts.userId)) return 'appsumo_skipped';
-  await patchProfile(opts.userId, {
-    subscription_status: opts.status,
-    ...(opts.agency ? { b2b_access: false, b2b_subscription_status: opts.status } : {}),
+}): Promise<'updated' | 'appsumo_skipped' | 'stale' | 'not_current_subscription'> {
+  const res = await rest('/rest/v1/rpc/set_subscription_state', {
+    method: 'POST',
+    headers: headers('return=representation'),
+    body: JSON.stringify({
+      user_id_input: opts.userId,
+      status_input: opts.status,
+      subscription_id_input: opts.subscriptionId,
+      version_input: opts.version || null,
+      agency_input: opts.agency === true,
+    }),
   });
-  return 'updated';
+  if (!res.ok) throw new BillingWriteError('set_subscription_state failed', res.status);
+  const result = String(asObject(res.json).result || '');
+  if (result === 'updated' || result === 'appsumo_skipped' || result === 'stale' || result === 'not_current_subscription') return result;
+  throw new BillingWriteError('set_subscription_state returned an unexpected result');
 }
 
-/** Purchase by an email with no account yet; check_pending_upgrades applies it at signup. */
+/**
+ * Refund / chargeback of a paid transaction. Closes the access that purchase bought (the current
+ * subscription period, or one Single Pass credit) without clawing back unrelated credits.
+ * Safe to repeat: the database records a marker per grant key / transaction.
+ */
+export async function revokePaddlePurchase(opts: {
+  kind: 'subscription' | 'single_pass';
+  transactionId: string;
+  subscriptionId?: string | null;
+  grantKey?: string | null;
+  currentPeriod?: boolean;
+  agency?: boolean;
+  userId?: string | null;
+}): Promise<string> {
+  const res = await rest('/rest/v1/rpc/revoke_paddle_purchase', {
+    method: 'POST',
+    headers: headers('return=representation'),
+    body: JSON.stringify({
+      kind_input: opts.kind,
+      transaction_id_input: opts.transactionId,
+      subscription_id_input: opts.subscriptionId || null,
+      grant_key_input: opts.grantKey || null,
+      current_period_input: opts.currentPeriod === true,
+      agency_input: opts.agency === true,
+      user_id_input: uuidOrNull(opts.userId),
+    }),
+  });
+  if (!res.ok) throw new BillingWriteError('revoke_paddle_purchase failed', res.status);
+  return String(asObject(res.json).result || 'recorded');
+}
+
+/** A lost chargeback (chargeback_reverse) lifts the refund marker of that billing period. */
+export async function restorePaddlePurchase(grantKey: string): Promise<void> {
+  const res = await rest('/rest/v1/rpc/restore_paddle_purchase', {
+    method: 'POST',
+    headers: headers('return=minimal'),
+    body: JSON.stringify({ grant_key_input: grantKey }),
+  });
+  if (!res.ok) throw new BillingWriteError('restore_paddle_purchase failed', res.status);
+}
+
+/**
+ * Paddle customer email changed: keep the not-yet-claimed guest purchases of that customer
+ * consistent. Never touches profiles or Auth; the claim still requires a confirmed Auth account
+ * with that exact address.
+ */
+export async function updatePendingEmailForCustomer(customerId: string, email: string): Promise<number> {
+  const id = String(customerId || '').trim();
+  const clean = cleanEmail(email);
+  if (!id || !clean) return 0;
+  const qs = new URLSearchParams({ processed: 'eq.false', 'payment_data->>customerId': `eq.${id}`, select: 'id' });
+  const res = await rest(`/rest/v1/pending_upgrades?${qs.toString()}`, {
+    method: 'PATCH',
+    headers: headers('return=representation'),
+    body: JSON.stringify({ email: clean }),
+  });
+  if (!res.ok) throw new BillingWriteError('pending_upgrades email update failed', res.status);
+  return rows(res.json).length;
+}
+/**
+ * Purchase by an email with no account yet; claim_pending_billing applies it once a confirmed account
+ * with that address exists. The Paddle customer id and the subscription version are kept in
+ * payment_data so the claim links the customer (portal access) and cannot apply stale state.
+ * A snapshot older than the one already stored for this sale is ignored.
+ */
 export async function queuePendingUpgrade(opts: {
   email: string;
   plan: PlanTier;
@@ -288,19 +365,26 @@ export async function queuePendingUpgrade(opts: {
   period?: BillingPeriod | null;
   periodStart?: string | null;
   status?: 'active' | 'trialing' | null;
-}): Promise<void> {
+  customerId?: string | null;
+  version?: string | null;
+}): Promise<'queued' | 'stale'> {
   const email = cleanEmail(opts.email);
   const paymentData = {
     provider: opts.provider,
     ...(opts.period ? { period: opts.period } : {}),
     ...(opts.periodStart ? { periodStart: opts.periodStart } : {}),
     ...(opts.status ? { status: opts.status } : {}),
+    ...(opts.customerId ? { customerId: opts.customerId } : {}),
+    ...(opts.version ? { version: opts.version } : {}),
   };
-  const qs = new URLSearchParams({ select: 'id', sale_id: `eq.${opts.saleId}`, limit: '1' });
+  const qs = new URLSearchParams({ select: 'id,payment_data', sale_id: `eq.${opts.saleId}`, limit: '1' });
   const existing = await rest(`/rest/v1/pending_upgrades?${qs.toString()}`, { method: 'GET', headers: headers() });
   if (!existing.ok) throw new BillingWriteError('pending_upgrades lookup failed', existing.status);
-  const existingId = rows(existing.json)[0]?.id;
+  const existingRow = rows(existing.json)[0];
+  const existingId = existingRow?.id;
   if (existingId) {
+    const storedVersion = String(asObject(existingRow.payment_data).version || '');
+    if (storedVersion && compareVersions(opts.version, storedVersion) < 0) return 'stale';
     const reopen = await rest(`/rest/v1/pending_upgrades?id=eq.${existingId}`, {
       method: 'PATCH',
       headers: headers('return=minimal'),
@@ -313,7 +397,7 @@ export async function queuePendingUpgrade(opts: {
       }),
     });
     if (!reopen.ok) throw new BillingWriteError('pending_upgrades reopen failed', reopen.status);
-    return;
+    return 'queued';
   }
   const res = await rest('/rest/v1/pending_upgrades', {
     method: 'POST',
@@ -327,20 +411,34 @@ export async function queuePendingUpgrade(opts: {
     }),
   });
   if (!res.ok) throw new BillingWriteError('pending_upgrades insert failed', res.status);
+  return 'queued';
 }
 
-/** Guest cancel / pause / past_due before signup must not leave a claimable paid upgrade. */
-export async function closePendingUpgrade(saleId: string): Promise<void> {
+/**
+ * Guest cancel / pause / past_due before signup must not leave a claimable paid upgrade. The version
+ * of the closing event is recorded so an older "active" snapshot arriving later cannot reopen it.
+ */
+export async function closePendingUpgrade(saleId: string, version?: string | null): Promise<void> {
   const id = String(saleId || '').trim();
   if (!id) return;
-  const res = await rest(`/rest/v1/pending_upgrades?sale_id=eq.${encodeURIComponent(id)}&processed=eq.false`, {
+  const qs = new URLSearchParams({ select: 'id,payment_data', sale_id: `eq.${id}`, processed: 'eq.false', limit: '1' });
+  const open = await rest(`/rest/v1/pending_upgrades?${qs.toString()}`, { method: 'GET', headers: headers() });
+  if (!open.ok) throw new BillingWriteError('pending_upgrades lookup failed', open.status);
+  const row = rows(open.json)[0];
+  if (!row?.id) return;
+  const stored = String(asObject(row.payment_data).version || '');
+  if (stored && compareVersions(version, stored) < 0) return; // an older event must not close a newer purchase
+  const res = await rest(`/rest/v1/pending_upgrades?id=eq.${row.id}&processed=eq.false`, {
     method: 'PATCH',
     headers: headers('return=minimal'),
-    body: JSON.stringify({ processed: true, processed_at: new Date().toISOString() }),
+    body: JSON.stringify({
+      processed: true,
+      processed_at: new Date().toISOString(),
+      payment_data: { ...asObject(row.payment_data), ...(version ? { version } : {}), closed: true },
+    }),
   });
   if (!res.ok) throw new BillingWriteError('pending_upgrades close failed', res.status);
 }
-
 // ─── Single Pass ──────────────────────────────────────────────────────────────
 
 /**

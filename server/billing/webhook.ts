@@ -5,15 +5,16 @@
  * Any failure answers 5xx so Paddle retries; the event is recorded in
  * billing_events only after it was fully applied, and every step is safe to
  * repeat. Subscription events re-read the subscription from Paddle, so the
- * order in which notifications arrive does not matter.
- */
+ * order in which notifications arrive does not matter. The database additionally refuses a subscription\n * snapshot older than the one it holds (Paddle updated_at, checked under the profile row lock), so\n * out-of-order or simultaneous deliveries cannot overwrite newer state.\n */
 import { json, preflight } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import type { BillingPeriod, PlanTier } from '../_lib/billingTypes.js';
 import {
   asRecord,
+  fetchPaddleCustomer,
   fetchPaddleCustomerEmail,
   fetchPaddleSubscription,
+  fetchPaddleTransaction,
   paddleWebhookSecret,
   planFromMetadata,
   planFromPaddlePrice,
@@ -28,12 +29,14 @@ import {
   findUserIdByPaddleIds,
   grantSinglePassOnce,
   closePendingUpgrade,
-  preserveLocalPause,
   queuePendingUpgrade,
-  readLocalPause,
   recordBillingEvent,
+  restorePaddlePurchase,
+  revokePaddlePurchase,
   setSubscriptionStatus,
+  updatePendingEmailForCustomer,
 } from '../_lib/billingFulfill.js';
+import { subscriptionGrantKey } from '../_lib/planCredits.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -109,6 +112,11 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
   const status = String(sub.status || '').toLowerCase();
   const custom = asRecord(sub.custom_data);
   const customerId = String(sub.customer_id || '') || null;
+  // Paddle bumps updated_at on every change; it orders snapshots of the same subscription.
+  const version = String(sub.updated_at || '').trim();
+  if (!version) throw new FulfillmentError('subscription updated_at is missing');
+  // A scheduled cancellation keeps status "active" until Paddle itself reports "canceled".
+  const scheduledChange = String(asRecord(sub.scheduled_change).action || '').toLowerCase();
   const priceId = firstItemPriceId(sub);
   const fromPrice = planFromPaddlePrice(priceId);
   // A present Price ID must match a configured mapping. Amount and metadata
@@ -124,7 +132,7 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
     const periodStart = subscriptionPeriodStart(sub);
     if (!periodStart) throw new FulfillmentError('subscription billing period start is missing');
     if (!buyer.userId) {
-      await queuePendingUpgrade({
+      const queued = await queuePendingUpgrade({
         email: buyer.email,
         plan: tier,
         saleId: subscriptionId,
@@ -132,11 +140,16 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
         period,
         periodStart,
         status,
+        customerId,
+        version,
       });
-      return { action: 'pending_upgrade', subscriptionStatus: status, email: buyer.email };
+      return {
+        action: queued === 'stale' ? 'stale_ignored' : 'pending_upgrade',
+        subscriptionStatus: status,
+        email: buyer.email,
+      };
     }
-    const locallyPaused = await readLocalPause(buyer.userId);
-    await applySubscriptionPlan({
+    const applied = await applySubscriptionPlan({
       userId: buyer.userId,
       plan: tier,
       period,
@@ -144,26 +157,44 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
       customerId,
       subscriptionId,
       periodStart,
+      version,
     });
-    if (locallyPaused) {
-      await preserveLocalPause(buyer.userId);
+    if (!applied.applied) {
+      return {
+        action: applied.reason === 'refunded' ? 'refunded_period_ignored' : 'stale_ignored',
+        subscriptionStatus: status,
+        ...buyer,
+      };
+    }
+    if (applied.paused) {
+      // The user paused the account in the app; Paddle's active state does not lift that.
       return { action: 'local_pause_preserved', subscriptionStatus: 'paused', ...buyer };
     }
-    return { action: 'subscription_applied', subscriptionStatus: status, ...buyer };
+    return {
+      action: 'subscription_applied',
+      subscriptionStatus: status,
+      ...(scheduledChange ? { scheduledChange } : {}),
+      ...buyer,
+    };
   }
 
   if (status === 'past_due' || status === 'paused' || status === 'canceled') {
     if (!buyer.userId) {
-      await closePendingUpgrade(subscriptionId);
+      await closePendingUpgrade(subscriptionId, version);
       return { action: 'pending_upgrade_closed', subscriptionStatus: status, email: buyer.email };
     }
-    const result = await setSubscriptionStatus({ userId: buyer.userId, status, agency: tier === 'B2B_ENTERPRISE' });
+    const result = await setSubscriptionStatus({
+      userId: buyer.userId,
+      status,
+      subscriptionId,
+      version,
+      agency: tier === 'B2B_ENTERPRISE',
+    });
     return { action: result, subscriptionStatus: status, ...buyer };
   }
 
   throw new FulfillmentError(`unknown subscription status "${status}"`);
 }
-
 async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcome> {
   const status = String(data.status || '').toLowerCase();
   if (status !== 'paid' && status !== 'completed') return { ignored: 'transaction_not_paid', transactionStatus: status };
@@ -187,6 +218,106 @@ async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcom
   return { action: `single_pass_${result}`, transactionId, ...buyer };
 }
 
+function sameInstant(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) ? ta === tb : a === b;
+}
+
+/**
+ * Paddle adjustments (refunds, chargebacks). Only adjustments that moved money take access away:
+ *   refund            approved, type "full"   -> revoke what that transaction bought
+ *   chargeback        approved                -> revoke what that transaction bought
+ *   chargeback_reverse approved               -> lift the revocation of that billing period
+ * Everything else is acknowledged and ignored: pending_approval / rejected / reversed adjustments,
+ * partial refunds, credits, chargeback warnings (no money has moved). Revocation closes the access of
+ * that one purchase (the current subscription period, or one Single Pass credit); credits already
+ * granted by earlier periods or other purchases are never clawed back.
+ */
+async function handleAdjustment(data: Record<string, unknown>): Promise<Outcome> {
+  const action = String(data.action || '').toLowerCase();
+  const status = String(data.status || '').toLowerCase();
+  const type = String(data.type || '').toLowerCase();
+  const transactionId = String(data.transaction_id || '');
+
+  if (action !== 'refund' && action !== 'chargeback' && action !== 'chargeback_reverse') {
+    return { ignored: 'adjustment_not_a_reversal', adjustmentAction: action };
+  }
+  if (status !== 'approved') return { ignored: 'adjustment_not_approved', adjustmentAction: action, adjustmentStatus: status };
+  if (action === 'refund' && type !== 'full') return { ignored: 'partial_refund_keeps_access', adjustmentType: type };
+  if (!transactionId) throw new FulfillmentError('adjustment transaction id missing');
+
+  const txn = await fetchPaddleTransaction(transactionId);
+  if (!txn) throw new FulfillmentError('adjusted transaction could not be read from Paddle');
+  const subscriptionId = String(txn.subscription_id || data.subscription_id || '');
+  const customerId = String(txn.customer_id || data.customer_id || '') || null;
+
+  if (!subscriptionId) {
+    // One-time purchase: only the Single Pass grants anything.
+    const custom = asRecord(txn.custom_data);
+    const priceId = firstItemPriceId(txn);
+    const tier = priceId ? (planFromPaddlePrice(priceId)?.tier || null) : (customPlan(custom)?.tier || null);
+    if (tier !== 'single_pass') return { ignored: 'adjusted_transaction_grants_nothing' };
+    if (action === 'chargeback_reverse') return { ignored: 'single_pass_reversal_not_restored' };
+    const buyer = await resolveBuyer({ custom, customerId }).catch(() => ({ userId: null, email: '' }));
+    const result = await revokePaddlePurchase({
+      kind: 'single_pass',
+      transactionId,
+      userId: buyer.userId,
+    });
+    return { action: `single_pass_${result}`, transactionId, ...buyer };
+  }
+
+  const sub = await fetchPaddleSubscription(subscriptionId);
+  if (!sub) throw new FulfillmentError('subscription of the adjusted transaction not found in Paddle');
+  const custom = asRecord(sub.custom_data);
+  const priceId = firstItemPriceId(sub);
+  const fromPrice = planFromPaddlePrice(priceId);
+  const tier: PlanTier | null = priceId ? (fromPrice?.tier || null) : (customPlan(custom)?.tier || null);
+  if (!tier || tier === 'single_pass') throw new FulfillmentError('subscription price is not mapped to a plan');
+
+  const txnPeriodStart = String(asRecord(txn.billing_period).starts_at || '').trim();
+  if (!txnPeriodStart) return { ignored: 'adjusted_transaction_without_billing_period' };
+  const period = subscriptionPeriod(sub, fromPrice?.period || null);
+  const grantKey = subscriptionGrantKey({ subscriptionId, periodStart: txnPeriodStart, plan: tier, period });
+  const currentStart = subscriptionPeriodStart(sub);
+  const buyer = await resolveBuyer({ custom, subscriptionId, customerId });
+
+  if (action === 'chargeback_reverse') {
+    await restorePaddlePurchase(grantKey);
+    // Re-read the subscription so the restored period is applied again when it is the current one.
+    const synced = await syncSubscription(subscriptionId);
+    return { ...synced, action: 'chargeback_reversed', syncAction: synced.action };
+  }
+
+  const result = await revokePaddlePurchase({
+    kind: 'subscription',
+    transactionId,
+    subscriptionId,
+    grantKey,
+    currentPeriod: Boolean(currentStart) && sameInstant(txnPeriodStart, currentStart),
+    agency: tier === 'B2B_ENTERPRISE',
+    userId: buyer.userId,
+  });
+  return { action: `purchase_${result}`, transactionId, subscriptionId, ...buyer };
+}
+
+/**
+ * customer.created / customer.updated. The customer is re-read from Paddle so the order of events does
+ * not matter. It only keeps the email of not-yet-claimed guest purchases of that customer consistent.
+ * It never writes profiles, never changes the Auth email and never links an account by a Paddle email.
+ */
+async function handleCustomer(data: Record<string, unknown>): Promise<Outcome> {
+  const customerId = String(data.id || '');
+  if (!customerId) throw new FulfillmentError('customer id missing');
+  const customer = await fetchPaddleCustomer(customerId);
+  if (!customer) return { ignored: 'customer_not_found' };
+  if (String(customer.status || '').toLowerCase() === 'archived') return { ignored: 'customer_archived' };
+  const email = String(customer.email || '').trim().toLowerCase();
+  if (!email) return { ignored: 'customer_without_email' };
+  const updated = await updatePendingEmailForCustomer(customerId, email);
+  return { action: 'customer_noted', pendingPurchasesUpdated: updated };
+}
 async function processEvent(type: string, data: Record<string, unknown>): Promise<Outcome> {
   if (type.startsWith('subscription.')) {
     const subscriptionId = String(data.id || '');
@@ -194,6 +325,8 @@ async function processEvent(type: string, data: Record<string, unknown>): Promis
     return syncSubscription(subscriptionId);
   }
   if (type === 'transaction.paid' || type === 'transaction.completed') return fulfillTransaction(data);
+  if (type === 'adjustment.created' || type === 'adjustment.updated') return handleAdjustment(data);
+  if (type === 'customer.created' || type === 'customer.updated') return handleCustomer(data);
   if (type === 'transaction.payment_failed') {
     const subscriptionId = String(data.subscription_id || '');
     return subscriptionId ? syncSubscription(subscriptionId) : { ignored: 'checkout_payment_failed' };

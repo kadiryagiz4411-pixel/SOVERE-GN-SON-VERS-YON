@@ -5,6 +5,7 @@
  * id returns false so callers can use the hosted URL or the pricing fallback.
  */
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
+import { resolvePaddleClientConfig, type PaddleClientConfig } from './paddleClientConfig';
 
 let paddlePromise: Promise<Paddle | undefined> | null = null;
 let checkoutLoaded = false;
@@ -13,26 +14,22 @@ const TRANSACTION_ID = /^txn_[a-z0-9]{10,64}$/i;
 /** Paddle.js opens `_ptxn` itself on initialize; wait this long before opening it explicitly. */
 const AUTO_OPEN_GRACE_MS = 1500;
 
-export function paddleClientToken(): string {
+/** Validated environment + token, or the reason the checkout is unavailable (fail closed). */
+export function paddleClientConfig(): PaddleClientConfig {
   try {
-    return String(import.meta.env.VITE_PADDLE_CLIENT_TOKEN || '').trim();
+    return resolvePaddleClientConfig(import.meta.env.VITE_PADDLE_ENV, import.meta.env.VITE_PADDLE_CLIENT_TOKEN);
   } catch {
-    return '';
+    return { ok: false, reason: 'Paddle client configuration is unavailable' };
   }
 }
 
-export function paddleClientEnv(): 'sandbox' | 'production' {
-  try {
-    return String(import.meta.env.VITE_PADDLE_ENV || '').toLowerCase() === 'sandbox'
-      ? 'sandbox'
-      : 'production';
-  } catch {
-    return 'production';
-  }
+export function paddleClientToken(): string {
+  const config = paddleClientConfig();
+  return config.ok ? config.token : '';
 }
 
 export function paddleClientReady(): boolean {
-  return Boolean(paddleClientToken());
+  return paddleClientConfig().ok;
 }
 
 export function isPaddleTransactionId(value: unknown): value is string {
@@ -49,12 +46,12 @@ export function transactionIdFromSearch(search: string): string {
 }
 
 function loadPaddle(): Promise<Paddle | undefined> | null {
-  const token = paddleClientToken();
-  if (!token || typeof window === 'undefined') return null;
+  const config = paddleClientConfig();
+  if (!config.ok || typeof window === 'undefined') return null;
   if (!paddlePromise) {
     paddlePromise = initializePaddle({
-      environment: paddleClientEnv(),
-      token,
+      environment: config.env,
+      token: config.token,
       eventCallback(event) {
         if (event?.name === 'checkout.loaded') checkoutLoaded = true;
         if (event?.name === 'checkout.closed') checkoutLoaded = false;
