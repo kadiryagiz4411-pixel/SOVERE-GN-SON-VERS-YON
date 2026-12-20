@@ -46,6 +46,8 @@ export type TrialProfileSlice = {
   trial_claimed?: boolean | null;
   b2b_subscription_status?: string | null;
   subscription_status?: string | null;
+  /** When the subscription first became past_due; the 7-day grace period runs from here. */
+  past_due_since?: string | null;
   plan_type?: string | null;
   subscription_plan?: string | null;
   subscription_tier?: string | null;
@@ -108,11 +110,11 @@ export function resolveB2BAccess(input: {
     planBlob.includes('b2b_enterprise') ||
     input.profile?.b2b_access === true;
 
-  // Canceled / past_due / unpaid / expired subscriptions keep no B2B access through the plan name.
+  // Canceled / unpaid / expired subscriptions (and past_due beyond its 7-day grace) keep no B2B access through the plan name.
   // Same rule as the server (server/_lib/subscriptionPolicy.ts). A scheduled cancellation is still active.
   const lapsed =
     !isSuperAdmin &&
-    (isLapsedStatus(statusRaw) || isLapsedStatus(input.profile?.subscription_status) || String(input.profile?.subscription_status || '').toLowerCase() === 'paused');
+    (isLapsedStatus(statusRaw, input.profile?.past_due_since) || isLapsedStatus(input.profile?.subscription_status, input.profile?.past_due_since) || String(input.profile?.subscription_status || '').toLowerCase() === 'paused');
   const hasEnterpriseAccess = isSuperAdmin || (!lapsed && (paid || liveTrial || planTypeIsEnterprise));
   const trialExpiredUnpaid =
     !isSuperAdmin &&

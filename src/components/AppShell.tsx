@@ -20,6 +20,7 @@ import { TrialCountdownBadge } from '@/components/dashboard/TrialCountdownBadge'
 import { SubscriptionRequiredModal } from '@/components/modals/SubscriptionRequiredModal';
 import { PaywallModal } from '@/components/modals/PaywallModal';
 import { resolvePaywall, shouldAutoLockPaywall } from '@/lib/paywall';
+import { isInPastDueGrace, pastDueGraceEndsAt } from '@/lib/subscriptionStatus';
 import { useB2BTrial } from '@/hooks/useB2BTrial';
 import { isB2BEnterprisePath } from '@/lib/b2bTrial';
 import { TierBadge } from '@/components/ui/TierBadge';
@@ -115,6 +116,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
     isTrialActive,
     trialEndsAt,
     b2bSubscriptionStatus,
+    pastDueSince,
   } = session;
   const { isAdmin } = useAdmin(user);
   const { profile } = useProfile(user);
@@ -276,6 +278,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           subscriptionTier: planType,
           subscriptionStatus,
           b2bSubscriptionStatus,
+          pastDueSince,
           remainingCredits: currentCredits,
           isTrialActive,
           trialEndsAt,
@@ -300,6 +303,23 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           <span>BYOK READY</span>
           <span className="text-indigo-500">|</span>
           <span className="text-indigo-400">∞ Credits · All Features Unlocked</span>
+        </div>
+      )}
+
+      {/* Payment failed, still inside the 7-day grace period: access continues, the user is told when it ends. */}
+      {!isSuperAdmin && isInPastDueGrace(subscriptionStatus, pastDueSince) && (
+        <div
+          role="status"
+          data-testid="past-due-grace-banner"
+          className="w-full flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-500/15 border-b border-amber-500/40 px-4 py-2 text-xs font-medium text-amber-200 z-40 flex-shrink-0"
+        >
+          <span>
+            Your last payment failed. Your plan stays active until{' '}
+            {pastDueGraceEndsAt(pastDueSince)?.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.
+          </span>
+          <Link to="/settings/billing" className="underline underline-offset-2 hover:text-amber-100">
+            Update your payment method
+          </Link>
         </div>
       )}
 

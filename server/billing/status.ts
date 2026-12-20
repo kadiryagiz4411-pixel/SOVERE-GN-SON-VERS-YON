@@ -7,7 +7,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { asRecord, fetchPaddleTransaction } from '../_lib/paddle.js';
 import { readEntitlements } from '../_lib/billingFulfill.js';
-import { isLapsedStatus } from '../_lib/subscriptionPolicy.js';
+import { isInPastDueGrace, isLapsedStatus, pastDueGraceEndsAt } from '../_lib/subscriptionPolicy.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -86,7 +86,10 @@ async function handleRequest(req: Request): Promise<Response> {
     const pass = entitlements?.singlePassCredits ?? 0;
     const remaining = entitlements?.remainingCredits ?? 0;
     const plan = String(entitlements?.planType || 'free').toLowerCase();
-    const lapsed = isLapsedStatus(entitlements?.subscriptionStatus);
+    const lapsed = isLapsedStatus(entitlements?.subscriptionStatus, entitlements?.pastDueSince);
+    const graceEndsAt = isInPastDueGrace(entitlements?.subscriptionStatus, entitlements?.pastDueSince)
+      ? pastDueGraceEndsAt(entitlements?.pastDueSince)?.toISOString() ?? null
+      : null;
     const paid = plan !== 'free' && plan !== '' && plan !== 'none' && plan !== 'trial' && !lapsed;
     // A canceled / past_due subscription must not look like an active plan just because credits remain.
     const ready = pass > 0 || (!lapsed && (remaining > 0 || paid));
@@ -100,9 +103,10 @@ async function handleRequest(req: Request): Promise<Response> {
       remainingCredits: remaining,
       singlePassCredits: pass,
       subscriptionStatus: entitlements?.subscriptionStatus || 'active',
+      pastDueGraceEndsAt: graceEndsAt,
       transactionStatus: transactionStatus || null,
       transactionPaid,
-      message: ready ? 'Your plan is active.' : lapsed ? 'Your subscription is not active.' : 'Activating your plan...',
+      message: graceEndsAt ? 'Your last payment failed. Your plan stays active until the grace period ends; update your payment method.' : ready ? 'Your plan is active.' : lapsed ? 'Your subscription is not active.' : 'Activating your plan...',
     });
   } catch (err) {
     console.error('[billing/status]', err);

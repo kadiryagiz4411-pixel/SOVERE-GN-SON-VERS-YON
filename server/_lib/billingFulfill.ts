@@ -514,18 +514,20 @@ export async function readEntitlements(userId: string): Promise<{
   remainingCredits: number;
   singlePassCredits: number;
   subscriptionStatus: string;
+  /** ISO time the subscription first became past_due (null when it is not past_due). */
+  pastDueSince: string | null;
 } | null> {
-  const qs = new URLSearchParams({
-    select: 'plan_type,subscription_plan,subscription_status,remaining_credits,credits_remaining,credits_balance,single_pass_credits',
-    or: `(id.eq.${userId},user_id.eq.${userId})`,
-    limit: '1',
-  });
+  const base = 'plan_type,subscription_plan,subscription_status,remaining_credits,credits_remaining,credits_balance,single_pass_credits';
   try {
-    const { ok, json } = await rest(`/rest/v1/profiles?${qs.toString()}`, {
-      method: 'GET',
-      headers: headers(),
-    });
-    if (!ok) return null;
+    // past_due_since exists once the 7-day grace migration is applied; an older schema answers 400, so retry without it.
+    let result: { ok: boolean; json: unknown } | null = null;
+    for (const select of [`${base},past_due_since`, base]) {
+      const qs = new URLSearchParams({ select, or: `(id.eq.${userId},user_id.eq.${userId})`, limit: '1' });
+      result = await rest(`/rest/v1/profiles?${qs.toString()}`, { method: 'GET', headers: headers() });
+      if (result.ok) break;
+    }
+    if (!result || !result.ok) return null;
+    const json = result.json;
     const row = (Array.isArray(json) ? json[0] : json) as Record<string, unknown> | undefined;
     if (!row) return null;
     return {
@@ -541,6 +543,7 @@ export async function readEntitlements(userId: string): Promise<{
       })(),
       singlePassCredits: Number(row.single_pass_credits ?? 0) || 0,
       subscriptionStatus: String(row.subscription_status || 'active'),
+      pastDueSince: row.past_due_since ? String(row.past_due_since) : null,
     };
   } catch {
     return null;

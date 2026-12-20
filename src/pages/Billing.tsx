@@ -17,6 +17,8 @@ import { resolveRemainingCredits } from "@/lib/credits";
 import { resolveDisplayTier } from "@/lib/displayTier";
 import { toast } from "sonner";
 import { useSubscription } from "@/hooks/useSubscription";
+import { useSession } from "@/contexts/SessionContext";
+import { isInPastDueGrace, isLapsedStatus, pastDueGraceEndsAt } from "@/lib/subscriptionStatus";
 import { useHardLoadingTimeout } from "@/hooks/useHardLoadingTimeout";
 import { PauseSubscriptionModal } from "@/components/subscription/PauseSubscriptionModal";
 import { SubscriptionPausedBanner } from "@/components/subscription/SubscriptionPausedBanner";
@@ -47,6 +49,7 @@ export default function Billing() {
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const subscription = useSubscription();
+  const { pastDueSince } = useSession();
   useHardLoadingTimeout(setIsLoading);
 
   useEffect(() => {
@@ -93,8 +96,12 @@ export default function Billing() {
   const currentPlan = billing ? getTierByPlanType(billing.planType) : undefined;
   const planKey = String(billing?.planType || "").toLowerCase();
   const onTopTier = ["b2b_enterprise", "enterprise", "agency"].includes(planKey);
-  const lapsed = ["canceled", "cancelled", "expired", "past_due", "unpaid", "paused"].includes(String(subscription.status || "").toLowerCase());
-  const showRenew = lapsed;
+  // past_due keeps access for 7 days (isLapsedStatus applies the grace); paused is handled by its own banner.
+  const statusLower = String(subscription.status || "").toLowerCase();
+  const lapsed = statusLower === "paused" || isLapsedStatus(statusLower, pastDueSince);
+  const inGrace = isInPastDueGrace(statusLower, pastDueSince);
+  const graceEnds = inGrace ? pastDueGraceEndsAt(pastDueSince) : null;
+  const showRenew = lapsed || inGrace;
   const planLabel = billing
     ? (resolveDisplayTier({ planType: billing.planType, subscriptionPlan: billing.planType }).label || "Free")
     : "Free";
@@ -122,6 +129,14 @@ export default function Billing() {
       </div>
 
       <div className="max-w-5xl mx-auto px-4 py-10 space-y-10">
+        {graceEnds && (
+          <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            Your last payment failed. Your plan stays active until{" "}
+            {graceEnds.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}.
+            Update your payment method before then to keep your plan.
+          </div>
+        )}
+
         {subscription.isPaused && (
           <SubscriptionPausedBanner
             pauseUntil={subscription.pauseUntil}

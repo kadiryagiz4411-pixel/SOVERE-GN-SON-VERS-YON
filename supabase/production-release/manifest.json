@@ -47,13 +47,14 @@
     {
       "id": "S7",
       "file": "supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql",
-      "purpose": "One lapsed-subscription rule for the database (canceled / past_due / unpaid / expired keep balances but get no monthly credits).",
-      "ownerDecision": "past_due has no grace period."
+      "purpose": "One lapsed-subscription rule for the database, with the 7-day past_due grace: profiles.past_due_since (trigger-maintained, client-proof), billing_subscription_effective_lapsed(), strict billing_subscription_is_lapsed() for the monthly refill (a failed renewal mints no credits).",
+      "decision": "Owner decision 2026-12-20: past_due keeps access for 7 days.",
+      "dataEffect": "Adds profiles.past_due_since; backfills it (last Paddle event time, else updated_at) for rows that are past_due today. No balance is changed."
     },
     {
       "id": "S8",
       "file": "supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql",
-      "purpose": "ai_action_ledger and the reserve / settle / refund RPCs used by the AI gate. REQUIRED by the server code: without it every paid AI action fails closed."
+      "purpose": "ai_action_ledger and the reserve / settle / refund RPCs used by the AI gate (past_due spends monthly credits only inside the 7-day grace). REQUIRED by the server code: without it every paid AI action fails closed."
     },
     {
       "id": "S9",
@@ -71,14 +72,21 @@
       "file": "supabase/migration-drafts/20261221000000_production_security_hardening.sql",
       "purpose": "Share portal / shared proposal RPCs, profile admin-column guard, avatars bucket policies, view security_invoker.",
       "deployWith": "The frontend in this release (src/lib/sharing/shareLinks.ts, SharePortal.tsx, ProposalView.tsx). Apply the migration and deploy the frontend in the same window: old bundles read the tables directly and will stop working for anonymous visitors."
+    },
+    {
+      "id": "S12",
+      "file": "supabase/migration-drafts/20261221010000_appsumo_close_redemption_preserve_holders.sql",
+      "purpose": "Closes new AppSumo redemption at the table; registry of legitimate legacy lifetime holders seeded only from redeemed codes; trusted profiles.legacy_lifetime_tier; is_appsumo_lifetime_profile() answers from it. Replaces the superseded H1 (which revoked every holder).",
+      "decision": "Owner decision 2026-12-20: disable new redemption, preserve existing legitimate lifetime entitlements, no revocation without an inventory.",
+      "dataEffect": "Adds table appsumo_legacy_holders and column profiles.legacy_lifetime_tier; seeds from redeemed codes. Deletes and rewrites nothing else. Run appsumo-inventory.sql first."
     }
   ],
-  "held": [
+  "held": [],
+  "superseded": [
     {
       "id": "H1",
-      "file": "supabase/migration-drafts/20261220130000_appsumo_deactivation.sql",
-      "purpose": "is_appsumo_lifetime_profile() always false; every AppSumo function revoked from client roles.",
-      "ownerDecision": "Customers who bought an AppSumo lifetime deal lose the entitlement the legacy rows carried. Held until the owner decides how to honour them."
+      "file": "supabase/migration-drafts/superseded/20261220130000_appsumo_deactivation.sql",
+      "reason": "Revoked every AppSumo holder (is_appsumo_lifetime_profile always false). Replaced by S12 after the owner decision to preserve legitimate holders."
     }
   ]
 }

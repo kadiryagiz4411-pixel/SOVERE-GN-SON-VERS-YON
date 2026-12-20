@@ -10,7 +10,6 @@ const DRAFTS = [
   '20261220090000_ai_action_credit_ledger.sql',
   '20261220100000_b2b_rpc_caller_authorization.sql',
   '20261220120000_paddle_state_integrity.sql',
-  '20261220130000_appsumo_deactivation.sql',
   '20261221000000_production_security_hardening.sql',
 ];
 

@@ -5,7 +5,7 @@
 import { preflight, jsonNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv, missingNames } from '../_lib/env.js';
-import { isLapsedStatus } from '../_lib/subscriptionPolicy.js';
+import { isLapsedStatus, legacyLifetimeTier } from '../_lib/subscriptionPolicy.js';
 import { isAdminAppMetadata, isAdminProfile, isVerifiedOwner } from '../_lib/ownerIdentity.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
@@ -20,6 +20,11 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function saasPlanRank(profile: Record<string, unknown>): number {
+  // A registry-verified legacy lifetime holder keeps the tier's feature level (never granted by a plan label).
+  return Math.max(legacyLifetimeTier(profile.legacy_lifetime_tier), paidPlanRank(profile));
+}
+
+function paidPlanRank(profile: Record<string, unknown>): number {
   const raw = String(profile.plan_type || profile.subscription_tier || profile.subscription_plan || '')
     .toLowerCase()
     .replace(/[\s-]/g, '_');
@@ -40,6 +45,7 @@ async function fetchProfile(
   userId: string,
 ): Promise<Record<string, unknown>> {
     const selects = [
+    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,past_due_since,legacy_lifetime_tier,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
     'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
     'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,monthly_credit_limit,subscription_status',
     'role,b2b_access,plan_type,org_role,b2b_subscription_status,subscription_status',
@@ -168,7 +174,8 @@ async function handleRequest(req: Request): Promise<Response> {
     const singlePassCredits = Number(profile.single_pass_credits ?? 0) || 0;
     const monthlyCreditLimit = Number(profile.monthly_credit_limit ?? 0);
     const subscriptionStatus = String(profile.subscription_status || 'active').toLowerCase();
-    const saasExpired = subscriptionStatus === 'paused' || isLapsedStatus(subscriptionStatus);
+    const saasExpired = subscriptionStatus === 'paused'
+      || isLapsedStatus(subscriptionStatus, profile.past_due_since);
     const agencyPlan = planType.includes('enterprise')
       || planType.includes('agency')
       || planType.includes('b2b');

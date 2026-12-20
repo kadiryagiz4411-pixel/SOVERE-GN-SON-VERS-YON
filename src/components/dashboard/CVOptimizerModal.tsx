@@ -246,6 +246,7 @@ export const CVOptimizerModal = ({
         subscriptionTier: session.subscriptionTier,
         subscriptionStatus: session.subscriptionStatus,
         b2bSubscriptionStatus: session.b2bSubscriptionStatus,
+        pastDueSince: session.pastDueSince,
         remainingCredits: creditsBalance,
         isTrialActive: session.isTrialActive,
         trialEndsAt: session.trialEndsAt,

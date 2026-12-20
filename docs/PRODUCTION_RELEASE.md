@@ -111,7 +111,7 @@ Backups of both original workspaces: `..\_release-backups\2026-12-20-2130\` (ful
 
 ## 8. Database (see `supabase/production-release/README.md`)
 
-Steps S1-S11 in `manifest.json`; H1 (AppSumo deactivation) is held. Rehearse on a Production clone, then apply with `--single-transaction`. **Apply S11 and deploy this frontend in the same window.**
+Steps S1-S12 in `manifest.json` (S12 = AppSumo: new redemption closed, legitimate holders kept; H1 is superseded and in no bundle). Rehearse on a Production clone, then apply with `--single-transaction`. **Apply S11 and deploy this frontend in the same window.**
 
 ## 9. Tests run for this candidate
 
@@ -134,14 +134,14 @@ Not tested: anything against Production, Paddle Live, a real Production-clone da
 
 * Chrome extension requests `https://*/*` and `http://*/*` host permissions (unchanged from 1.7.26). Chrome Web Store review may question it.
 * `src/utils/tokenTrimmer.ts` contains a regex using `\z` (literal `z` in JavaScript). Behaviour deliberately unchanged; lint is silenced for that line.
-* `past_due` has no grace period; AppSumo lifetime holders are not honoured by H1; partial refunds are not pro-rated - all owner decisions, defaults documented in the migration manifest.
+* Decided 2026-12-20: `past_due` keeps paid access for 7 days, then lapses (canceled / unpaid / expired lapse at once; the monthly refill is never minted while past_due). AppSumo: new redemption closed, legitimate lifetime holders kept (registry seeded from redeemed codes only; flagged profiles without a code await owner review). Partial refunds are not pro-rated.
 * Share-portal decisions update by polling every 8 s (the table is no longer public, so realtime for anonymous visitors was removed).
 * `eslint .` is not usable on this Windows path (the `İ` in the folder name defeats ignore globs and lints `node_modules`); the `lint` script lists the source folders instead.
 
 ## 11. Exact remaining manual actions (in order)
 
 1. Fill `businessAddress` and the four `RETENTION_PROFILE` periods in `src/config/legal.ts` with real, verifiable values (owner).
-2. Decide: `past_due` grace period; AppSumo lifetime holders (H1); keep `$82.91` with "up to 25%" copy.
+2. Decided: 7-day `past_due` grace; AppSumo holders preserved (S12). Still open: keep `$82.91` with "up to 25%" copy; review of any flagged AppSumo profile without a redeemed code (run `appsumo-inventory.sql`).
 3. Create Production-clone rehearsal; run `preflight.sql`, the bundle, `postcheck.sql`, smoke list, ledger concurrency test.
 4. Create Paddle Live products / prices / token / API key / webhook destination (section 3).
 5. Set the Vercel Production variables (section 2); run `check:prod-env` against the pulled file.

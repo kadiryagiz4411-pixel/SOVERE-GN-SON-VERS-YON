@@ -9,11 +9,12 @@
 --   S4  supabase/migrations/20261219100000_sandbox_billing_entitlements.sql  sha256:a76af28dc36e9a1c
 --   S5  supabase/migrations/20261219110000_sandbox_billing_rpc_security.sql  sha256:fc78503b120e2dc8
 --   S6  supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql  sha256:6589c8586abaad61
---   S7  supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql  sha256:36c75e13b58aa42d
---   S8  supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql  sha256:0075bf2ae00e993b
+--   S7  supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql  sha256:8e02442c27b143e7
+--   S8  supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql  sha256:1991d8dc79da720c
 --   S9  supabase/migration-drafts/20261220100000_b2b_rpc_caller_authorization.sql  sha256:c9c2cb5f00979c79
---   S10  supabase/migration-drafts/20261220120000_paddle_state_integrity.sql  sha256:cc33163d234d7d22
---   S11  supabase/migration-drafts/20261221000000_production_security_hardening.sql  sha256:03bda3184e1b8b59
+--   S10  supabase/migration-drafts/20261220120000_paddle_state_integrity.sql  sha256:6d684773e54cb81f
+--   S11  supabase/migration-drafts/20261221000000_production_security_hardening.sql  sha256:1bf66840b4a9cdf9
+--   S12  supabase/migration-drafts/20261221010000_appsumo_close_redemption_preserve_holders.sql  sha256:5cf363d024ac7479
 
 -- ===== S1: supabase/migrations/20261218070000_billing_entitlement_security.sql =====
 -- Billing entitlement security (required before Paddle production).
@@ -1941,10 +1942,17 @@ GRANT EXECUTE ON FUNCTION public.reset_monthly_credits_if_due(uuid) TO authentic
 --   lapsed = canceled | cancelled | past_due | unpaid | expired
 -- A lapsed subscription is not refilled with monthly credits and its monthly credits are not
 -- spendable (enforced in ai_action_reserve). Nothing is deleted: the balance, the free allowance,
--- and Single Pass credits are unaffected. (AppSumo lifetime accounts get no exemption: see 20261220130000.)
+-- and Single Pass credits are unaffected. (Verified AppSumo lifetime holders are exempt: see 20261221010000, which owns is_appsumo_lifetime_profile.)
 --
--- NEEDS OWNER DECISION: past_due has no grace period. To add one, remove 'past_due' from this
--- function AND from the TypeScript copies; tests/subscription-policy.test.mjs enforces that they match.
+-- OWNER DECISION (2026-12-20): past_due keeps access for a 7-day grace period, measured from the moment the
+-- subscription first became past_due (profiles.past_due_since, maintained by a trigger below). After the grace
+-- period, or for canceled / unpaid / expired at once, the subscription is lapsed.
+--   * billing_subscription_is_lapsed(text)  stays the STRICT status list (past_due counts). It decides
+--     whether the monthly refill runs: a failed renewal must never mint a new month of credits.
+--   * billing_subscription_effective_lapsed(status, past_due_since, now) decides whether access
+--     (spending the existing monthly credits, plan features) is lost: past_due is lapsed only once the grace is over.
+-- The TypeScript copies (server, Edge, browser) implement the same rule; tests/subscription-policy.test.mjs and
+-- tests/past-due-grace.test.mjs enforce that they match.
 
 CREATE OR REPLACE FUNCTION public.billing_subscription_is_lapsed(status_input text)
 RETURNS boolean
@@ -1957,6 +1965,97 @@ $$;
 
 REVOKE ALL ON FUNCTION public.billing_subscription_is_lapsed(text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.billing_subscription_is_lapsed(text) TO authenticated, service_role;
+
+-- ─── 7-day past_due grace period ─────────────────────────────────────────────────────────────────
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS past_due_since timestamptz;
+-- Owned by S12 (AppSumo registry); created here so the refill function below can read it on any schema it is applied to.
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS legacy_lifetime_tier smallint NOT NULL DEFAULT 0;
+
+CREATE OR REPLACE FUNCTION public.billing_past_due_grace()
+RETURNS interval
+LANGUAGE sql
+IMMUTABLE
+AS $$ SELECT interval '7 days' $$;
+
+-- Immediately lapsed: canceled / cancelled / unpaid / expired. past_due is lapsed once the grace is over
+-- (the boundary instant itself is lapsed) or when its start is unknown (fails to the stricter side).
+CREATE OR REPLACE FUNCTION public.billing_subscription_effective_lapsed(
+  status_input text,
+  past_due_since_input timestamptz,
+  now_input timestamptz DEFAULT now()
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT CASE
+    WHEN lower(btrim(COALESCE(status_input, ''))) IN ('canceled', 'cancelled', 'unpaid', 'expired') THEN true
+    WHEN lower(btrim(COALESCE(status_input, ''))) = 'past_due' THEN
+      past_due_since_input IS NULL OR now_input >= past_due_since_input + public.billing_past_due_grace()
+    ELSE false
+  END
+$$;
+
+REVOKE ALL ON FUNCTION public.billing_past_due_grace() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.billing_past_due_grace() TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.billing_subscription_effective_lapsed(text, timestamptz, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.billing_subscription_effective_lapsed(text, timestamptz, timestamptz) TO authenticated, service_role;
+
+-- past_due_since is maintained here, for every writer (webhook RPCs, repair scripts), never by a client:
+--   becomes past_due (main or B2B status)  -> now(), once
+--   stays past_due                         -> unchanged (a repeated event does not extend the grace)
+--   leaves past_due (paid, canceled, ...)  -> NULL
+-- An end user (browser role) can never change it.
+CREATE OR REPLACE FUNCTION public.track_profile_past_due_since()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_now_past_due boolean;
+  v_was_past_due boolean := false;
+BEGIN
+  v_now_past_due := lower(COALESCE(NEW.subscription_status, '')) = 'past_due'
+                    OR lower(COALESCE(NEW.b2b_subscription_status, '')) = 'past_due';
+  -- End user = the statement runs as a browser role (same test as guard_profile_entitlements). billing_request_is_end_user()
+  -- is not callable by those roles, so a trigger running as the caller must not use it.
+  IF current_user IN ('anon', 'authenticated') THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.past_due_since := NULL;
+    ELSE
+      NEW.past_due_since := OLD.past_due_since;
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    v_was_past_due := lower(COALESCE(OLD.subscription_status, '')) = 'past_due'
+                      OR lower(COALESCE(OLD.b2b_subscription_status, '')) = 'past_due';
+  END IF;
+
+  IF NOT v_now_past_due THEN
+    NEW.past_due_since := NULL;
+  ELSIF TG_OP = 'UPDATE' AND v_was_past_due THEN
+    NEW.past_due_since := COALESCE(OLD.past_due_since, NEW.past_due_since, now());
+  ELSE
+    NEW.past_due_since := now();
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS yy_track_profile_past_due_since ON public.profiles;
+CREATE TRIGGER yy_track_profile_past_due_since
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.track_profile_past_due_since();
+
+-- Rows that are past_due today: start the clock at the last Paddle event we recorded for them (the honest
+-- approximation of when the payment failed), else at their last update. Existing balances are untouched.
+-- paddle_subscription_version only exists after S10, so it is read through to_jsonb (NULL when the column is absent).
+UPDATE public.profiles
+SET past_due_since = COALESCE(NULLIF(to_jsonb(profiles)->>'paddle_subscription_version', '')::timestamptz, updated_at, now())
+WHERE past_due_since IS NULL
+  AND (lower(COALESCE(subscription_status, '')) = 'past_due' OR lower(COALESCE(b2b_subscription_status, '')) = 'past_due');
 
 -- Redefines reset_monthly_credits_if_due exactly as in 20261219120000_sandbox_credit_alias_sync.sql
 -- plus one branch.
@@ -2018,7 +2117,9 @@ BEGIN
 
   IF v_appsumo THEN
     IF v_limit <= 0 THEN
-      v_limit := public.appsumo_monthly_quota(v_row.appsumo_tier, v_row.appsumo_plan);
+      -- The registry tier (legacy_lifetime_tier, S12) is the trusted source; the legacy columns still count when higher.
+      v_limit := GREATEST(public.appsumo_monthly_quota(v_row.appsumo_tier, v_row.appsumo_plan),
+                          public.appsumo_monthly_quota(COALESCE(v_row.legacy_lifetime_tier, 0)::int, NULL));
     END IF;
     UPDATE public.profiles
     SET
@@ -2100,7 +2201,7 @@ GRANT EXECUTE ON FUNCTION public.reset_monthly_credits_if_due(uuid) TO authentic
 --   public.billing_canonical_monthly_credits(integer, integer, integer)
 --   public.billing_request_is_end_user()
 --   public.reset_monthly_credits_if_due(uuid)
---   public.billing_subscription_is_lapsed(text)   (20261220080000_lapsed_subscription_policy.sql)
+--   public.billing_subscription_effective_lapsed(text, timestamptz)   (20261220080000_lapsed_subscription_policy.sql)
 --   public.is_appsumo_lifetime_profile(profiles)
 -- and on the existing profiles columns remaining_credits, credits_remaining,
 -- credits_balance, single_pass_credits, free_proposals_left, free_cvs_left.
@@ -2201,11 +2302,11 @@ BEGIN
   );
   v_pass := COALESCE(v_row.single_pass_credits, 0);
 
-  -- A lapsed subscription (canceled, past_due, unpaid, expired; see billing_subscription_is_lapsed) cannot spend
+  -- A lapsed subscription (canceled, unpaid, expired, or past_due beyond the 7-day grace; see billing_subscription_effective_lapsed) cannot spend
   -- monthly credits. The free allowance and single-pass credits are not subscription benefits and stay usable.
-  -- No account is exempt (AppSumo is discontinued; is_appsumo_lifetime_profile is false after 20261220130000).
+  -- Only registry-verified legacy AppSumo lifetime holders are exempt (is_appsumo_lifetime_profile, owned by 20261221010000).
   -- A paused account is refused earlier by the API gate.
-  v_lapsed := public.billing_subscription_is_lapsed(v_row.subscription_status)
+  v_lapsed := public.billing_subscription_effective_lapsed(v_row.subscription_status, v_row.past_due_since)
               AND NOT public.is_appsumo_lifetime_profile(v_row);
 
   -- 1. Free allowance (proposal / cv only).
@@ -3106,7 +3207,7 @@ BEGIN
     RAISE EXCEPTION 'PROFILE_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
 
-  -- Legacy AppSumo lifetime accounts: is_appsumo_lifetime_profile() is false after 20261220130000, so this
+  -- Legacy AppSumo lifetime accounts: is_appsumo_lifetime_profile() answers from the registry (20261221010000), so this
   -- branch is dead once that migration is applied. It is kept so this file stays valid on its own.
   IF public.is_appsumo_lifetime_profile(v_row) THEN
     RETURN jsonb_build_object('result', 'appsumo_skipped');
@@ -3547,7 +3648,7 @@ GRANT EXECUTE ON FUNCTION public.claim_pending_billing(uuid, text) TO service_ro
 
 -- ===== S11: supabase/migration-drafts/20261221000000_production_security_hardening.sql =====
 -- ============================================================================
--- RELEASE MIGRATION (security hardening). Apply AFTER 20261220130000, to Sandbox first, then Production,
+-- RELEASE MIGRATION (security hardening). Apply AFTER 20261220120000, to Sandbox first, then Production,
 -- following supabase/production-release/README.md. Idempotent and additive: it drops no table, column or row.
 --
 -- Closes (see the Production readiness audit):
@@ -3800,3 +3901,200 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- ===== S12: supabase/migration-drafts/20261221010000_appsumo_close_redemption_preserve_holders.sql =====
+-- DRAFT (NOT APPLIED to any database). Rehearse on a Production clone first (supabase/production-release/README.md).
+-- Replaces the held migration 20261220130000_appsumo_deactivation.sql (kept under migration-drafts/superseded/).
+--
+-- OWNER DECISION (2026-12-20): disable NEW AppSumo redemption; preserve historical data and every existing
+-- LEGITIMATE lifetime entitlement; do not revoke existing holders without an inventory.
+--
+-- What this migration does (additive; nothing is dropped, deleted or rewritten except the one flag column it owns):
+--   1. New redemption is closed at the table, not only in functions: an UPDATE that marks a code as redeemed (or sets
+--      redeemed_by) is refused for every role, including service_role. Historic rows stay exactly as they are.
+--      (S2, 20261218080000, already replaced the redemption / generation RPCs with "disabled" stubs and revoked them.
+--      This adds the table-level guard and the client-write revokes as defence in depth.)
+--   2. A registry of legitimate legacy lifetime holders, public.appsumo_legacy_holders, seeded ONLY from provable evidence:
+--      an appsumo_codes row that is redeemed (is_redeemed, or status = 'redeemed') AND names the holder (redeemed_by, redeemed_by_user_id or user_id). A profile that merely carries an AppSumo
+--      flag (appsumo_tier, plan label...) is NOT evidence: before S1 a signed-in user could write those columns himself.
+--      Unverified flagged profiles are reported by supabase/production-release/appsumo-inventory.sql and keep every row and
+--      balance, but get no lifetime rights until the owner reviews them and inserts them into the registry by hand.
+--   3. profiles.legacy_lifetime_tier (0 = none, 1..3) is a trusted copy of the registry, maintained by a trigger. End users
+--      cannot write it. is_appsumo_lifetime_profile() now answers from it, so the DB rules that already exempt lifetime
+--      accounts (monthly refill by tier in reset_monthly_credits_if_due, no lapsed-subscription lock in ai_action_reserve)
+--      apply to registry holders only. The application reads the same column (planRank.ts, server aiCredits.ts, me.ts).
+--
+-- Holders keep: account and data, monthly credits by tier (1 = 50, 2 = 200, 3 = 1000), no subscription-lapse lock, and plan
+-- features by tier (1 = Standard level, 2 = Pro, 3 = Elite / Enterprise level incl. B2B). They cannot redeem more codes.
+
+-- ─── 1. Close new redemption at the table ─────────────────────────────────────────────────────────
+-- Production history used three columns for "who redeemed this code": redeemed_by, redeemed_by_user_id and user_id, and two
+-- ways to say "redeemed": is_redeemed and status = 'redeemed'. Every check below reads the row through to_jsonb, so it works
+-- on whichever of them the table really has.
+CREATE OR REPLACE FUNCTION public.appsumo_block_new_redemption()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  n jsonb := to_jsonb(NEW);
+  o jsonb := to_jsonb(OLD);
+  new_flag boolean := COALESCE(n->>'is_redeemed', 'false')::boolean OR lower(COALESCE(n->>'status', '')) = 'redeemed';
+  old_flag boolean := COALESCE(o->>'is_redeemed', 'false')::boolean OR lower(COALESCE(o->>'status', '')) = 'redeemed';
+  new_holder text := COALESCE(n->>'redeemed_by', n->>'redeemed_by_user_id', n->>'user_id');
+  old_holder text := COALESCE(o->>'redeemed_by', o->>'redeemed_by_user_id', o->>'user_id');
+BEGIN
+  IF (new_flag AND NOT old_flag) OR (new_holder IS NOT NULL AND old_holder IS NULL) THEN
+    RAISE EXCEPTION 'APPSUMO_REDEMPTION_CLOSED' USING ERRCODE = '42501',
+      HINT = 'AppSumo redemption was closed on 2026-12-20. Existing holders are kept in public.appsumo_legacy_holders.';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF to_regclass('public.appsumo_codes') IS NOT NULL THEN
+    EXECUTE 'DROP TRIGGER IF EXISTS aa_appsumo_block_new_redemption ON public.appsumo_codes';
+    EXECUTE 'CREATE TRIGGER aa_appsumo_block_new_redemption BEFORE UPDATE ON public.appsumo_codes
+             FOR EACH ROW EXECUTE FUNCTION public.appsumo_block_new_redemption()';
+    EXECUTE 'REVOKE ALL ON public.appsumo_codes FROM anon, authenticated';
+  ELSE
+    RAISE NOTICE 'public.appsumo_codes not found: table-level redemption guard skipped';
+  END IF;
+END
+$$;
+-- Every remaining AppSumo function stays closed to client roles (idempotent; same list the superseded draft used).
+DO $$
+DECLARE
+  fn record;
+BEGIN
+  FOR fn IN
+    SELECT p.oid::regprocedure AS signature
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN ('redeem_appsumo_code', 'redeem_stacking_code', 'generate_appsumo_codes', 'refresh_appsumo_monthly_credits')
+  LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', fn.signature);
+  END LOOP;
+END
+$$;
+
+-- ─── 2. Registry of legitimate legacy lifetime holders ────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.appsumo_legacy_holders (
+  user_id     uuid PRIMARY KEY,
+  tier        smallint NOT NULL CHECK (tier BETWEEN 1 AND 3),
+  codes_count integer NOT NULL DEFAULT 1 CHECK (codes_count >= 1),
+  evidence    text NOT NULL DEFAULT 'redeemed_code',
+  note        text,
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.appsumo_legacy_holders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.appsumo_legacy_holders FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.appsumo_legacy_holders TO service_role;
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS legacy_lifetime_tier smallint NOT NULL DEFAULT 0;
+
+-- End users can never write the column; everything else goes through the registry trigger below.
+CREATE OR REPLACE FUNCTION public.guard_legacy_lifetime_tier()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  -- Same end-user test as guard_profile_entitlements (billing_request_is_end_user() is not callable by browser roles).
+  IF current_user IN ('anon', 'authenticated') THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.legacy_lifetime_tier := 0;
+    ELSE
+      NEW.legacy_lifetime_tier := OLD.legacy_lifetime_tier;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS yz_guard_legacy_lifetime_tier ON public.profiles;
+CREATE TRIGGER yz_guard_legacy_lifetime_tier
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_legacy_lifetime_tier();
+
+CREATE OR REPLACE FUNCTION public.sync_legacy_lifetime_tier()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user uuid := COALESCE(NEW.user_id, OLD.user_id);
+  v_tier smallint := CASE WHEN TG_OP = 'DELETE' THEN 0 ELSE NEW.tier END;
+BEGIN
+  UPDATE public.profiles SET legacy_lifetime_tier = v_tier WHERE user_id = v_user OR id = v_user;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.sync_legacy_lifetime_tier() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS sync_legacy_lifetime_tier ON public.appsumo_legacy_holders;
+CREATE TRIGGER sync_legacy_lifetime_tier
+  AFTER INSERT OR UPDATE OR DELETE ON public.appsumo_legacy_holders
+  FOR EACH ROW EXECUTE FUNCTION public.sync_legacy_lifetime_tier();
+
+-- Seed from provable evidence only: a code that is redeemed AND names its holder. Guarded: if the table is absent, nothing is
+-- seeded and the owner seeds by hand after reading the inventory (appsumo-inventory.sql).
+DO $$
+DECLARE
+  v_seeded integer := 0;
+BEGIN
+  IF to_regclass('public.appsumo_codes') IS NULL THEN
+    RAISE NOTICE 'appsumo_codes not found: registry not seeded';
+    RETURN;
+  END IF;
+
+  EXECUTE $q$
+    INSERT INTO public.appsumo_legacy_holders (user_id, tier, codes_count, evidence)
+    SELECT h.holder::uuid,
+           LEAST(3, GREATEST(1, max(h.tier_n)))::smallint,
+           count(*)::int,
+           'redeemed_code'
+    FROM (
+      SELECT COALESCE(j->>'redeemed_by', j->>'redeemed_by_user_id', j->>'user_id') AS holder,
+             CASE
+               WHEN COALESCE(j->>'tier_level', '') ~ '^[123]$' THEN (j->>'tier_level')::int
+               WHEN lower(replace(trim(COALESCE(j->>'tier', '')), '-', '_')) IN ('tier3', 'tier_3', 'appsumo_tier3', 'appsumo_b2b', 'b2b_tier', 'agency', 'b2b', 'enterprise') THEN 3
+               WHEN lower(replace(trim(COALESCE(j->>'tier', '')), '-', '_')) IN ('tier2', 'tier_2', 'appsumo_tier2', 'pro') THEN 2
+               ELSE 1
+             END AS tier_n
+      FROM (SELECT to_jsonb(c) AS j FROM public.appsumo_codes c) x
+      WHERE (COALESCE(j->>'is_redeemed', 'false')::boolean OR lower(COALESCE(j->>'status', '')) = 'redeemed')
+    ) h
+    WHERE h.holder ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.user_id = h.holder::uuid OR p.id = h.holder::uuid)
+    GROUP BY h.holder
+    ON CONFLICT (user_id) DO NOTHING
+  $q$;
+  GET DIAGNOSTICS v_seeded = ROW_COUNT;
+  RAISE NOTICE 'appsumo_legacy_holders seeded: % holder(s) with a redeemed code', v_seeded;
+END
+$$;
+-- Registry rows inserted above fired the sync trigger already; this also covers rows that existed before a re-run.
+UPDATE public.profiles p
+SET legacy_lifetime_tier = h.tier
+FROM public.appsumo_legacy_holders h
+WHERE (p.user_id = h.user_id OR p.id = h.user_id) AND p.legacy_lifetime_tier IS DISTINCT FROM h.tier;
+
+-- ─── 3. The single predicate the database uses to exempt a lifetime account ───────────────────────
+-- Same signature as every earlier definition, so reset_monthly_credits_if_due, ai_action_reserve and
+-- set_subscription_state keep working. It answers from the trusted column, never from a profile flag a user could have set.
+CREATE OR REPLACE FUNCTION public.is_appsumo_lifetime_profile(p_row public.profiles)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT COALESCE(p_row.legacy_lifetime_tier, 0) >= 1
+$$;
+
+-- Verification (read-only):
+--   SELECT tier, count(*) FROM public.appsumo_legacy_holders GROUP BY tier ORDER BY tier;
+--   SELECT count(*) FROM public.profiles WHERE legacy_lifetime_tier >= 1;       -- equals the registry size
+--   UPDATE public.appsumo_codes SET is_redeemed = true WHERE false;             -- harmless; any real new redemption raises APPSUMO_REDEMPTION_CLOSED

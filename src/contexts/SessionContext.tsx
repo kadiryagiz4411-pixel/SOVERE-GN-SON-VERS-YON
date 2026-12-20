@@ -42,6 +42,8 @@ interface SessionState {
   hasUsedTrial: boolean;
   b2bSubscriptionStatus: string;
   subscriptionStatus: string;
+  /** ISO time the subscription first became past_due, else null. The 7-day grace runs from here. */
+  pastDueSince: string | null;
   displayTier: DisplayTier;
   trialEndsAt: string | null;
   /** false only when the profiles row has onboarding_completed = false (new user) */
@@ -82,6 +84,7 @@ const SessionContext = createContext<SessionState>({
   hasUsedTrial: false,
   b2bSubscriptionStatus: 'none',
   subscriptionStatus: 'active',
+  pastDueSince: null,
   displayTier: resolveDisplayTier({}),
   trialEndsAt: null,
   onboardingCompleted: true,
@@ -107,6 +110,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [hasUsedTrial, setHasUsedTrial] = useState(false);
   const [b2bSubscriptionStatus, setB2bSubscriptionStatus] = useState('none');
   const [subscriptionStatus, setSubscriptionStatus] = useState('active');
+  const [pastDueSince, setPastDueSince] = useState<string | null>(null);
   const [b2bAccessFlag, setB2bAccessFlag] = useState(false);
   // Unknown until the first profile read, unless this browser already finished onboarding.
   const [onboardingCompleted, setOnboardingCompleted] = useState(readOnboardingDoneFlag);
@@ -159,6 +163,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setHasUsedTrial(false);
         setB2bSubscriptionStatus('active');
         setSubscriptionStatus('active');
+        setPastDueSince(null);
         setTrialEndsAt(null);
         setOnboardingCompleted(true);
         onboardingHydrated.current = true;
@@ -183,6 +188,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setHasUsedTrial(access.hasUsedTrial);
         setB2bSubscriptionStatus(access.b2bStatus);
         setSubscriptionStatus(String(data?.subscription_status || 'active'));
+        setPastDueSince(data?.past_due_since ? String(data.past_due_since) : null);
         setTrialEndsAt(slice?.trial_ends_at ?? null);
         setB2bAccessFlag(access.hasEnterpriseAccess);
         const planRaw = String(data?.plan_type ?? data?.subscription_plan ?? data?.subscription_tier ?? '').toLowerCase();
@@ -477,6 +483,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         hasUsedTrial: owner ? false : hasUsedTrial,
         b2bSubscriptionStatus: owner ? 'active' : b2bSubscriptionStatus,
         subscriptionStatus: owner ? 'active' : subscriptionStatus,
+        pastDueSince: owner ? null : pastDueSince,
         displayTier,
         trialEndsAt,
         // superadmin always passes the gate; otherwise use the resolved value

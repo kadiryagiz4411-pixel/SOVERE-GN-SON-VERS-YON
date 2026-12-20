@@ -41,6 +41,7 @@ import {
   updatePendingEmailForCustomer,
 } from '../_lib/billingFulfill.js';
 import { subscriptionGrantKey } from '../_lib/planCredits.js';
+import { PAST_DUE_GRACE_DAYS } from '../_lib/subscriptionPolicy.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -194,7 +195,14 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
       version,
       agency: tier === 'B2B_ENTERPRISE',
     });
-    return { action: result, subscriptionStatus: status, ...buyer };
+    // past_due starts the 7-day grace period; the database stamps profiles.past_due_since (once, never extended by a
+    // repeated event) and access continues until then. A paid period (status active) clears it.
+    return {
+      action: result,
+      subscriptionStatus: status,
+      ...(status === 'past_due' ? { pastDueGraceDays: PAST_DUE_GRACE_DAYS } : {}),
+      ...buyer,
+    };
   }
 
   throw new FulfillmentError(`unknown subscription status "${status}"`);

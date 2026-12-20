@@ -15,7 +15,7 @@
 --   public.billing_canonical_monthly_credits(integer, integer, integer)
 --   public.billing_request_is_end_user()
 --   public.reset_monthly_credits_if_due(uuid)
---   public.billing_subscription_is_lapsed(text)   (20261220080000_lapsed_subscription_policy.sql)
+--   public.billing_subscription_effective_lapsed(text, timestamptz)   (20261220080000_lapsed_subscription_policy.sql)
 --   public.is_appsumo_lifetime_profile(profiles)
 -- and on the existing profiles columns remaining_credits, credits_remaining,
 -- credits_balance, single_pass_credits, free_proposals_left, free_cvs_left.
@@ -116,11 +116,11 @@ BEGIN
   );
   v_pass := COALESCE(v_row.single_pass_credits, 0);
 
-  -- A lapsed subscription (canceled, past_due, unpaid, expired; see billing_subscription_is_lapsed) cannot spend
+  -- A lapsed subscription (canceled, unpaid, expired, or past_due beyond the 7-day grace; see billing_subscription_effective_lapsed) cannot spend
   -- monthly credits. The free allowance and single-pass credits are not subscription benefits and stay usable.
-  -- No account is exempt (AppSumo is discontinued; is_appsumo_lifetime_profile is false after 20261220130000).
+  -- Only registry-verified legacy AppSumo lifetime holders are exempt (is_appsumo_lifetime_profile, owned by 20261221010000).
   -- A paused account is refused earlier by the API gate.
-  v_lapsed := public.billing_subscription_is_lapsed(v_row.subscription_status)
+  v_lapsed := public.billing_subscription_effective_lapsed(v_row.subscription_status, v_row.past_due_since)
               AND NOT public.is_appsumo_lifetime_profile(v_row);
 
   -- 1. Free allowance (proposal / cv only).

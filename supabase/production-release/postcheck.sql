@@ -26,8 +26,28 @@ WITH checks(name, ok) AS (
   ('anon cannot redeem AppSumo codes',  NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                                           WHERE n.nspname='public' AND p.proname IN ('redeem_appsumo_code','redeem_stacking_code','generate_appsumo_codes','refresh_appsumo_monthly_credits')
                                             AND (has_function_privilege('anon', p.oid,'EXECUTE') OR has_function_privilege('authenticated', p.oid,'EXECUTE')))),
-  -- public share links keep working
-  ('anon can run get_share_portal',     EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_share_portal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
+  -- 7-day past_due grace (S7 / S8)
+  ('function billing_subscription_effective_lapsed', EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='billing_subscription_effective_lapsed')),
+  ('column profiles.past_due_since',    EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name='past_due_since')),
+  ('trigger yy_track_profile_past_due_since', EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='yy_track_profile_past_due_since' AND NOT tgisinternal)),
+  ('grace window is 7 days',            public.billing_past_due_grace() = interval '7 days'),
+  ('past_due inside grace is not lapsed, at 7 days it is', NOT public.billing_subscription_effective_lapsed('past_due', now() - interval '6 days 23 hours')
+                                          AND public.billing_subscription_effective_lapsed('past_due', now() - interval '7 days')
+                                          AND public.billing_subscription_effective_lapsed('past_due', NULL)
+                                          AND public.billing_subscription_effective_lapsed('canceled', now())),
+  -- AppSumo: redemption closed, holders preserved (S12)
+  ('table appsumo_legacy_holders (RLS on, no client grant)', to_regclass('public.appsumo_legacy_holders') IS NOT NULL
+                                          AND EXISTS (SELECT 1 FROM pg_class WHERE oid='public.appsumo_legacy_holders'::regclass AND relrowsecurity)
+                                          AND NOT has_table_privilege('anon', 'public.appsumo_legacy_holders', 'SELECT')
+                                          AND NOT has_table_privilege('authenticated', 'public.appsumo_legacy_holders', 'SELECT')),
+  ('column profiles.legacy_lifetime_tier', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name='legacy_lifetime_tier')),
+  ('trigger yz_guard_legacy_lifetime_tier', EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='yz_guard_legacy_lifetime_tier' AND NOT tgisinternal)),
+  ('AppSumo redemption trigger is installed (or the code table is absent)', to_regclass('public.appsumo_codes') IS NULL
+                                          OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='aa_appsumo_block_new_redemption' AND NOT tgisinternal)),
+  ('browser roles cannot write appsumo_codes', to_regclass('public.appsumo_codes') IS NULL
+                                          OR (NOT has_table_privilege('anon', 'public.appsumo_codes', 'INSERT,UPDATE,DELETE')
+                                              AND NOT has_table_privilege('authenticated', 'public.appsumo_codes', 'INSERT,UPDATE,DELETE'))),
+  -- public share links keep working  ('anon can run get_share_portal',     EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_share_portal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   ('anon can run submit_client_decision', EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='submit_client_decision' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   ('anon can run get_shared_proposal',  EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_shared_proposal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   -- anonymous table access is gone

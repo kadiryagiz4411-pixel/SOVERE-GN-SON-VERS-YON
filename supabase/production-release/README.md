@@ -6,9 +6,10 @@ before it is applied to Production**.
 
 | File | What it is |
 | --- | --- |
-| `manifest.json` | Ordered steps S1-S11, what each does, when it can be skipped, owner decisions. Source of truth. |
-| `production-bundle.sql` | Generated from the manifest. S1-S11 concatenated, with a sha256 per step. |
-| `production-bundle-held-for-owner.sql` | H1 (`20261220130000_appsumo_deactivation.sql`). Not applied without explicit owner sign-off. |
+| `manifest.json` | Ordered steps S1-S12, what each does, when it can be skipped, owner decisions. Source of truth. |
+| `production-bundle.sql` | Generated from the manifest. S1-S12 concatenated, with a sha256 per step. |
+| `production-bundle-held-for-owner.sql` | Empty. H1 (revoke every AppSumo holder) is superseded by S12 and kept under `migration-drafts/superseded/`; it is in no bundle. |
+| `appsumo-inventory.sql` | Read-only counts of AppSumo codes, redeemed codes, flagged profiles. Run it before S12. |
 | `preflight.sql` | Read-only. Shows what Production already has, so skippable steps can be identified. |
 | `postcheck.sql` | Read-only. Every row must be `true` after the bundle is applied. |
 
@@ -18,14 +19,27 @@ Regenerate after any migration change: `npm run build:migration-bundle` (the tes
 
 | Check | Result |
 | --- | --- |
-| Bundle applies on a clean baseline (repo migrations older than `20261218`) in PGlite | PASS (`isolated-db/bundle-test.mjs`) |
+| Bundle applies on the baseline (repo migrations older than `20261218`) **with synthetic existing rows**, on real PostgreSQL 17 | PASS (`isolated-db/real-postgres/release-rehearsal.mjs`, 68/68) |
+| Concurrency (12 parallel reserves, same request id, commit-vs-refund race, parallel fulfilment and out-of-order webhooks) on real PostgreSQL | PASS |
+| Permission matrix and RLS audit over the whole public schema | PASS (open INSERT policies: `leads`, `workflow_events`; anon reads: `credit_packages`, `b2b_credit_packages`, `reviews`; all by design) |
 | Bundle re-applies cleanly a second time (idempotent) | PASS |
-| `postcheck.sql` is all-true after the bundle, and mostly false before it | PASS (26 checks; 20 of 26 fail on the bare baseline) |
-| Each draft's behaviour tests (ledger, Paddle state, B2B attacks, canceled, hardening: 37 checks) | PASS |
-| Bundle applied to a **real Production clone** | **NOT DONE. Required.** PGlite is a single connection: row-lock concurrency is not exercised. |
+| `postcheck.sql` is all-true after the bundle | PASS (35 checks) |
+| Each draft's behaviour tests on real PostgreSQL (ledger 39, Paddle state 61, B2B attacks 37, canceled, hardening 37) | PASS |
+| Bundle applied to a **real Production clone** | **NOT DONE. Required.** The rehearsals above use the repository baseline, not Production's actual schema. |
 | Production schema baseline | **UNKNOWN.** Run `preflight.sql`. |
 
 ## Procedure
+
+### 0. Read-only inspection of Production (before anything else)
+
+`preflight.sql` forces a read-only session and prints names and counts only. Run it with a database role that has **read-only
+rights**, from your own shell (the connection string stays with you; never paste it into a chat or a file):
+
+1. Confirm the target: the host in the connection string must contain `tgexkepjmxydhmahhcnd` and must not contain the Sandbox ref `wnhbcljjbsmdjyyrhljd`.
+2. `psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 -f supabase/production-release/preflight.sql > preflight-production.txt`
+3. `psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 -f supabase/production-release/appsumo-inventory.sql > appsumo-inventory-production.txt`
+4. Sections 1 and 12 show which of S1-S12 are already applied; sections 13-16 are the schema, index, grant and policy facts to compare with the bundle.
+   Both output files contain counts and object names only, no e-mail address, name or code value.
 
 ### 1. Rehearsal (no Production data is changed)
 
@@ -72,5 +86,5 @@ Regenerate after any migration change: `npm run build:migration-bundle` (the tes
 
 | Id | Decision | Default in this release |
 | --- | --- | --- |
-| S7 | Grace period for `past_due` | None (lapsed immediately; keeps balance, no monthly credits). Change in `billing_subscription_is_lapsed` AND the TypeScript copies. |
-| H1 | AppSumo lifetime holders | Held (not in the main bundle). The lifetime entitlement stays as the Production database has it until the owner decides. |
+| S7 | Grace period for `past_due` | **Decided 2026-12-20: 7 days.** Paid access is kept for 7 days from `profiles.past_due_since`, then lapses; canceled / unpaid / expired lapse at once. The monthly refill is never minted while `past_due`. One rule in SQL and three TypeScript copies. |
+| S12 / H1 | AppSumo lifetime holders | **Decided 2026-12-20: close new redemption, keep every legitimate holder, revoke nobody.** S12 is in the bundle; H1 is superseded. Holders are those with a redeemed code; flagged profiles without a code keep their data but get no lifetime rights until the owner reviews them. |

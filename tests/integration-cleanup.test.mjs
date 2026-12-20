@@ -161,12 +161,18 @@ test('the extension offers Google sign-in only (no LinkedIn login)', () => {
   assert.equal(/guestLinkedin/.test(html), false);
 });
 
-test('the AppSumo database deactivation draft locks every redemption function and the lifetime predicate', () => {
-  const sql = fs.readFileSync(path.join(root, 'supabase', 'migration-drafts', '20261220130000_appsumo_deactivation.sql'), 'utf8');
-  assert.match(sql, /is_appsumo_lifetime_profile\(p_row public\.profiles\)[\s\S]*SELECT false/);
-  for (const fn of ['redeem_appsumo_code', 'generate_appsumo_codes', 'refresh_appsumo_monthly_credits']) {
+test('the AppSumo migration closes new redemption and preserves legitimate holders (no revocation)', () => {
+  const sql = fs.readFileSync(path.join(root, 'supabase', 'migration-drafts', '20261221010000_appsumo_close_redemption_preserve_holders.sql'), 'utf8');
+  const code = sql.replace(/--.*$/gm, '');
+  for (const fn of ['redeem_appsumo_code', 'generate_appsumo_codes', 'refresh_appsumo_monthly_credits', 'redeem_stacking_code']) {
     assert.ok(sql.includes(`'${fn}'`), fn);
   }
-  assert.match(sql, /REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated/);
-  assert.equal(/DROP |DELETE |TRUNCATE |ALTER TABLE/i.test(sql.replace(/--.*$/gm, '')), false, 'additive only');
+  assert.match(code, /REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated/);
+  assert.match(code, /APPSUMO_REDEMPTION_CLOSED/);
+  // The predicate answers from the trusted column, never "always false".
+  assert.match(code, /is_appsumo_lifetime_profile\(p_row public\.profiles\)[\s\S]*COALESCE\(p_row\.legacy_lifetime_tier, 0\) >= 1/);
+  assert.equal(/SELECT false\s*\n\$\$/.test(code), false);
+  // Seeded only from a redeemed code, never from a profile flag.
+  assert.match(code, /COALESCE\(j->>'is_redeemed', 'false'\)::boolean OR lower\(COALESCE\(j->>'status', ''\)\) = 'redeemed'/);
+  assert.equal(/DROP (TABLE|COLUMN)|DELETE FROM|TRUNCATE/i.test(code), false, 'nothing is dropped or deleted');
 });

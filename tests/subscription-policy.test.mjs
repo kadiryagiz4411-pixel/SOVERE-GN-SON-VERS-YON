@@ -20,7 +20,8 @@ const b2bEdge = await import('../supabase/functions/_shared/b2bAccess.ts');
 const trial = await import('../src/lib/b2bTrial.ts');
 const paywall = await import('../src/lib/paywall.ts');
 
-const LAPSED = ['canceled', 'cancelled', 'past_due', 'unpaid', 'expired'];
+// Lapsed at once. past_due is separate: it keeps access for 7 days (tests/past-due-grace.test.mjs).
+const LAPSED = ['canceled', 'cancelled', 'unpaid', 'expired'];
 const ENTITLED = ['active', 'trialing'];
 
 describe('one lapsed-status list everywhere', () => {
@@ -30,18 +31,23 @@ describe('one lapsed-status list everywhere', () => {
     assert.deepEqual([...client.LAPSED_STATUSES], LAPSED);
   });
 
-  test('the SQL function lists exactly the same statuses', () => {
+  test('the SQL functions list exactly the same statuses', () => {
     const sql = read('supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql');
-    const fn = sql.match(/FUNCTION public\.billing_subscription_is_lapsed[\s\S]*?\$\$;/)?.[0] || '';
-    const listed = [...fn.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((v) => !['text', 'plpgsql'].includes(v));
-    for (const status of LAPSED) assert.ok(listed.includes(status), status);
-    assert.equal(listed.filter((v) => !LAPSED.includes(v)).length, 0, JSON.stringify(listed));
+    // Strict list (refill rule): the immediate statuses plus past_due.
+    const strict = sql.match(/FUNCTION public\.billing_subscription_is_lapsed[\s\S]*?\$\$;/)?.[0] || '';
+    const strictListed = [...strict.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((v) => !['text', 'plpgsql'].includes(v));
+    for (const status of [...LAPSED, 'past_due']) assert.ok(strictListed.includes(status), status);
+    assert.equal(strictListed.filter((v) => ![...LAPSED, 'past_due'].includes(v)).length, 0, JSON.stringify(strictListed));
+    // Effective list (access rule): the immediate statuses, and past_due only after the grace.
+    const eff = sql.match(/FUNCTION public\.billing_subscription_effective_lapsed[\s\S]*?\$\$;/)?.[0] || '';
+    const immediate = eff.match(/IN \(([^)]*)\) THEN true/)?.[1] || '';
+    assert.deepEqual([...immediate.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]), LAPSED);
   });
 
   test('the ledger and the monthly reset use that function; nothing hard-codes another list', () => {
     const ledger = read('supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql');
     const lapsed = read('supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql');
-    assert.match(ledger, /billing_subscription_is_lapsed\(v_row\.subscription_status\)/);
+    assert.match(ledger, /billing_subscription_effective_lapsed\(v_row\.subscription_status, v_row\.past_due_since\)/);
     assert.match(lapsed, /IF public\.billing_subscription_is_lapsed\(v_status\) THEN/);
   });
 
@@ -51,6 +57,8 @@ describe('one lapsed-status list everywhere', () => {
       assert.equal(edge.isLapsedStatus(status), true, status);
       assert.equal(client.isLapsedStatus(status), true, status);
     }
+    // past_due without a known start fails to the stricter side.
+    for (const copy of [server, edge, client]) assert.equal(copy.isLapsedStatus('past_due'), true);
     for (const status of [...ENTITLED, 'paused', 'none', '', null, undefined]) {
       assert.equal(server.isLapsedStatus(status), false, String(status));
       assert.equal(edge.isLapsedStatus(status), false, String(status));
@@ -122,10 +130,10 @@ describe('the AI gate and the credit ledger', () => {
     assert.match(gate, /paused/);
   });
 
-  test('the policy header states the owner decision instead of inventing a grace period', () => {
+  test('the policy header records the owner decision: 7-day past_due grace', () => {
     const header = read('server/_lib/subscriptionPolicy.ts');
-    assert.match(header, /NEEDS OWNER DECISION/);
+    assert.match(header, /owner decision, 2026-12-20/);
     assert.match(header, /past_due/);
-    assert.equal(/grace period of \d+/i.test(header), false);
+    assert.equal(server.PAST_DUE_GRACE_DAYS, 7);
   });
 });

@@ -246,6 +246,7 @@ const CVBuilder = () => {
         subscriptionTier: appSession.subscriptionTier,
         subscriptionStatus: appSession.subscriptionStatus,
         b2bSubscriptionStatus: appSession.b2bSubscriptionStatus,
+        pastDueSince: appSession.pastDueSince,
         remainingCredits: effectiveCVBalance,
         isTrialActive: appSession.isTrialActive,
         trialEndsAt: appSession.trialEndsAt,

@@ -1,5 +1,5 @@
 import { env, firstEnv } from './env.js';
-import { isLapsedStatus, isPausedStatus } from './subscriptionPolicy.js';
+import { isLapsedStatus, isPausedStatus, legacyLifetimeTier } from './subscriptionPolicy.js';
 import { isAdminProfile, isOwnerEmail, isVerifiedOwner } from './ownerIdentity.js';
 
 export { isOwnerEmail };
@@ -71,17 +71,26 @@ export async function loadProfile(userId: string): Promise<{ ok: true; row: Prof
 }
 
 function planBlob(row: ProfileRow): string {
+  const blob = planBlobRaw(row);
+  // A discontinued AppSumo label (appsumo_b2b, appsumo_tier3, ...) names no plan: it grants nothing on its own.
+  // Verified legacy holders are recognised only through legacy_lifetime_tier (see legacyLifetimeTier).
+  return blob.includes('appsumo') ? '' : blob;
+}
+
+function planBlobRaw(row: ProfileRow): string {
   return `${row.plan_type || ''} ${row.subscription_tier || ''} ${row.subscription_plan || ''} ${row.plan_tier || ''}`
     .toLowerCase().replace(/[\s-]/g, '_');
 }
 
 /**
- * True when the subscription is canceled, past_due, unpaid or expired (see subscriptionPolicy.ts).
- * The main status and the B2B status are both considered. There is no exemption: AppSumo is
- * discontinued and a legacy lifetime row gets no entitlement of its own.
+ * True when the subscription is canceled, unpaid, expired or past_due beyond its 7-day grace (see subscriptionPolicy.ts).
+ * The main status and the B2B status are both considered. Verified legacy lifetime holders are decided before this
+ * check (legacy_lifetime_tier), so they are never lapsed by a subscription status.
  */
-export function isSubscriptionLapsed(row: ProfileRow): boolean {
-  return isLapsedStatus(row.subscription_status) || isLapsedStatus(row.b2b_subscription_status);
+export function isSubscriptionLapsed(row: ProfileRow, now: number = Date.now()): boolean {
+  // past_due keeps access for 7 days from past_due_since (subscriptionPolicy.ts); the same clock covers both statuses.
+  return isLapsedStatus(row.subscription_status, row.past_due_since, now)
+    || isLapsedStatus(row.b2b_subscription_status, row.past_due_since, now);
 }
 
 /**
@@ -90,6 +99,8 @@ export function isSubscriptionLapsed(row: ProfileRow): boolean {
  */
 export function isByokEligible(row: ProfileRow): boolean {
   if (row.byok_unlocked === true) return true;
+  if (legacyLifetimeTier(row.legacy_lifetime_tier) >= 3) return true; // legacy lifetime Elite level
+
   if (isSubscriptionLapsed(row)) return false;
   const blob = planBlob(row);
   return row.b2b_access === true
@@ -106,6 +117,7 @@ export function isByokEligible(row: ProfileRow): boolean {
 export function isProPlusEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
   if (isVerifiedOwner(email, emailConfirmed)) return true;
   if (isAdminProfile(row)) return true;
+  if (legacyLifetimeTier(row.legacy_lifetime_tier) >= 2) return true; // legacy lifetime Pro level and above
   if (isSubscriptionLapsed(row) || isPausedStatus(row.subscription_status)) return false;
   if (row.b2b_access === true) return true;
   return /(^|_)(pro|elite|enterprise|agency|b2b)(_|$)/.test(planBlob(row));
@@ -116,6 +128,7 @@ export function isB2BEntitled(row: ProfileRow, email: string, emailConfirmed = f
   // An owner address only counts once the Auth user's email is confirmed.
   if (isVerifiedOwner(email, emailConfirmed)) return true;
   if (isAdminProfile(row)) return true;
+  if (legacyLifetimeTier(row.legacy_lifetime_tier) >= 3) return true; // legacy lifetime Elite / Enterprise level
   // Canceled / past_due / unpaid / expired no longer entitle B2B actions even though the plan name
   // remains on the profile. A scheduled cancellation is still `active` until the period ends.
   // A paused account (app pause or Paddle pause) is refused by the AI gate; B2B actions follow.

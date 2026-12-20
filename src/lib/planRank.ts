@@ -15,10 +15,23 @@ export type PlanFeature =
   | 'agency_knowledge'
   | 'byok_setup';
 
+/**
+ * Registry-verified legacy AppSumo lifetime tier (profiles.legacy_lifetime_tier, written only by the database from redeemed
+ * codes). The only AppSumo signal honoured: plan labels and appsumo_* flags grant nothing. 1 = Standard, 2 = Pro, 3 = Elite.
+ */
+function lifetimeRank(row: Record<string, unknown>): number {
+  const n = Math.trunc(Number(row.legacy_lifetime_tier));
+  return n >= 3 ? 3 : n === 2 ? 2 : n === 1 ? 1 : 0;
+}
+
 function saasFeatureRank(row: Record<string, unknown>): number {
-  // A canceled / past_due / unpaid / expired subscription keeps no plan features (same rule as the server,
+  return Math.max(lifetimeRank(row), paidFeatureRank(row));
+}
+
+function paidFeatureRank(row: Record<string, unknown>): number {
+  // A canceled / unpaid / expired subscription (or past_due beyond its 7-day grace) keeps no plan features (same rule as the server,
   // server/_lib/subscriptionPolicy.ts). An explicit BYOK unlock and Single Pass credits still count.
-  if (isLapsedStatus(row.subscription_status as string | null) || isLapsedStatus(row.b2b_subscription_status as string | null)) {
+  if (isLapsedStatus(row.subscription_status, row.past_due_since) || isLapsedStatus(row.b2b_subscription_status, row.past_due_since)) {
     if (row.byok_unlocked === true) return 3;
     return Number(row.single_pass_credits || 0) > 0 ? 1 : 0;
   }

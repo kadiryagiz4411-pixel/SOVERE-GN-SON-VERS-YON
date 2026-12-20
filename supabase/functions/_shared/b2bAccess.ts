@@ -38,9 +38,10 @@ function planBlob(row: Record<string, unknown>): string {
 export function isB2BEntitledRow(row: Record<string, unknown>): boolean {
   const role = String(row.role || "").toLowerCase();
   if (row.is_admin === true || role === "admin" || role === "superadmin") return true;
+  if (Number(row.legacy_lifetime_tier) >= 3) return true; // registry-verified legacy lifetime Elite / Enterprise level
   // Canceled / past_due / unpaid / expired no longer entitle B2B actions even though the plan name
   // remains on the profile (see subscriptionPolicy.ts). A scheduled cancellation is still `active`.
-  if (isLapsedStatus(row.subscription_status) || isLapsedStatus(row.b2b_subscription_status) || isPausedStatus(row.subscription_status)) return false;
+  if (isLapsedStatus(row.subscription_status, row.past_due_since) || isLapsedStatus(row.b2b_subscription_status, row.past_due_since) || isPausedStatus(row.subscription_status)) return false;
   if (String(row.b2b_subscription_status || "").toLowerCase() === "active") return true;
   const trialEnds = row.trial_ends_at ? new Date(String(row.trial_ends_at)).getTime() : 0;
   if (row.is_trial_active === true && trialEnds > Date.now()) return true;

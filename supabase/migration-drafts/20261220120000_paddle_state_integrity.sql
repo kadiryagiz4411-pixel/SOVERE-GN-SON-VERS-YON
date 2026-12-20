@@ -259,7 +259,7 @@ BEGIN
     RAISE EXCEPTION 'PROFILE_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
 
-  -- Legacy AppSumo lifetime accounts: is_appsumo_lifetime_profile() is false after 20261220130000, so this
+  -- Legacy AppSumo lifetime accounts: is_appsumo_lifetime_profile() answers from the registry (20261221010000), so this
   -- branch is dead once that migration is applied. It is kept so this file stays valid on its own.
   IF public.is_appsumo_lifetime_profile(v_row) THEN
     RETURN jsonb_build_object('result', 'appsumo_skipped');

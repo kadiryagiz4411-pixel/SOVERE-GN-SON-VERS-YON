@@ -1,5 +1,5 @@
 -- ============================================================================
--- RELEASE MIGRATION (security hardening). Apply AFTER 20261220130000, to Sandbox first, then Production,
+-- RELEASE MIGRATION (security hardening). Apply AFTER 20261220120000, to Sandbox first, then Production,
 -- following supabase/production-release/README.md. Idempotent and additive: it drops no table, column or row.
 --
 -- Closes (see the Production readiness audit):
