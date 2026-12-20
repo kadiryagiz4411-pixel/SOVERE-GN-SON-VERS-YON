@@ -511,6 +511,27 @@ captureSovereignSession();
 window.addEventListener('hashchange', () => { lastPublishedHash = ''; });
 window.addEventListener('popstate', () => { lastPublishedHash = ''; });
 
+if (/(^|\.)sovereignapp\.pro$/i.test(String(location.hostname || '')) && isTopFrame) {
+  // The web app asks for a scan the side panel stored. One read, then it is cleared.
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== location.origin) return;
+    const data = event.data;
+    if (!data || data.type !== 'SOVEREIGN_HANDOFF_REQUEST' || !data.id) return;
+    safeCall(() => {
+      chrome.storage.local.get('sovereign.handoff.v1', (bag) => {
+        const payload = bag?.['sovereign.handoff.v1'];
+        const fresh = payload && payload.id === data.id && Date.now() - Number(payload.at || 0) < 30 * 60 * 1000;
+        window.postMessage({
+          type: 'SOVEREIGN_HANDOFF',
+          id: data.id,
+          payload: fresh ? payload : null,
+        }, location.origin);
+        if (fresh) chrome.storage.local.remove('sovereign.handoff.v1');
+      });
+    });
+  });
+}
+
 if (/(^|\.)sovereignapp\.pro$/i.test(String(location.hostname || ''))) {
   window.addEventListener('focus',   captureSovereignSession);
   window.addEventListener('storage', captureSovereignSession);

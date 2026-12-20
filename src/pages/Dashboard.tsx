@@ -7,7 +7,6 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { supabase } from '@/integrations/supabase/client';
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
 import { fetchProfileByAuthId } from '@/lib/profileQuery';
 import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { useSession } from '@/contexts/SessionContext';
@@ -44,6 +43,7 @@ import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
 import { AffiliateRecurringCard } from '@/components/dashboard/AffiliateRecurringCard';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
+import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 import {
   guestRemainingLabel,
   guestCanAct,
@@ -172,6 +172,27 @@ const Dashboard = () => {
     return () => window.removeEventListener('sovereign:restore-guest-draft', onRestore);
   }, []);
 
+  useEffect(() => {
+    const id = readHandoffId(window.location.search);
+    if (!id) return;
+    let cancelled = false;
+    void requestExtensionHandoff(id).then((handoff) => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('handoff');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      if (!handoff || handoff.kind !== 'job') {
+        toast.error('The scan from the extension expired. Scan the job again.');
+        return;
+      }
+      const brief = jobBriefFromHandoff(handoff.job);
+      if (!brief) return;
+      setJobDescription(brief);
+      toast.success(handoff.job.title ? `Job loaded: ${handoff.job.title}` : 'Job loaded from the extension.');
+    });
+    return () => { cancelled = true; };
+  }, []);
+
   // Segmentation state
   const [userSegment, setUserSegment] = useState<UserSegment | null>(null);
   const [platformType, setPlatformType] = useState<PlatformType | ''>('');
@@ -214,13 +235,10 @@ const Dashboard = () => {
     hasFullWorkspaceAccess(sessionUser) ||
     hasFullWorkspaceAccess(session?.user) ||
     contextSuperAdmin;
-  const appsumoGate = readAppsumoLicense((profile ?? null) as Record<string, unknown> | null);
   const currentPlan = (
     isSuperAdmin || hasB2BAccess
       ? SUPERADMIN_PLAN_TYPE
-      : appsumoGate.rank >= 1
-        ? appsumoGate.gatePlan
-        : checkSubscriptionExpiry()
+      : checkSubscriptionExpiry()
   );
   const isFreePlan = !isSuperAdmin && !displayTier?.isPaid;
   const dailyLimit = getDailyLimit(currentPlan);

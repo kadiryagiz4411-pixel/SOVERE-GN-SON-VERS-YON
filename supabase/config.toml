@@ -16,6 +16,8 @@ verify_jwt = false
 [functions.optimize-proposal]
 verify_jwt = false
 
+# Server-to-server only: the function itself requires NOTIFY_WEBHOOK_SECRET or the
+# service role key (sent by the signup trigger), which may not be a JWT.
 [functions.notify-new-user]
 verify_jwt = false
 
@@ -38,7 +40,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.generate-followup]
-verify_jwt = false
+verify_jwt = true
 
 [functions.generate-roadmap]
 verify_jwt = false

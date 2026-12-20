@@ -1,5 +1,6 @@
 import { preflight, jsonNoStore, readJsonBody } from '../_lib/cors.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota } from '../_lib/guestQuota.js';
+import { guestPeekHeaders, guestPublicFields, guestSuccessHeaders } from '../_lib/guestQuota.js';
+import { authorizeAiRequest } from '../_lib/auth.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { matchBand, scoreOpportunity } from '../_lib/matchScore.js';
@@ -211,11 +212,16 @@ async function handleRequest(req: Request): Promise<Response> {
     const pageTitle    = jobTitle  || String(body.pageTitle  || '').trim();
     const pageUrl      = String(body.pageUrl   || body.sourceUrl   || '').trim();
 
-    const quota = inspectGuestQuota(req);
     const countsAsGuestAction = !body.scoreOnly;
-    if (countsAsGuestAction && !quota.allowed) {
-      return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
-    }
+    const access = await authorizeAiRequest(req, {
+      route: countsAsGuestAction ? 'parse-dom' : 'parse-dom-score',
+      allowGuests: true,
+      guestNeedsRemaining: countsAsGuestAction,
+      perMinute: countsAsGuestAction ? 20 : 60,
+      maxBodyBytes: 512 * 1024,
+    });
+    if (!access.ok) return access.response;
+    const { quota } = access;
     const guestHeaders = countsAsGuestAction
       ? guestSuccessHeaders(req, quota)
       : guestPeekHeaders(req, quota);

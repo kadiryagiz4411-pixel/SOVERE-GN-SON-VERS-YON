@@ -12,7 +12,8 @@ import { matchBand, scoreOpportunity } from './_lib/matchScore.js';
 import { handleSmartMatchPost } from './_lib/smartMatch.js';
 import { handleOptimizeProposalPost, isOptimizeType } from './_lib/optimizeProposal.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota, withGuestHeaders } from './_lib/guestQuota.js';
+import { guestPeekHeaders, guestPublicFields, guestSuccessHeaders, withGuestHeaders } from './_lib/guestQuota.js';
+import { authorizeAiRequest } from './_lib/auth.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -79,11 +80,16 @@ async function handleRequest(req: Request): Promise<Response> {
   }>(req);
 
   const intent = String(body.intent || body.action || '').toLowerCase();
-  const quota = inspectGuestQuota(req);
   const countsAsGuestAction = intent !== 'smart-match';
-  if (countsAsGuestAction && !quota.allowed) {
-    return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
-  }
+  const access = await authorizeAiRequest(req, {
+    route: intent === 'smart-match' ? 'smart-match' : 'generate-cv',
+    allowGuests: true,
+    guestNeedsRemaining: true,
+    perMinute: 20,
+    maxBodyBytes: 512 * 1024,
+  });
+  if (!access.ok) return access.response;
+  const { quota } = access;
   if (intent === 'optimize-proposal' || isOptimizeType(body.optimizationType || body.type)) {
     const result = await handleOptimizeProposalPost(body);
     if (countsAsGuestAction && result.ok && result.status === 200) {
@@ -92,7 +98,7 @@ async function handleRequest(req: Request): Promise<Response> {
     return result;
   }
   if (intent === 'smart-match') {
-    return handleSmartMatchPost(body);
+    return withGuestHeaders(await handleSmartMatchPost(body), guestPeekHeaders(req, quota));
   }
 
   const apiKey = resolveRequestApiKey(body);

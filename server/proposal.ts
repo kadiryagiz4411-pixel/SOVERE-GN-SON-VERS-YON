@@ -9,7 +9,8 @@ import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota } from './_lib/guestQuota.js';
+import { guestPublicFields, guestSuccessHeaders } from './_lib/guestQuota.js';
+import { authorizeAiRequest } from './_lib/auth.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -39,6 +40,16 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
+  const access = await authorizeAiRequest(req, {
+    route: 'proposal',
+    allowGuests: true,
+    guestNeedsRemaining: true,
+    perMinute: 20,
+    maxBodyBytes: 256 * 1024,
+  });
+  if (!access.ok) return access.response;
+  const { quota } = access;
+
   const body = await readJsonBody<{
     jobDescription?: string;
     prompt?: string;
@@ -59,11 +70,6 @@ async function handleRequest(req: Request): Promise<Response> {
     };
     customApiKey?: unknown;
   }>(req);
-
-  const quota = inspectGuestQuota(req);
-  if (!quota.allowed) {
-    return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
-  }
 
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) {

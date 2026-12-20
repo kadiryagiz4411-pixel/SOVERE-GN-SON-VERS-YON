@@ -5,7 +5,7 @@
  * CVs. Shows real-time 3-step progress and calls onBatchComplete when done.
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Upload, FileText, Loader2, CheckCircle2, AlertCircle, ChevronRight, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -39,6 +39,8 @@ interface Props {
   mode?:           'evaluate' | 'parse';
   hideJobContext?: boolean;
   ctaLabel?:       string;
+  /** Preloaded file (for example CVs scanned by the browser extension). The user still starts the run. */
+  initialFile?:    File | null;
 }
 
 // ─── Step types ───────────────────────────────────────────────────────────────
@@ -68,6 +70,7 @@ export default function UniversalBatchUpload({
   mode = 'evaluate',
   hideJobContext = false,
   ctaLabel,
+  initialFile,
 }: Props) {
   const { user } = useSession();
   const [isDragging,   setIsDragging]   = useState(false);
@@ -94,6 +97,10 @@ export default function UniversalBatchUpload({
     setSteps(INITIAL_STEPS);
     setEvalProgress(0);
   }, []);
+
+  useEffect(() => {
+    if (initialFile) handleFile(initialFile);
+  }, [initialFile, handleFile]);
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();

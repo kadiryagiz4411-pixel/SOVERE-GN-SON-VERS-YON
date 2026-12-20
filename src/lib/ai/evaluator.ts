@@ -153,17 +153,54 @@ export async function evaluateCandidatesBatch(opts: BatchEvaluateOptions): Promi
   return { rankedCandidates };
 }
 
-async function evaluateViaApi(opts: BatchEvaluateOptions): Promise<EvaluatorResult | null> {
+/** Must match MAX_CANDIDATES_PER_REQUEST in server/batch/evaluate.ts. */
+export const MAX_EVALUATION_CANDIDATES = 100;
+
+const tooManyCandidatesMessage = (count: number) =>
+  `This file has ${count} candidates. AI ranking handles up to ${MAX_EVALUATION_CANDIDATES} per run. Split the file and upload each part separately.`;
+
+async function currentAccessToken(): Promise<string | null> {
   try {
-    const res = await fetch('/api/batch/evaluate', {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return null;
+    return data.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function evaluateViaApi(opts: BatchEvaluateOptions): Promise<EvaluatorResult | null> {
+  if (opts.candidates.length > MAX_EVALUATION_CANDIDATES) {
+    throw new Error(tooManyCandidatesMessage(opts.candidates.length));
+  }
+  const accessToken = await currentAccessToken();
+  if (!accessToken) {
+    throw new Error('Sign in to rank candidates with AI.');
+  }
+
+  let res: Response;
+  try {
+    res = await fetch('/api/batch/evaluate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({
         candidates: opts.candidates,
         jobContext: opts.jobContext ?? '',
         batchId: opts.batchId ?? '',
       }),
     });
+  } catch {
+    return null;
+  }
+  if (res.status === 401) throw new Error('Your session expired. Sign in again to rank candidates.');
+  if (res.status === 413) {
+    throw new Error(opts.candidates.length > MAX_EVALUATION_CANDIDATES
+      ? tooManyCandidatesMessage(opts.candidates.length)
+      : 'This file is too large to rank in one run. Split the file and upload each part separately.');
+  }
+  if (res.status === 429) throw new Error('Too many ranking requests. Wait a minute and try again.');
+
+  try {
     const payload = await res.json().catch(() => ({})) as {
       error?: string;
       message?: string;

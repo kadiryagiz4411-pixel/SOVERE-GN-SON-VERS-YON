@@ -9,6 +9,8 @@ import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
+import { authorizeAiRequest } from './_lib/auth.js';
+import { guestPeekHeaders, withGuestHeaders } from './_lib/guestQuota.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -103,6 +105,18 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
+  const access = await authorizeAiRequest(req, {
+    route: 'generate-followup',
+    allowGuests: true,
+    guestNeedsRemaining: true,
+    perMinute: 20,
+    maxBodyBytes: 256 * 1024,
+  });
+  if (!access.ok) return access.response;
+  return withGuestHeaders(await respond(req), guestPeekHeaders(req, access.quota));
+}
+
+async function respond(req: Request): Promise<Response> {
   const body = await readJsonBody<Record<string, unknown>>(req);
   const type = String(body.type || body.mode || 'followup').toLowerCase();
   const resolvedLanguage = resolveOutputLanguage(

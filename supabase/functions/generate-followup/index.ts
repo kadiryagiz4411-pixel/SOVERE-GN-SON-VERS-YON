@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
 
 const corsHeaders = {
@@ -79,8 +80,27 @@ function parseJsonObject(raw: string): Record<string, unknown> {
   }
 }
 
+async function authenticatedUserId(req: Request): Promise<string | null> {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  if (!/^Bearer\s+\S+$/i.test(authHeader)) return null;
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!url || !anon) return null;
+  const supabase = createClient(url, anon, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await supabase.auth.getUser();
+  return error || !data.user ? null : data.user.id;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  if (!(await authenticatedUserId(req))) {
+    return json({ error: "unauthorized", message: "Sign in to continue." }, 401);
+  }
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const type = String(body.type || body.mode || "followup").toLowerCase();

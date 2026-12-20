@@ -5,8 +5,12 @@
 import { preflight, json, readJsonBody } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
+import { authorizeAiRequest } from '../_lib/auth.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
+
+/** Sequential chunks of 10 must finish inside maxDuration. */
+const MAX_CANDIDATES_PER_REQUEST = 100;
 
 type Candidate = {
   fullName?: string;
@@ -141,6 +145,15 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
+  const access = await authorizeAiRequest(req, {
+    route: 'batch-evaluate',
+    allowGuests: false,
+    guestNeedsRemaining: true,
+    perMinute: 6,
+    maxBodyBytes: 2 * 1024 * 1024,
+  });
+  if (!access.ok) return access.response;
+
   const apiKey = getOpenAIApiKey();
   if (!apiKey) {
     console.error('CRITICAL: OpenAI API Key could not be resolved from process.env runtime.');
@@ -152,6 +165,9 @@ async function handleRequest(req: Request): Promise<Response> {
     const candidates = Array.isArray(body.candidates) ? body.candidates : [];
     if (candidates.length === 0) {
       return json({ error: 'candidates array is required' }, 400);
+    }
+    if (candidates.length > MAX_CANDIDATES_PER_REQUEST) {
+      return json({ error: `Send at most ${MAX_CANDIDATES_PER_REQUEST} candidates per request.` }, 413);
     }
 
     const jobContext = String(body.jobContext ?? '');

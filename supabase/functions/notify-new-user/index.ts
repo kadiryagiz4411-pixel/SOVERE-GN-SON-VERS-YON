@@ -5,9 +5,45 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length || left.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+
+/**
+ * Server-to-server only. Accepts the dedicated NOTIFY_WEBHOOK_SECRET in
+ * x-webhook-secret, or the service role key that the auth.users signup
+ * trigger (notify_new_user_signup) already sends as its Bearer token.
+ */
+function isAuthorizedCaller(req: Request): boolean {
+  const webhookSecret = Deno.env.get("NOTIFY_WEBHOOK_SECRET") ?? "";
+  const sentSecret = req.headers.get("x-webhook-secret") ?? "";
+  if (webhookSecret.length >= 32 && constantTimeEqual(sentSecret, webhookSecret)) return true;
+
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  return serviceKey.length > 0 && constantTimeEqual(bearer, serviceKey);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (!isAuthorizedCaller(req)) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   try {

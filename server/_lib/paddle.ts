@@ -216,6 +216,32 @@ export async function fetchPaddleTransaction(transactionId: string): Promise<Rec
   return asRecord(result.data.data);
 }
 
+export class PaddleApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'PaddleApiError';
+  }
+}
+
+/** Current state of a Paddle entity. `null` when Paddle says it does not exist; throws on anything retryable. */
+async function fetchPaddleEntity(kind: 'subscriptions' | 'customers', id: string): Promise<Record<string, unknown> | null> {
+  if (!id) return null;
+  if (!paddleConfigured()) throw new PaddleApiError('PADDLE_API_KEY is not configured', 0);
+  const result = await paddleFetch(`/${kind}/${encodeURIComponent(id)}`, { method: 'GET' });
+  if (result.status === 404) return null;
+  if (!result.ok) throw new PaddleApiError(`Paddle ${kind} lookup failed`, result.status);
+  return asRecord(result.data.data);
+}
+
+export function fetchPaddleSubscription(subscriptionId: string): Promise<Record<string, unknown> | null> {
+  return fetchPaddleEntity('subscriptions', subscriptionId);
+}
+
+export async function fetchPaddleCustomerEmail(customerId: string): Promise<string> {
+  const customer = await fetchPaddleEntity('customers', customerId);
+  return String(customer?.email || '').trim().toLowerCase();
+}
+
 export async function createPaddlePortalUrl(customerId: string, subscriptionId?: string | null): Promise<string | null> {
   if (!customerId || !paddleConfigured()) return null;
   const body: Record<string, unknown> = {};

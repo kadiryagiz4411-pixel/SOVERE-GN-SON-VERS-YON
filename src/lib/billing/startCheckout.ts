@@ -10,6 +10,8 @@ import {
 export interface CheckoutSession {
   url: string;
   priceId?: string;
+  /** Paddle transaction created by the server (txn_...). */
+  transactionId?: string;
 }
 
 export async function requestCheckoutSession(opts: {
@@ -46,6 +48,7 @@ export async function requestCheckoutSession(opts: {
       checkoutUrl?: string;
       url?: string;
       priceId?: string;
+      checkoutId?: string;
       error?: string;
       fallbackUrl?: string;
     };
@@ -57,7 +60,7 @@ export async function requestCheckoutSession(opts: {
         data.fallbackUrl || fallback,
       );
     }
-    return { url: checkoutUrl, priceId: data.priceId };
+    return { url: checkoutUrl, priceId: data.priceId, transactionId: data.checkoutId || undefined };
   } catch (err) {
     if (err instanceof CheckoutUnavailableError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
