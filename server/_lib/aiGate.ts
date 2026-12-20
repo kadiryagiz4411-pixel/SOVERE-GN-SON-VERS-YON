@@ -14,7 +14,7 @@ import {
   withGuestHeaders,
 } from './guestQuota.js';
 import {
-  isByokEligible, isB2BEntitled, loadProfile, reserveAiAction, settleAiAction,
+  isByokEligible, isB2BEntitled, isProPlusEntitled, loadProfile, reserveAiAction, settleAiAction,
 } from './aiCredits.js';
 import { isVerifiedOwner } from './ownerIdentity.js';
 
@@ -192,6 +192,16 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   if (!rate.allowed) return { ok: false, response: deny(rate) };
 
   const owner = isVerifiedOwner(email, emailConfirmed);
+  if (policy.nonProPlusDaily && !owner) {
+    const loaded = await loadProfile(userId);
+    const entitled = loaded.ok === true && isProPlusEntitled(loaded.row, email, emailConfirmed);
+    if (!entitled) {
+      const trial = checkRateLimit(`user-trial-day:${operation}:${userId}`, policy.nonProPlusDaily);
+      if (!trial.allowed) {
+        return { ok: false, response: jsonNoStore({ error: 'pro_plus_required', message: 'This feature is part of the Pro plan and above. Your free trial for today is used up.' }, 403) };
+      }
+    }
+  }
   // Must mirror resolveRequestApiKey: a key the model client would ignore is not a BYOK key.
   const customKeyPresent = isUsableCustomApiKey(body.customApiKey);
   const needsProfile = !owner && (policy.credits > 0 || policy.requiresB2B);

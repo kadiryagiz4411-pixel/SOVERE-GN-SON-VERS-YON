@@ -99,6 +99,18 @@ export function isByokEligible(row: ProfileRow): boolean {
     || blob.includes('b2b_enterprise');
 }
 
+/**
+ * Pro+ = Pro, Elite, Enterprise/Agency or active B2B access, with a subscription that is not lapsed or paused.
+ * Standard and Free are not Pro+. Read from database rows only; the client never decides.
+ */
+export function isProPlusEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
+  if (isVerifiedOwner(email, emailConfirmed)) return true;
+  if (isAdminProfile(row)) return true;
+  if (isSubscriptionLapsed(row) || isPausedStatus(row.subscription_status)) return false;
+  if (row.b2b_access === true) return true;
+  return /(^|_)(pro|elite|enterprise|agency|b2b)(_|$)/.test(planBlob(row));
+}
+
 /** Mirrors src/lib/b2bTrial.ts resolveB2BAccess, evaluated from database rows only. */
 export function isB2BEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
   // An owner address only counts once the Auth user's email is confirmed.

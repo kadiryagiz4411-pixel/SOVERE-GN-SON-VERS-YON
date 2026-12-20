@@ -43,6 +43,12 @@ export type AiPolicy = {
   userRate: RateLimitRule;
   /** Daily per-address ceiling for anonymous callers on operations that do not use the guest quota but still cost model calls. */
   guestFreeDaily?: RateLimitRule;
+  /**
+   * Feature sold as Pro+ (Pro, Elite, Enterprise/B2B). Verified users WITHOUT such an entitlement may still try it, but only
+   * up to this per-account daily ceiling (the free trial the UI promises). Owners and Pro+ accounts are unlimited here.
+   * An entitlement that cannot be read from the database counts as not entitled (fails to the stricter side).
+   */
+  nonProPlusDaily?: RateLimitRule;
 };
 
 const MINUTE = 60_000;
@@ -67,7 +73,8 @@ export const AI_POLICIES: Record<AiOperation, AiPolicy> = {
     operation: 'smart_match', credits: 0, freeAllowanceKind: null,
     guestAllowed: true, guestCounts: false, requiresB2B: false,
     maxBodyBytes: 64 * 1024, userRate: { limit: 30, windowMs: MINUTE },
-    guestFreeDaily: { limit: 40, windowMs: 24 * 60 * MINUTE },
+    guestFreeDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
+    nonProPlusDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
   },
   followup: {
     operation: 'followup', credits: 0, freeAllowanceKind: null,

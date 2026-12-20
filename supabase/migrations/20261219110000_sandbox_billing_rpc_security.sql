@@ -1,5 +1,5 @@
 -- Sandbox entitlement RPC security.
--- Target: wnhbcljjbsmdjyyrhljd only. Do not apply to Production.
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
 -- Depends on:
 --   20261219090000_sandbox_billing_plan_compatibility.sql
 --   20261219100000_sandbox_billing_entitlements.sql

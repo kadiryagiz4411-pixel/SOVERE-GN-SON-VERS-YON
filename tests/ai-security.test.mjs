@@ -1284,3 +1284,67 @@ describe('B3. a handler that outlives its deadline is refunded, never stranded',
     }
   });
 });
+
+// ───────────────────────────────────────────────────────────────────────────────
+describe('Smart Match: Pro+ authorization and bounded free trial', () => {
+  const smart = (opts) => request(cvApi, '/api/smart-match', { jobDescription: 'React developer needed to build a customer dashboard with charts and auth.', skills: ['react'] }, opts);
+
+  test('policy: smart_match declares a small guest cap and a non-Pro+ daily trial', () => {
+    const p = policy.AI_POLICIES.smart_match;
+    assert.ok(p.guestFreeDaily.limit <= 5);
+    assert.ok(p.nonProPlusDaily.limit <= 5);
+    assert.equal(p.credits, 0);
+  });
+
+  test('a free/standard account gets the bounded trial, then 403 pro_plus_required', async () => {
+    const token = be.addUser(USER_A, { profile: { plan_type: 'standard' } });
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit; i += 1) assert.equal((await smart({ token })).status, 200);
+    const res = await smart({ token });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'pro_plus_required');
+  });
+
+  test('a Pro account is not subject to the trial ceiling', async () => {
+    const token = be.addUser(USER_B, { profile: { plan_type: 'pro' } });
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit + 2; i += 1) assert.equal((await smart({ token })).status, 200);
+  });
+
+  test('a lapsed Pro subscription falls back to the trial ceiling', async () => {
+    const token = be.addUser(USER_A, { profile: { plan_type: 'pro', subscription_status: 'canceled' } });
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit; i += 1) assert.equal((await smart({ token })).status, 200);
+    assert.equal((await smart({ token })).status, 403);
+  });
+
+  test('a profile that cannot be read is treated as not entitled, never as Pro+', async () => {
+    const token = be.addUser(USER_A, { profile: { plan_type: 'pro' } });
+    be.profiles.delete(USER_A);
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit; i += 1) assert.equal((await smart({ token })).status, 200);
+    assert.equal((await smart({ token })).status, 403);
+  });
+
+  test('a client-supplied plan cannot grant Pro+', async () => {
+    const token = be.addUser(USER_A, { profile: { plan_type: 'standard' } });
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit; i += 1) {
+      assert.equal((await request(cvApi, '/api/smart-match', { jobDescription: 'React developer needed to build a customer dashboard with charts.', plan: 'elite', plan_type: 'elite', isPro: true }, { token })).status, 200);
+    }
+    assert.equal((await smart({ token })).status, 403);
+  });
+
+  test('verified owner is exempt', async () => {
+    const token = be.addUser(OWNER, { email: 'owner@sovereign-fixture.test', profile: { plan_type: 'free' } });
+    const limit = policy.AI_POLICIES.smart_match.nonProPlusDaily.limit;
+    for (let i = 0; i < limit + 2; i += 1) assert.equal((await smart({ token })).status, 200);
+  });
+
+  test('guests are capped per address per day', async () => {
+    const ip = '203.0.113.77';
+    const limit = policy.AI_POLICIES.smart_match.guestFreeDaily.limit;
+    for (let i = 0; i < limit; i += 1) assert.equal((await smart({ ip })).status, 200);
+    assert.equal((await smart({ ip })).status, 429);
+  });
+});

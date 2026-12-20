@@ -1,6 +1,6 @@
 -- Sandbox billing plan compatibility.
--- Target: Paddle Sandbox Supabase project wnhbcljjbsmdjyyrhljd only.
--- Do NOT apply this file to Production (tgexkepjmxydhmahhcnd).
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
+
 -- Do NOT run this file as part of preparing it. Create-only.
 --
 -- Confirmed live incompatibilities this migration repairs:

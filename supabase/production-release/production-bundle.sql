@@ -5,10 +5,10 @@
 --
 --   S1  supabase/migrations/20261218070000_billing_entitlement_security.sql  sha256:42ec7bb3f62710a4
 --   S2  supabase/migrations/20261218080000_phase21_rpc_appsumo_deactivation.sql  sha256:5effafeefebb020f
---   S3  supabase/migrations/20261219090000_sandbox_billing_plan_compatibility.sql  sha256:d595aab3f8dcc421
---   S4  supabase/migrations/20261219100000_sandbox_billing_entitlements.sql  sha256:25ef559576bc4b72
---   S5  supabase/migrations/20261219110000_sandbox_billing_rpc_security.sql  sha256:7e1bbed331576a88
---   S6  supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql  sha256:62a623bbd50360a4
+--   S3  supabase/migrations/20261219090000_sandbox_billing_plan_compatibility.sql  sha256:72ae8a609966ace7
+--   S4  supabase/migrations/20261219100000_sandbox_billing_entitlements.sql  sha256:a76af28dc36e9a1c
+--   S5  supabase/migrations/20261219110000_sandbox_billing_rpc_security.sql  sha256:fc78503b120e2dc8
+--   S6  supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql  sha256:6589c8586abaad61
 --   S7  supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql  sha256:36c75e13b58aa42d
 --   S8  supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql  sha256:0075bf2ae00e993b
 --   S9  supabase/migration-drafts/20261220100000_b2b_rpc_caller_authorization.sql  sha256:c9c2cb5f00979c79
@@ -575,8 +575,8 @@ END $$;
 
 -- ===== S3: supabase/migrations/20261219090000_sandbox_billing_plan_compatibility.sql =====
 -- Sandbox billing plan compatibility.
--- Target: Paddle Sandbox Supabase project wnhbcljjbsmdjyyrhljd only.
--- Do NOT apply this file to Production (tgexkepjmxydhmahhcnd).
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
+
 -- Do NOT run this file as part of preparing it. Create-only.
 --
 -- Confirmed live incompatibilities this migration repairs:
@@ -697,7 +697,7 @@ COMMENT ON CONSTRAINT pending_upgrades_plan_check ON public.pending_upgrades IS
 
 -- ===== S4: supabase/migrations/20261219100000_sandbox_billing_entitlements.sql =====
 -- Sandbox billing entitlements, guest claim, and transaction idempotency.
--- Target: wnhbcljjbsmdjyyrhljd only. Do not apply to Production.
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
 -- Depends on 20261219090000_sandbox_billing_plan_compatibility.sql.
 -- Create-only in this change set. Do not apply until explicitly requested.
 --
@@ -1106,7 +1106,7 @@ GRANT EXECUTE ON FUNCTION public.claim_pending_pass_grants(uuid, text) TO authen
 
 -- ===== S5: supabase/migrations/20261219110000_sandbox_billing_rpc_security.sql =====
 -- Sandbox entitlement RPC security.
--- Target: wnhbcljjbsmdjyyrhljd only. Do not apply to Production.
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
 -- Depends on:
 --   20261219090000_sandbox_billing_plan_compatibility.sql
 --   20261219100000_sandbox_billing_entitlements.sql
@@ -1538,7 +1538,7 @@ REVOKE ALL ON FUNCTION public.guard_profile_entitlements() FROM PUBLIC, anon, au
 
 -- ===== S6: supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql =====
 -- Sandbox credit alias synchronization.
--- Target: wnhbcljjbsmdjyyrhljd only. Do not apply to Production.
+-- Release plan: applied to the Paddle Sandbox project (wnhbcljjbsmdjyyrhljd) first. It is also a step in supabase/production-release/manifest.json and reaches Production ONLY through that bundle, after a rehearsal on a Production clone and explicit owner approval. Never `supabase db push` this file to Production directly.
 -- Depends on:
 --   20261219090000_sandbox_billing_plan_compatibility.sql
 --   20261219100000_sandbox_billing_entitlements.sql
