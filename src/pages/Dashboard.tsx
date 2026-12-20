@@ -17,10 +17,8 @@ import { TierBadge } from '@/components/ui/TierBadge';
 import { saveProposal, getRecentProposals } from '@/lib/proposals';
 import { getDailyLimit, isPaidPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
 import { COST_PER_ACTION, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
-import { consumeFreeAllowance, freeAllowanceRemaining } from '@/lib/freeAllowance';
-import { should402BypassForUnlimited } from '@/lib/tierPermissions';
-import { generateSovereignContent, generateProposalFallback } from '@/services/aiService';
-import { supabaseAnonKey } from '@/integrations/supabase/client';
+import { freeAllowanceRemaining } from '@/lib/freeAllowance';
+import { paidOperationError } from '@/lib/paidOperations';
 import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
 import { exportProposalAsPDF, exportProposalAsDOCX } from '@/lib/cvExport';
 import { ProposalDocumentView } from '@/components/documents/DocumentViews';
@@ -39,7 +37,6 @@ import { CVOptimizerModal } from '@/components/dashboard/CVOptimizerModal';
 import { UpgradeBanner } from '@/components/dashboard/UpgradeBanner';
 import { AppShell } from '@/components/AppShell';
 import { ReviewForm } from '@/components/dashboard/ReviewForm';
-import { BonusCreditsBanner } from '@/components/dashboard/BonusCreditsBanner';
 import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
 import { AffiliateRecurringCard } from '@/components/dashboard/AffiliateRecurringCard';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
@@ -226,7 +223,7 @@ const Dashboard = () => {
   const dailyLimit = getDailyLimit(currentPlan);
   const proposalsUsed = profile?.daily_proposals_used || 0;
   const bonusCredits = profile?.bonus_credits || 0;
-  const proposalsLeft = dailyLimit === Infinity ? 'Unlimited' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits);
+  const proposalsLeft = dailyLimit === Infinity ? 'No daily cap' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits);
   const hasUnlimitedProposals = dailyLimit === Infinity;
 
   const generationPaywall = () => paywallFromSession({
@@ -238,7 +235,7 @@ const Dashboard = () => {
     subscriptionTier: currentPlan,
     subscriptionStatus,
     b2bSubscriptionStatus,
-    remainingCredits: resolveRemainingCredits(profile) || remainingCredits || 0,
+    remainingCredits: profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0),
     isTrialActive,
     trialEndsAt,
     user: sessionUser,
@@ -284,7 +281,7 @@ const Dashboard = () => {
         freelancerMode: 'Freelancer',
         corporateMode: 'Corporate',
         availableNow: 'Available now',
-        unlimited: 'Unlimited',
+        unlimited: 'No daily cap',
         paymentProvider: 'Payments are processed securely at checkout.',
         creditHealthyTitle: 'Credit balance looks strong',
         creditHealthyDesc: 'You have enough credits for smooth generation and exports.',
@@ -334,7 +331,7 @@ const Dashboard = () => {
         freelancerMode: 'Freelancer',
         corporateMode: 'Kurumsal',
         availableNow: 'Şu an kullanılabilir',
-        unlimited: 'Sınırsız',
+        unlimited: 'Günlük sınır yok',
         paymentProvider: 'Ödemeler güvenli ödeme sayfasında işlenir.',
         creditHealthyTitle: 'Kredi bakiyen güçlü görünüyor',
         creditHealthyDesc: 'Akıcı üretim ve dışa aktarma için yeterli kredin var.',
@@ -384,7 +381,7 @@ const Dashboard = () => {
         freelancerMode: 'Freelancer',
         corporateMode: 'Unternehmen',
         availableNow: 'Jetzt verfügbar',
-        unlimited: 'Unbegrenzt',
+        unlimited: 'Kein Tageslimit',
         paymentProvider: 'Zahlungen werden sicher über den Checkout verarbeitet.',
         creditHealthyTitle: 'Ihr Credit-Guthaben ist solide',
         creditHealthyDesc: 'Sie haben genug Credits für reibungslose Generierung und Exporte.',
@@ -434,7 +431,7 @@ const Dashboard = () => {
         freelancerMode: 'Freelance',
         corporateMode: 'Entreprise',
         availableNow: 'Disponible maintenant',
-        unlimited: 'Illimité',
+        unlimited: 'Pas de limite quotidienne',
         paymentProvider: 'Les paiements sont traités en toute sécurité lors du paiement.',
         creditHealthyTitle: 'Votre solde de crédits est solide',
         creditHealthyDesc: 'Vous avez assez de crédits pour générer et exporter sans friction.',
@@ -624,25 +621,11 @@ const Dashboard = () => {
           });
         }
 
-        // Process referral if ?ref= param exists
-        const refCode = searchParams.get('ref');
-        if (refCode) {
-          try {
-            await supabase.functions.invoke('process-referral', {
-              body: { referral_code: refCode, new_user_id: session.user.id },
-            });
-            navigate('/dashboard', { replace: true });
-          } catch {
-            // Silent fail — referral is non-critical
-          }
-        }
-
-        // Check milestone: every 10 proposals → award 5 bonus credits
-        if (profileData && (profileData.daily_proposals_used ?? 0) > 0 && profileData.daily_proposals_used % 10 === 0) {
-          const newBonus = (profileData.bonus_credits || 0) + 5;
-          await supabase.from('profiles').update({ bonus_credits: newBonus }).eq('user_id', session.user.id);
-          toast.success('🎁 Milestone reached! +5 bonus proposals awarded!');
-          profileData.bonus_credits = newBonus;
+        // A ?ref= code is only cleaned from the URL here. Referral rewards are granted by
+        // the database when the profile is created (reward_referral_signup); the client
+        // never grants or requests credits.
+        if (searchParams.get('ref')) {
+          navigate('/dashboard', { replace: true });
         }
 
         try {
@@ -817,7 +800,7 @@ const Dashboard = () => {
     const freeProposals = isGuest ? 0 : freeAllowanceRemaining(profile, 'proposal');
     const usingFreeProposal = !isGuest && !isUnlimited && freeProposals > 0;
     const usingGuestProposal = isGuest && guestCanAct();
-    const effectiveBalance = isUnlimited ? 999999 : (resolveRemainingCredits(profile) || remainingCredits || 0);
+    const effectiveBalance = isUnlimited ? 999999 : (profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0));
     if (!usingFreeProposal && !usingGuestProposal) {
       const blocked = generationPaywall();
       if (blocked.kind !== 'none') {
@@ -831,7 +814,7 @@ const Dashboard = () => {
     }
 
     if (!isGuest && !isUnlimited && !hasUnlimitedProposals && typeof proposalsLeft === 'number' && proposalsLeft <= 0) {
-      setUpgradeFeature('Unlimited Proposals');
+      setUpgradeFeature('Monthly Credits');
       setShowUpgradeModal(true);
       return;
     }
@@ -874,36 +857,13 @@ const Dashboard = () => {
         culturalTone: culturalTone !== 'neutral' ? culturalTone : undefined,
       };
 
+      // Exactly one request, to the verified /api/proposal. On ANY failure the
+      // operation stops here: no Edge Function fallback, no browser-side OpenAI
+      // call, and no retry with a new request id.
       const live = await postLiveProposal(proposalPayload);
-      let result: any = live.data;
-      let responseOk = live.ok;
-      let responseStatus = live.status;
-
-      if (!responseOk || !readGeneratedText(result, ['proposal', 'proposalText', 'text'])) {
-        const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
-        if (supabaseUrl && session?.access_token) {
-          const response = await fetch(
-            `${supabaseUrl}/functions/v1/generate-proposal`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                apikey: supabaseAnonKey,
-                Authorization: `Bearer ${session.access_token}`,
-              },
-              body: JSON.stringify(proposalPayload),
-            },
-          );
-          try {
-            result = JSON.parse(await response.text());
-          } catch (parseErr) {
-            console.error('Response parse error:', parseErr, 'Status:', response.status);
-            result = null;
-          }
-          responseOk = response.ok;
-          responseStatus = response.status;
-        }
-      }
+      const result: any = live.data;
+      const responseOk = live.ok;
+      const responseStatus = live.status;
       
       if (!responseOk) {
         console.error('Proposal API error:', responseStatus, result);
@@ -911,24 +871,17 @@ const Dashboard = () => {
           openGuestGate({ kind: 'proposal' });
           return;
         }
-        if (responseStatus === 429) {
-          toast.error('Rate limit exceeded. Please wait a moment and try again.');
-        } else if (responseStatus === 402) {
-          // Unlimited / BYOK users should NEVER be blocked by a backend 402.
-          // The backend may not recognise them; fall through to client-side fallback.
-          if (should402BypassForUnlimited(user?.email, profile, isSuperAdmin || isByokUnlimited || hasBYOKAccess)) {
-            console.warn('[CREDIT_BYPASS_OVERRIDE] Backend 402 for unlimited user. proceeding via client-side fallback.');
-            // Let the code fall through; the catch block will handle it.
-            throw new Error('__bypass_402__');
-          }
-          toast.error('Credits exhausted. Please try again later.');
-        } else if (String(result?.error || '').includes('Daily limit')) {
-          setUpgradeFeature('Unlimited Proposals');
+        if (String(result?.error || '').includes('Daily limit')) {
+          setUpgradeFeature('Monthly Credits');
           setShowUpgradeModal(true);
           return;
-        } else {
-          throw new Error(result?.error || 'Proposal generation failed');
         }
+        // 402, 409, 429, 5xx, timeout and network failures all end here with a
+        // clear message. A client-side "unlimited" flag never overrides a
+        // server refusal.
+        const failure = paidOperationError(responseStatus, live.error, result);
+        setGenerateError(failure.message);
+        toast.error(failure.message);
         return;
       }
 
@@ -958,15 +911,15 @@ const Dashboard = () => {
         ? result.creditsCharged > 0
         : typeof result?.creditsRemaining === 'number';
       const nextCredits = usingFreeProposal && (serverUsedFree || !serverCharged)
-        ? (resolveRemainingCredits(profile) || remainingCredits || profile?.credits_balance || 0)
+        ? (profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0))
         : (typeof result.creditsRemaining === 'number'
           ? result.creditsRemaining
-          : Math.max(0, (profile?.credits_balance ?? 0) - COST_PER_ACTION));
+          : Math.max(0, resolveRemainingCredits(profile) - COST_PER_ACTION));
       let freeProposalsLeft = profile?.free_proposals_left ?? freeProposals;
-      if (usingFreeProposal && (serverUsedFree || !serverCharged)) {
-        freeProposalsLeft = serverUsedFree
-          ? Math.max(0, freeProposals - 1)
-          : (await consumeFreeAllowance('proposal')) ?? Math.max(0, freeProposals - 1);
+      // The server ledger is the only place an allowance is spent. The client only
+      // mirrors what the server reported and never calls a spend function itself.
+      if (usingFreeProposal && serverUsedFree) {
+        freeProposalsLeft = Math.max(0, freeProposals - 1);
       }
 
       if (result.variants && result.variants.length > 0) {
@@ -1003,64 +956,15 @@ const Dashboard = () => {
           daily_proposals_used: result.usage?.used ?? profile?.daily_proposals_used ?? 0,
         };
 
-        if (result.usage && result.usage.used > 0 && result.usage.used % 10 === 0 && user) {
-          const newBonus = (profile?.bonus_credits || 0) + 5;
-          await supabase.from('profiles').update({ bonus_credits: newBonus }).eq('user_id', user.id);
-          updatedProfile.bonus_credits = newBonus;
-          toast.success('🎁 Milestone! You\'ve earned +5 bonus proposals!', { duration: 5000 });
-        }
-
         setProfile(updatedProfile);
       }
       
       toast.success(txt.proposalGenerated);
     } catch (err: any) {
       const rawMsg = err?.message || err?.toString() || 'Unknown error';
-      const isBypass402 = rawMsg === '__bypass_402__';
-      if (!isBypass402) {
-        console.error('[SOVEREIGN_ERR] Dashboard handleGenerate:', rawMsg, err);
-      }
+      console.error('[SOVEREIGN_ERR] Dashboard handleGenerate:', rawMsg, err);
 
-      // ── Client-side OpenAI fallback ─────────────────────────────────────────
-      // Triggered by:
-      //   a) Network/CORS error reaching the edge function, OR
-      //   b) Backend 402 for an unlimited/BYOK user (__bypass_402__ sentinel), OR
-      //   c) Any unexpected exception when VITE_OPENAI_API_KEY / BYOK key is set.
-      try {
-        const fallbackProposal = await generateProposalFallback(jobDescription, profile, customProfession || undefined);
-        if (fallbackProposal) {
-          setGeneratedProposal(fallbackProposal);
-          try { localStorage.setItem('sovereign_last_proposal', fallbackProposal); } catch {}
-          if (isBypass402) {
-            console.info('[CREDIT_BYPASS_OVERRIDE] Client-side generation succeeded for unlimited user.');
-          }
-          toast.success('✅ Proposal generated via direct connection.');
-          if (usingFreeProposal) {
-            const left = await consumeFreeAllowance('proposal');
-            if (profile) {
-              setProfile({
-                ...profile,
-                free_proposals_left: left ?? Math.max(0, freeProposals - 1),
-              });
-            }
-          }
-          return; // Fallback succeeded. skip the error display below.
-        }
-      } catch (fallbackErr: any) {
-        console.error('[SOVEREIGN_ERR] Dashboard handleGenerate. client fallback also failed:', fallbackErr?.message ?? fallbackErr);
-      }
-
-      // If this was a bypass-402 attempt and the client fallback also failed,
-      // give a more helpful message than the generic one.
-      if (isBypass402) {
-        const msg = isAdmin
-          ? 'API Key Missing. Add your OpenAI key in Profile → BYOK Settings to generate proposals without credits.'
-          : 'The service is currently updating. Please try again in a few moments.';
-        setGenerateError(msg);
-        toast.error(msg);
-        return;
-      }
-
+      // No fallback of any kind: a failed paid operation stops here with an error.
       const isNetworkError =
         err instanceof TypeError ||
         /fetch|network|CORS|failed to fetch/i.test(rawMsg);
@@ -1182,7 +1086,7 @@ const Dashboard = () => {
 
     const downloadLimit = getDownloadLimit(currentPlan);
     if (downloadLimit !== Infinity && downloadsUsed >= downloadLimit) {
-      setUpgradeFeature('Unlimited Downloads');
+      setUpgradeFeature('Downloads');
       setShowUpgradeModal(true);
       return;
     }
@@ -1265,16 +1169,16 @@ const Dashboard = () => {
 
   const isFreelancer = userSegment === 'freelancer';
   const profileCredits = resolveRemainingCredits(profile);
-  const creditsBalance = profileCredits > 0 ? profileCredits : (remainingCredits || 0);
+  const creditsBalance = profile ? profileCredits : (remainingCredits ?? 0);
   // SuperAdmin always sees the session balance; everyone else uses the same resolver.
   const currentCredits = isSuperAdmin || isByokUnlimited || hasBYOKAccess
     ? remainingCredits
-    : (profileCredits || remainingCredits || 0);
+    : (profile ? profileCredits : (remainingCredits ?? 0));
   const listedLimit = Number(profile?.monthly_credit_limit);
   const maxCredits = !isSuperAdmin && Number.isFinite(listedLimit) && listedLimit > 0 ? listedLimit : 0;
   // Human-readable label for credit displays that should never show a raw number for SA.
   const creditDisplayLabel = isSuperAdmin || isByokUnlimited || hasBYOKAccess
-    ? '∞ UNLIMITED'
+    ? 'YOUR OPENAI KEY'
     : currentCredits.toLocaleString();
   const percentage = maxCredits > 0
     ? Math.min(100, Math.max(0, Math.round((currentCredits / maxCredits) * 100)))
@@ -1472,11 +1376,11 @@ const Dashboard = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-2xl border border-border bg-background/60 p-3 min-w-0">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground leading-tight truncate">{dashboardUiText.proposalsRemaining}</p>
-                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{hasUnlimitedProposals ? '∞' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits)}</p>
+                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{hasUnlimitedProposals ? '—' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits)}</p>
                     </div>
                     <div className="rounded-2xl border border-border bg-background/60 p-3 min-w-0">
                       <p className="text-[10px] uppercase tracking-wider text-muted-foreground leading-tight truncate">{dashboardUiText.downloadsRemaining}</p>
-                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{downloadLimit === Infinity ? '∞' : Math.max(0, downloadLimit - downloadsUsed)}</p>
+                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{downloadLimit === Infinity ? '—' : Math.max(0, downloadLimit - downloadsUsed)}</p>
                     </div>
                   </div>
 
@@ -1626,31 +1530,8 @@ const Dashboard = () => {
           </section>
         ) : null}
 
-        {/* Bonus Credits & Referral Banner */}
-        {user && profile && isFreePlan && (
-          <div className="max-w-5xl mx-auto mb-6">
-            <BonusCreditsBanner
-              userId={user.id}
-              bonusCredits={bonusCredits}
-              dailyUsed={proposalsUsed}
-              onCreditsUpdate={async () => {
-                const { data: profileData } = await supabase
-                  .from('profiles')
-                  .select('*')
-                  .eq('user_id', user.id)
-                  .maybeSingle();
-                if (profileData) setProfile(profileData);
-                const { data: creditData } = await supabase
-                  .from('credit_transactions')
-                  .select('id, amount, balance_after, created_at, transaction_type, description, reference_type')
-                  .eq('user_id', user.id)
-                  .order('created_at', { ascending: false })
-                  .limit(CREDIT_ACTIVITY_LIMIT);
-                if (creditData) setCreditActivity(creditData as CreditActivityItem[]);
-              }}
-            />
-          </div>
-        )}
+        {/* The bonus / referral banner is intentionally not rendered: it advertised
+            milestone and per-referral credit grants that no server path awards. */}
 
         {/* Page Title + CV Optimize Button */}
         <div id="workspace" className="text-center mb-6 scroll-mt-24">
@@ -1666,7 +1547,7 @@ const Dashboard = () => {
                 setPaywallKind(blockedOptimize.kind);
                 return;
               }
-              if (!hasCreditsOrUnlimited(profile?.credits_balance ?? 0, isSuperAdmin || isByokUnlimited || hasBYOKAccess)) {
+              if (!hasCreditsOrUnlimited(resolveRemainingCredits(profile), isSuperAdmin || isByokUnlimited || hasBYOKAccess)) {
                 setShowCreditsModal(true);
                 return;
               }
@@ -1967,7 +1848,7 @@ const Dashboard = () => {
                           </span>
                           {proposalViewsUsed >= FREE_VIEW_LIMIT && (
                             <button
-                              onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Unlimited Proposal Views'); }}
+                              onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Proposal Views'); }}
                               className="text-xs text-primary underline underline-offset-2"
                             >
                               {txt.upgradeUnlimited}
@@ -1996,7 +1877,7 @@ const Dashboard = () => {
                                 {txt.dailyFreeViewsMsg}
                               </p>
                               <button
-                                onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Unlimited Proposals'); }}
+                                onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Monthly Credits'); }}
                                 className="w-full px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
                               >
                                 {txt.unlockUnlimited}

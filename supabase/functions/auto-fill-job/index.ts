@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,6 +59,9 @@ Deno.serve(async (req) => {
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // Plan-included feature (Pro / Elite). Not charged per use, so it is capped per account.
+    if (rateLimited(`auto-fill-job:${user.id}`, 30, 60 * 60_000)) return tooManyRequests();
 
     const OPENAI_API_KEY = getOpenAIApiKey();
     if (!OPENAI_API_KEY) return missingOpenAIKeyResponse(corsHeaders);

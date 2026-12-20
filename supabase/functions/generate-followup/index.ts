@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
 
 const corsHeaders = {
@@ -80,6 +81,8 @@ function parseJsonObject(raw: string): Record<string, unknown> {
 }
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "generate-followup");
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;

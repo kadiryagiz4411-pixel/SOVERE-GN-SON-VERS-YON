@@ -1,3 +1,5 @@
+import { SINGLE_PASS_USD } from '@/config/money';
+
 // CV Generation Credits Tracking
 const STORAGE_KEY = 'sovereign_cv_generations';
 
@@ -51,6 +53,8 @@ export const getCVGenerationsRemaining = (plan: string): number | 'unlimited' =>
   return Math.max(0, limit - getCVGenerationsToday());
 };
 
-// $2.99 per extra CV credit
-export const CV_EXTRA_PRICE = 2.99;
+// The "extra CV" offer is sold as the one-time Single Pass (CVBuilder checks out
+// planId "single_pass"), so its displayed price is the Single Pass price from the
+// pricing source of truth, never a separate hard-coded number.
+export const CV_EXTRA_PRICE = SINGLE_PASS_USD;
 export const CV_EXTRA_CHECKOUT_URL = '/pricing';

@@ -3,6 +3,7 @@ import { Mic, MicOff, Volume2, SkipForward, RotateCcw, MessageSquare, Loader2 } 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { generateInterviewQuestions, scoreAnswer, type InterviewFeedback, type InterviewQuestion } from '@/services/interviewSim';
+import { INTERVIEW_AI_UNAVAILABLE_NOTICE } from '@/lib/paidOperations';
 
 function speak(text: string) {
   if (typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -105,6 +106,9 @@ export function InterviewSimulatorPanel() {
         {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
         Generate interview
       </Button>
+      <p className="text-xs text-muted-foreground" data-testid="interview-template-notice">
+        {INTERVIEW_AI_UNAVAILABLE_NOTICE}
+      </p>
 
       {question && (
         <div className="rounded-2xl border border-amber-500/20 bg-card p-6 space-y-4">

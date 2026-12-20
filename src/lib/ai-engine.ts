@@ -3,7 +3,6 @@
  */
 import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileByAuthId, resetMonthlyCreditsIfDue, profileByAuthId } from '@/lib/profileQuery';
-import { deductCredit, COST_PER_ACTION } from '@/services/creditService';
 import {
   assertFeatureAccess,
   numericAppSumoTier,
@@ -11,10 +10,11 @@ import {
 } from '@/lib/appsumoGating';
 import { isOwnerEmail, OWNER_PRIVILEGES } from '@/lib/superadmin';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
+import { resolveRemainingCredits } from '@/lib/credits';
 
 export class CreditLimitError extends Error {
   status = 402;
-  constructor(message = 'Credit limit reached. Upgrade to Elite or Enterprise for unlimited BYOK.') {
+  constructor(message = 'Credit limit reached. Upgrade to Elite or Enterprise to use your own OpenAI API key.') {
     super(message);
     this.name = 'CreditLimitError';
   }
@@ -40,10 +40,10 @@ export interface EngineProfile {
 export async function loadEngineProfile(userId: string): Promise<EngineProfile> {
   await resetMonthlyCreditsIfDue(userId);
   const { data } = await fetchProfileByAuthId(userId,
-    'plan_type, plan_tier, subscription_tier, subscription_plan, b2b_access, byok_unlocked, remaining_credits, credits_remaining, credits_limit, monthly_credit_limit, encrypted_openai_key, subscription_status',
+    'plan_type, plan_tier, subscription_tier, subscription_plan, b2b_access, byok_unlocked, remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, encrypted_openai_key, subscription_status',
   );
   const row = (data ?? {}) as Record<string, unknown>;
-  const remaining = Number(row.credits_remaining ?? row.remaining_credits ?? 0);
+  const remaining = resolveRemainingCredits(row);
   const key = String(row.encrypted_openai_key ?? '').trim() || null;
   const planRank = numericAppSumoTier(row);
   const storedLimit = Number(row.credits_limit ?? row.monthly_credit_limit ?? 0);
@@ -93,30 +93,25 @@ export async function prepareAiExecution(
 }
 
 /**
- * Run an AI action: reset credits, enforce gates, bypass deduct for Tier 3 + key.
- * Deducts COST_PER_ACTION only after `execute` resolves successfully.
+ * DISABLED (Phase 1.1, fail closed).
+ *
+ * This wrapper ran `execute` (an AI call made by the caller) and then charged
+ * through the client-callable `deduct_monthly_credit` RPC, after deciding from
+ * client-readable profile fields (plan, BYOK flag, owner email) whether to
+ * charge at all. A paid operation must reserve and settle credits on the
+ * server (verified Vercel API), so this wrapper refuses to run. It has no
+ * callers; it throws before `execute` is invoked so a future caller cannot
+ * reintroduce a client-trusted paid path by accident.
  */
-export async function runAiAction<T>(options: {
+export async function runAiAction<T>(_options: {
   userId: string;
   feature?: AppSumoFeature;
   execute: (ctx: { apiKey: string | null; byok: boolean; profile: EngineProfile }) => Promise<T>;
   creditCost?: number;
 }): Promise<{ result: T; byok: boolean; remaining: number }> {
-  const { data: auth } = await supabase.auth.getUser();
-  const owner = isOwnerEmail(auth.user?.email);
-  const profile = await prepareAiExecution(options.userId, options.feature ?? 'ats_optimize');
-  const byok = owner || isByokActive(profile);
-  const apiKey = resolveOpenAIKey(profile.openaiKey);
-
-  const result = await options.execute({ apiKey, byok, profile });
-
-  if (owner || byok) {
-    return { result, byok: true, remaining: OWNER_PRIVILEGES.credits_remaining };
-  }
-  const cost = options.creditCost ?? COST_PER_ACTION;
-  const deduct = await deductCredit(options.userId, cost);
-  if (!deduct.success) throw new CreditLimitError();
-  return { result, byok: false, remaining: deduct.remaining };
+  throw new FeatureForbiddenError(
+    'This action is temporarily unavailable while paid AI actions move to the secure server-side credit system.',
+  );
 }
 
 export async function setAccountPaused(userId: string, paused: boolean): Promise<void> {

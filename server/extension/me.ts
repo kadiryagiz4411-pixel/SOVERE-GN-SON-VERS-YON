@@ -5,6 +5,7 @@
 import { preflight, jsonNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
+import { isLapsedStatus } from '../_lib/subscriptionPolicy.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -176,7 +177,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const singlePassCredits = Number(profile.single_pass_credits ?? 0) || 0;
     const monthlyCreditLimit = Number(profile.monthly_credit_limit ?? 0);
     const subscriptionStatus = String(profile.subscription_status || 'active').toLowerCase();
-    const saasExpired = ['canceled', 'cancelled', 'expired', 'past_due', 'unpaid', 'paused'].includes(subscriptionStatus);
+    const saasExpired = subscriptionStatus === 'paused' || isLapsedStatus(subscriptionStatus);
     const agencyPlan = planType.includes('enterprise')
       || planType.includes('agency')
       || planType.includes('b2b');

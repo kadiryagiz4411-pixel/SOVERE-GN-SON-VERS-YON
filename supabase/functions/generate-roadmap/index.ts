@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -51,18 +52,26 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
 
+    // Plan-included feature (Pro / Elite). Not charged per use, so it is capped per account.
+    if (rateLimited(`roadmap:${user.id}`, 10, 60 * 60_000)) return tooManyRequests();
+
     const OPENAI_API_KEY = getOpenAIApiKey();
     if (!OPENAI_API_KEY) return missingOpenAIKeyResponse(corsHeaders);
+
+    const clip = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+    const skills = Array.isArray(body.skills)
+      ? body.skills.slice(0, 50).map((s: unknown) => clip(s, 80)).filter(Boolean).join(", ")
+      : "";
 
     const prompt = `Based on this professional profile, create a personalized career roadmap.
 
 PROFILE:
-- Skills: ${body.skills?.join(", ") || "Not specified"}
-- Experience: ${body.experience || "Not specified"}
-- Looking for: ${body.onboarding_role || "Not specified"}
-- Experience level: ${body.onboarding_experience || "Not specified"}
-- Biggest challenge: ${body.onboarding_goal || "Not specified"}
-- Application volume: ${body.onboarding_volume || "Not specified"}
+- Skills: ${skills || "Not specified"}
+- Experience: ${clip(body.experience, 1500) || "Not specified"}
+- Looking for: ${clip(body.onboarding_role, 200) || "Not specified"}
+- Experience level: ${clip(body.onboarding_experience, 200) || "Not specified"}
+- Biggest challenge: ${clip(body.onboarding_goal, 500) || "Not specified"}
+- Application volume: ${clip(body.onboarding_volume, 200) || "Not specified"}
 
 Generate a JSON object with this exact structure (no markdown, no code blocks, just pure JSON):
 {

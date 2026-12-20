@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileErr } = await admin
       .from("profiles")
-      .select("plan_type, subscription_plan, subscription_status, remaining_credits, credits_balance")
+      .select("plan_type, subscription_plan, subscription_status, remaining_credits, credits_remaining, credits_balance")
       .or(`user_id.eq.${userId},id.eq.${userId}`)
       .maybeSingle();
 
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
         success: true,
         status: "paused",
         pauseUntil: resumesAt.toISOString(),
-        remainingCredits: profile.remaining_credits ?? profile.credits_balance ?? 0,
+        remainingCredits: profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0,
         message: `Billing frozen for up to ${months} months. Remaining credits are kept.`,
         portalUrl: billingPortal,
       });
@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       success: true,
       status: "active",
-      remainingCredits: profile.remaining_credits ?? profile.credits_balance ?? 0,
+      remainingCredits: profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0,
       message: "Subscription resumed. Recurring billing is active again.",
       portalUrl: billingPortal,
     });

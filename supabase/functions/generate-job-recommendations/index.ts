@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { badRequest, rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,6 +64,12 @@ Deno.serve(async (req) => {
 
     const isElite = plan === "elite";
     const listingCount = isElite ? 15 : 6;
+
+    // Plan-included feature (Pro / Elite). Not charged per use, so it is capped per account.
+    if (rateLimited(`job-recommendations:${user.id}`, 10, 60 * 60_000)) return tooManyRequests();
+    if (typeof proposal !== "string" || typeof jobDescription !== "string") {
+      return badRequest("Proposal and job description must be text.");
+    }
 
     const OPENAI_API_KEY = getOpenAIApiKey();
     if (!OPENAI_API_KEY) return missingOpenAIKeyResponse(corsHeaders);

@@ -6,6 +6,10 @@ import { getCheckoutUrl, PLAN_PRICES } from '@/lib/plans';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
 import { asIcon } from '@/lib/safeIcon';
 
+/** Both showcase cards advertise the annual price, so they must check out annually.
+ *  'yearly' is the app-wide canonical annual cycle (the server also accepts 'annual'). */
+const SHOWCASE_BILLING_CYCLE = 'yearly';
+
 const translations = {
   en: {
     badge: 'See What You Get',
@@ -14,13 +18,13 @@ const translations = {
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/yr`,
-      tagline: 'Smarter proposals, higher acceptance rates',
+      tagline: 'Smarter proposals and deeper analysis',
       cta: 'Get Pro',
       features: [
         { icon: 'wand', label: 'Auto-Fill Job Description', desc: 'Reads the listing and fills your fields instantly' },
         { icon: 'bar', label: 'Acceptance Score Breakdown', desc: 'See exactly why your score is high or low' },
         { icon: 'tone', label: 'Tone Optimization', desc: 'Adjust formality, confidence, and persuasion levels' },
-        { icon: 'check', label: 'Unlimited Proposals', desc: 'No daily limits. Generate as many as you need' },
+        { icon: 'check', label: 'Credit-based proposals', desc: 'Generate proposals using your monthly credit allowance' },
       ],
     },
     elite: {
@@ -31,7 +35,7 @@ const translations = {
       features: [
         { icon: 'zap', label: 'Full Generate', desc: 'Paste a job link → get a finished proposal in one pass' },
         { icon: 'user', label: 'Decision-Maker ID', desc: 'Find who reviews your application at target companies' },
-        { icon: 'msg', label: 'Outreach Messages', desc: 'LinkedIn & email messages that get responses' },
+        { icon: 'msg', label: 'Outreach Messages', desc: 'Drafts for LinkedIn and email outreach' },
         { icon: 'target', label: 'Score Simulation', desc: 'See your current vs optimized potential score' },
       ],
     },
@@ -43,13 +47,13 @@ const translations = {
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/yıl`,
-      tagline: 'Daha akıllı teklifler, daha yüksek kabul oranları',
+      tagline: 'Daha akıllı teklifler ve daha derin analiz',
       cta: 'Pro\'yu Al',
       features: [
         { icon: 'wand', label: 'İş Tanımını Otomatik Doldur', desc: 'Yapay zeka ilanı okur ve alanlarınızı anında doldurur' },
         { icon: 'bar', label: 'Kabul Skoru Detayları', desc: 'Skorunuzun neden yüksek veya düşük olduğunu görün' },
         { icon: 'tone', label: 'Ton Optimizasyonu', desc: 'Resmiyet, güven ve ikna seviyelerini ayarlayın' },
-        { icon: 'check', label: 'Sınırsız Teklif', desc: 'Günlük limit yok. Istediğiniz kadar oluşturun' },
+        { icon: 'check', label: 'Kredi tabanlı teklifler', desc: 'Aylık kredi hakkınızla teklif oluşturun' },
       ],
     },
     elite: {
@@ -60,7 +64,7 @@ const translations = {
       features: [
         { icon: 'zap', label: 'Tek geçişte oluştur', desc: 'İş bağlantısı yapıştır → hazır teklif tek seferde gelir' },
         { icon: 'user', label: 'Karar Verici Kimliği', desc: 'Hedef şirketlerde başvurunuzu kimin incelediğini bulun' },
-        { icon: 'msg', label: 'Erişim Mesajları', desc: 'Yanıt alan LinkedIn ve e-posta mesajları' },
+        { icon: 'msg', label: 'Erişim Mesajları', desc: 'LinkedIn ve e-posta iletişimi için taslaklar' },
         { icon: 'target', label: 'Skor Simülasyonu', desc: 'Mevcut vs optimize edilmiş potansiyel skorunuzu görün' },
       ],
     },
@@ -72,13 +76,13 @@ const translations = {
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/Jahr`,
-      tagline: 'Klügere Angebote, höhere Akzeptanzraten',
+      tagline: 'Klügere Angebote und tiefere Analyse',
       cta: 'Pro holen',
       features: [
         { icon: 'wand', label: 'Auto-Fill Stellenbeschreibung', desc: 'Liest die Anzeige und füllt Ihre Felder sofort' },
         { icon: 'bar', label: 'Akzeptanz-Score Aufschlüsselung', desc: 'Sehen Sie genau, warum Ihr Score hoch oder niedrig ist' },
         { icon: 'tone', label: 'Ton-Optimierung', desc: 'Formalität, Vertrauen und Überzeugungskraft anpassen' },
-        { icon: 'check', label: 'Unbegrenzte Angebote', desc: 'Keine Tageslimits. So viele wie nötig erstellen' },
+        { icon: 'check', label: 'Credit-basierte Angebote', desc: 'Angebote mit Ihrem monatlichen Credit-Kontingent erstellen' },
       ],
     },
     elite: {
@@ -89,7 +93,7 @@ const translations = {
       features: [
         { icon: 'zap', label: 'Vollständige Generierung', desc: 'Job-Link einfügen → fertiges Angebot in einem Durchgang' },
         { icon: 'user', label: 'Entscheidungsträger-ID', desc: 'Finden Sie, wer Ihre Bewerbung prüft' },
-        { icon: 'msg', label: 'Outreach-Nachrichten', desc: 'LinkedIn- & E-Mail-Nachrichten mit Antwortrate' },
+        { icon: 'msg', label: 'Outreach-Nachrichten', desc: 'Entwürfe für LinkedIn- und E-Mail-Ansprache' },
         { icon: 'target', label: 'Score-Simulation', desc: 'Aktueller vs. Optimierter potenzieller Score' },
       ],
     },
@@ -101,13 +105,13 @@ const translations = {
     pro: {
       label: 'Plan Pro',
       price: `$${PLAN_PRICES.pro.annual}/an`,
-      tagline: 'Des propositions plus intelligentes, des taux d\'acceptation plus élevés',
+      tagline: 'Des propositions plus intelligentes et une analyse plus poussée',
       cta: 'Obtenir Pro',
       features: [
         { icon: 'wand', label: 'Auto-remplissage de description', desc: 'Lit l\'annonce et remplit vos champs instantanément' },
         { icon: 'bar', label: 'Détails du score d\'acceptation', desc: 'Voyez exactement pourquoi votre score est haut ou bas' },
         { icon: 'tone', label: 'Optimisation du ton', desc: 'Ajustez la formalité, la confiance et la persuasion' },
-        { icon: 'check', label: 'Propositions illimitées', desc: 'Pas de limites quotidiennes. Générez autant que nécessaire' },
+        { icon: 'check', label: 'Propositions par crédits', desc: 'Générez des propositions avec votre quota mensuel de crédits' },
       ],
     },
     elite: {
@@ -118,7 +122,7 @@ const translations = {
       features: [
         { icon: 'zap', label: 'Génération en une passe', desc: 'Collez un lien → proposition finie en un passage' },
         { icon: 'user', label: 'Identification du décideur', desc: 'Trouvez qui examine votre candidature' },
-        { icon: 'msg', label: 'Messages de prospection', desc: 'Messages LinkedIn et e-mail qui obtiennent des réponses' },
+        { icon: 'msg', label: 'Messages de prospection', desc: 'Brouillons pour la prospection LinkedIn et e-mail' },
         { icon: 'target', label: 'Simulation de score', desc: 'Score actuel vs potentiel optimisé' },
       ],
     },
@@ -268,7 +272,10 @@ export const PlanShowcaseSection = () => {
       ...t.pro,
       isPro: true,
       mockup: <ProMockup />,
-      link: getCheckoutUrl('pro'),
+      // The card displays the annual price, so checkout must be the annual cycle.
+      planId: 'pro' as const,
+      billingCycle: SHOWCASE_BILLING_CYCLE,
+      link: getCheckoutUrl('pro', true),
       gradient: 'from-primary/10 to-primary/5',
       borderColor: 'border-primary/30',
       accentColor: 'text-primary',
@@ -278,7 +285,9 @@ export const PlanShowcaseSection = () => {
       ...t.elite,
       isPro: false,
       mockup: <EliteMockup />,
-      link: getCheckoutUrl('elite'),
+      planId: 'elite' as const,
+      billingCycle: SHOWCASE_BILLING_CYCLE,
+      link: getCheckoutUrl('elite', true),
       gradient: 'from-amber-500/10 to-orange-500/5',
       borderColor: 'border-amber-500/30',
       accentColor: 'text-amber-500',
@@ -375,6 +384,8 @@ export const PlanShowcaseSection = () => {
               {/* CTA */}
               <CheckoutButton
                 href={plan.link}
+                planId={plan.planId}
+                billingCycle={plan.billingCycle}
                 variant={plan.isPro ? 'gold' : 'outline'}
                 size="lg"
                 className={`w-full ${!plan.isPro ? 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0' : ''}`}

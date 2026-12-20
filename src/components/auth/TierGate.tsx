@@ -206,7 +206,7 @@ export function GatedFeature({ required, featureName, description, children }: G
               </p>
               <ul className="mt-3 grid gap-2 text-xs text-slate-300">
                 <li>Personal workspace stays on your current plan</li>
-                <li>Enterprise B2B. unlimited workspaces, vector search, audit logs</li>
+                <li>Enterprise B2B. 10,000 monthly credits, vector search, audit logs</li>
               </ul>
               <div className="mt-4 flex flex-col sm:flex-row gap-2">
                 <StartB2BTrialButton className="flex-1" />

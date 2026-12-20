@@ -2,9 +2,11 @@
  * POST /api/generate-followup
  * Follow-up kit and interview questions. Incomplete payloads never 500.
  */
-import { preflight, jsonNoStore, readJsonBody } from './_lib/cors.js';
+import { preflight, jsonNoStore } from './_lib/cors.js';
+import { runWithGate } from './_lib/aiGate.js';
+import { AI_RESULT_META, TEMPLATE_FALLBACK_NOTICE, templateFallbackMeta, type FallbackReason } from './_lib/fallbackMeta.js';
 import { exposeApi } from './_lib/http.js';
-import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
+import { resolveRequestApiKey } from './_lib/openai.js';
 import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
@@ -39,6 +41,9 @@ function titleFrom(text: string): string {
   const line = String(text || '').split(/\n/)[0].replace(/[#*_`-]/g, ' ').replace(/\s+/g, ' ').trim();
   return line.slice(0, 80) || 'this role';
 }
+
+export { TEMPLATE_FALLBACK_NOTICE, templateFallbackMeta };
+export type { FallbackReason as TemplateFallbackReason };
 
 function fallbackFollowUps(job: string, proposal: string, clientName: string) {
   const role = titleFrom(job || proposal);
@@ -103,7 +108,8 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
-  const body = await readJsonBody<Record<string, unknown>>(req);
+  // Follow-ups need a verified account; see server/_lib/aiGate.ts.
+  return runWithGate(req, { operation: 'followup' }, async ({ body }) => {
   const type = String(body.type || body.mode || 'followup').toLowerCase();
   const resolvedLanguage = resolveOutputLanguage(
     body.language || body.outputLanguage,
@@ -140,8 +146,7 @@ async function handleRequest(req: Request): Promise<Response> {
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) {
     return jsonNoStore({
-      success: true,
-      fallback: true,
+      ...templateFallbackMeta('ai_unavailable'),
       ...fallback,
     });
   }
@@ -179,8 +184,13 @@ ${lock}`,
           tip: sanitizeAiText(textOf(rec.tip, 240)),
         };
       }).filter((item) => item.question && item.suggestedAnswer);
-      const pack = cleaned.length ? { questions: cleaned } : fallbackQuestions(jobDescription, proposal);
-      return jsonNoStore({ success: true, fallback: !cleaned.length, ...pack });
+      if (!cleaned.length) {
+        return jsonNoStore({
+          ...templateFallbackMeta('ai_empty_output'),
+          ...fallbackQuestions(jobDescription, proposal),
+        });
+      }
+      return jsonNoStore({ success: true, ...AI_RESULT_META, questions: cleaned });
     }
 
     const raw = await completeChat(apiKey, {
@@ -200,19 +210,21 @@ ${lock} No markdown.`,
     const followUp3 = sanitizeAiText(textOf(parsed.followUp3 || parsed.follow_up_3, 800));
     const followUp7 = sanitizeAiText(textOf(parsed.followUp7 || parsed.follow_up_7, 800));
     if (!followUp3 || !followUp7) {
-      return jsonNoStore({ success: true, fallback: true, ...fallbackFollowUps(jobDescription, proposal, clientName) });
+      return jsonNoStore({
+        ...templateFallbackMeta('ai_empty_output'),
+        ...fallbackFollowUps(jobDescription, proposal, clientName),
+      });
     }
-    return jsonNoStore({ success: true, followUp3, followUp7 });
+    return jsonNoStore({ success: true, ...AI_RESULT_META, followUp3, followUp7 });
   } catch (error: unknown) {
     const err = error as { message?: string };
     console.error('generate-followup failed:', err?.message || error);
     return jsonNoStore({
-      success: true,
-      fallback: true,
-      message: AI_BUSY_MESSAGE,
+      ...templateFallbackMeta('ai_error'),
       ...fallback,
     });
   }
+  });
 }
 
 const api = exposeApi(handleRequest);

@@ -9,11 +9,11 @@ const FAQS = [
   },
   {
     q: 'How does pricing work?',
-    a: `${subscriptionPriceList()}. ${singlePassLabel()} is a one time credit for a single generation. Subscriptions renew until you cancel.`,
+    a: `${subscriptionPriceList()}. Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise) credits per month; each AI action uses 20 credits. On monthly billing unused credits expire at renewal; on annual billing they carry over up to 2x the monthly allowance. ${singlePassLabel()} is a one-time purchase that covers a single AI generation. Subscriptions renew automatically until you cancel.`,
   },
   {
     q: 'Is there a money back guarantee?',
-    a: 'Yes. Recurring plans include a 14 day money back guarantee from the charge date. Consumed Single Pass credits are generally non refundable. See the Refund Policy for details.',
+    a: 'Yes. Subscription plans include a 14-day money-back guarantee from the charge date. Unused Single Pass purchases can also be reviewed for a refund. Orders and refunds are handled by Paddle.com, our Merchant of Record. See the Refund Policy for the full process.',
   },
   {
     q: 'Does Sovereign submit applications for me?',
@@ -21,7 +21,7 @@ const FAQS = [
   },
   {
     q: 'How do I contact support?',
-    a: 'Email support@sovereignapp.pro with your account email and order ID. We aim to reply within two business days.',
+    a: 'Email kadiryagiz4411@gmail.com with your account email and order ID, or visit the Contact page. Billing and refund requests can also go to Paddle.com, our Merchant of Record. We aim to reply within two business days.',
   },
 ] as const;
 

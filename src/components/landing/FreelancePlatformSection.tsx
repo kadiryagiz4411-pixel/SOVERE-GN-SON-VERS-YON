@@ -22,7 +22,7 @@ const translations = {
       {
         name: 'Upwork',
         icon: '💼',
-        stats: '87% of top freelancers use structured proposals',
+        stats: 'Structured proposals built around how Upwork clients review bids',
         features: ['Cover letter optimization', 'Client pain-point targeting', 'Bid strategy alignment'],
         link: '/upwork-proposal/web-developer',
         color: 'from-green-500/10 to-emerald-500/10 border-green-500/20',
@@ -30,7 +30,7 @@ const translations = {
       {
         name: 'Fiverr',
         icon: '🎯',
-        stats: 'Buyers decide in 8 seconds. Make every word count',
+        stats: 'Lead with value in the first lines of your gig response',
         features: ['Gig response optimization', 'Value-first positioning', 'Instant buyer trust signals'],
         link: '/fiverr-proposal/graphic-designer',
         color: 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
@@ -46,17 +46,17 @@ const translations = {
       {
         name: 'Direct Clients',
         icon: '🤝',
-        stats: 'Cold outreach that converts at 3x industry average',
+        stats: 'Clear, relevant outreach for direct clients',
         features: ['Persuasive cold pitches', 'ROI-focused messaging', 'Portfolio integration'],
         link: '/best-proposal/copywriter',
         color: 'from-blue-500/10 to-indigo-500/10 border-blue-500/20',
       },
     ],
     proofStats: [
-      { value: '3x', label: 'Higher response rate' },
-      { value: '67%', label: 'Avg acceptance score' },
       { value: '50+', label: 'Languages supported' },
-      { value: '10K+', label: 'Proposals generated' },
+      { value: '4', label: 'Platforms covered' },
+      { value: 'ATS', label: 'Compatibility insights' },
+      { value: '20', label: 'Credits per AI action' },
     ],
   },
   tr: {
@@ -74,7 +74,7 @@ const translations = {
       {
         name: 'Upwork',
         icon: '💼',
-        stats: 'En iyi freelancerların %87\'si yapılandırılmış teklifler kullanıyor',
+        stats: 'Upwork alıcılarının teklifleri nasıl incelediğine göre yapılandırılmış teklifler',
         features: ['Kapak mektubu optimizasyonu', 'Müşteri sorun noktası hedefleme', 'Teklif stratejisi uyumu'],
         link: '/upwork-proposal/web-developer',
         color: 'from-green-500/10 to-emerald-500/10 border-green-500/20',
@@ -82,7 +82,7 @@ const translations = {
       {
         name: 'Fiverr',
         icon: '🎯',
-        stats: 'Alıcılar 8 saniyede karar veriyor. Her kelimeyi önemli kıl',
+        stats: 'Gig yanıtınızın ilk satırlarında değerle başlayın',
         features: ['Gig yanıt optimizasyonu', 'Değer odaklı konumlandırma', 'Anlık güven sinyalleri'],
         link: '/fiverr-proposal/graphic-designer',
         color: 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
@@ -98,17 +98,17 @@ const translations = {
       {
         name: 'Doğrudan Müşteri',
         icon: '🤝',
-        stats: 'Sektör ortalamasının 3 katı dönüşüm oranı',
+        stats: 'Doğrudan müşteriler için net ve ilgili iletişim',
         features: ['İkna edici soğuk teklifler', 'ROI odaklı mesajlar', 'Portföy entegrasyonu'],
         link: '/best-proposal/copywriter',
         color: 'from-blue-500/10 to-indigo-500/10 border-blue-500/20',
       },
     ],
     proofStats: [
-      { value: '3x', label: 'Daha yüksek yanıt oranı' },
-      { value: '67%', label: 'Ort. Kabul skoru' },
       { value: '50+', label: 'Dil desteği' },
-      { value: '10K+', label: 'Oluşturulan teklif' },
+      { value: '4', label: 'Desteklenen platform' },
+      { value: 'ATS', label: 'Uyumluluk analizi' },
+      { value: '20', label: 'AI işlemi başına kredi' },
     ],
   },
   de: {
@@ -126,7 +126,7 @@ const translations = {
       {
         name: 'Upwork',
         icon: '💼',
-        stats: '87% der Top-Freelancer nutzen strukturierte Angebote',
+        stats: 'Strukturierte Angebote passend zur Bewertung auf Upwork',
         features: ['Anschreiben-Optimierung', 'Kundenproblem-Targeting', 'Gebotsstrategie'],
         link: '/upwork-proposal/web-developer',
         color: 'from-green-500/10 to-emerald-500/10 border-green-500/20',
@@ -134,7 +134,7 @@ const translations = {
       {
         name: 'Fiverr',
         icon: '🎯',
-        stats: 'Käufer entscheiden in 8 Sekunden',
+        stats: 'Beginne mit dem Nutzen in den ersten Zeilen',
         features: ['Gig-Antwort-Optimierung', 'Wertorientierte Positionierung', 'Sofortige Vertrauenssignale'],
         link: '/fiverr-proposal/graphic-designer',
         color: 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
@@ -150,17 +150,17 @@ const translations = {
       {
         name: 'Direktkunden',
         icon: '🤝',
-        stats: '3x höhere Konversionsrate als der Branchendurchschnitt',
+        stats: 'Klare, relevante Ansprache für Direktkunden',
         features: ['Überzeugende Kaltakquise', 'ROI-fokussierte Nachrichten', 'Portfolio-Integration'],
         link: '/best-proposal/copywriter',
         color: 'from-blue-500/10 to-indigo-500/10 border-blue-500/20',
       },
     ],
     proofStats: [
-      { value: '3x', label: 'Höhere Antwortrate' },
-      { value: '67%', label: 'Durchschn. Akzeptanz' },
       { value: '50+', label: 'Sprachen unterstützt' },
-      { value: '10K+', label: 'Angebote erstellt' },
+      { value: '4', label: 'Plattformen abgedeckt' },
+      { value: 'ATS', label: 'Kompatibilitäts-Analyse' },
+      { value: '20', label: 'Credits pro KI-Aktion' },
     ],
   },
   fr: {
@@ -178,7 +178,7 @@ const translations = {
       {
         name: 'Upwork',
         icon: '💼',
-        stats: '87% des top freelancers utilisent des propositions structurées',
+        stats: 'Des propositions structurées selon la façon dont les clients Upwork évaluent',
         features: ['Optimisation de la lettre', 'Ciblage des besoins client', 'Stratégie d\'enchères'],
         link: '/upwork-proposal/web-developer',
         color: 'from-green-500/10 to-emerald-500/10 border-green-500/20',
@@ -186,7 +186,7 @@ const translations = {
       {
         name: 'Fiverr',
         icon: '🎯',
-        stats: 'Les acheteurs décident en 8 secondes',
+        stats: 'Mettez la valeur en avant dès les premières lignes',
         features: ['Optimisation des réponses', 'Positionnement valeur', 'Signaux de confiance'],
         link: '/fiverr-proposal/graphic-designer',
         color: 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
@@ -202,17 +202,17 @@ const translations = {
       {
         name: 'Clients Directs',
         icon: '🤝',
-        stats: 'Taux de conversion 3x supérieur à la moyenne',
+        stats: 'Une prospection claire et pertinente pour les clients directs',
         features: ['Pitchs de prospection', 'Messages axés ROI', 'Intégration portfolio'],
         link: '/best-proposal/copywriter',
         color: 'from-blue-500/10 to-indigo-500/10 border-blue-500/20',
       },
     ],
     proofStats: [
-      { value: '3x', label: 'Taux de réponse plus élevé' },
-      { value: '67%', label: 'Score d\'acceptation moy.' },
       { value: '50+', label: 'Langues supportées' },
-      { value: '10K+', label: 'Propositions générées' },
+      { value: '4', label: 'Plateformes couvertes' },
+      { value: 'ATS', label: 'Analyse de compatibilité' },
+      { value: '20', label: 'Crédits par action IA' },
     ],
   },
 };
@@ -339,10 +339,10 @@ export const FreelancePlatformSection = () => {
           viewport={SAFE_VIEWPORT}
           className="text-center"
         >
-          <Link to="/dashboard">
-            <Button variant="hero" size="lg" className="group text-base px-10 py-7 h-auto">
-              {t.cta}
-              <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
+          <Link to="/dashboard" className="inline-flex w-full max-w-full justify-center sm:w-auto">
+            <Button variant="hero" size="lg" className="group h-auto w-full max-w-full whitespace-normal px-5 py-5 text-base sm:w-auto sm:px-10 sm:py-7">
+              <span className="text-center">{t.cta}</span>
+              <ArrowRight className="w-5 h-5 shrink-0 transition-transform group-hover:translate-x-1" />
             </Button>
           </Link>
         </motion.div>

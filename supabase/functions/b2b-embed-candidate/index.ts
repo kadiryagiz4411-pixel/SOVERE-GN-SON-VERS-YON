@@ -7,6 +7,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { requireB2BCaller } from "../_shared/b2bAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -64,15 +65,18 @@ Deno.serve(async (req: Request) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    // Verified user, own profile and a B2B entitlement, all read server-side.
+    const access = await requireB2BCaller(supabase);
+    if (!access.ok) return access.response;
+    const callerOrgId = access.caller.orgId;
+    if (!callerOrgId) {
+      return new Response(JSON.stringify({ error: "forbidden_org", message: "You do not have access to this organization." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const { evaluation_id }: EmbedRequest = await req.json();
-    if (!evaluation_id) {
+    const { evaluation_id }: EmbedRequest = await req.json().catch(() => ({} as EmbedRequest));
+    if (!evaluation_id || typeof evaluation_id !== "string") {
       return new Response(JSON.stringify({ error: "evaluation_id required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -81,14 +85,23 @@ Deno.serve(async (req: Request) => {
     // Fetch completed evaluation
     const { data: evalRow, error: fetchErr } = await supabase
       .from("candidate_evaluations")
-      .select("id, candidate_name, candidate_email, match_score_percentage, confidence_score, statistical_metrics, ai_analysis, processing_status, organization_id")
+      .select("id, candidate_name, candidate_email, match_score_percentage, confidence_score, statistical_metrics, ai_analysis, processing_status, organization_id, embedding_generated_at")
       .eq("id", evaluation_id)
+      .eq("organization_id", callerOrgId)
       .eq("processing_status", "completed")
       .single();
 
     if (fetchErr || !evalRow) {
       return new Response(JSON.stringify({ error: "Evaluation not found or not completed" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Idempotent: an evaluation is embedded once, so repeated calls cannot be used to
+    // spend the platform embedding quota.
+    if ((evalRow as { embedding_generated_at?: string | null }).embedding_generated_at) {
+      return new Response(JSON.stringify({ success: true, alreadyEmbedded: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -130,7 +143,8 @@ Deno.serve(async (req: Request) => {
         embedding: `[${embedding.join(",")}]`,
         embedding_generated_at: new Date().toISOString(),
       })
-      .eq("id", evaluation_id);
+      .eq("id", evaluation_id)
+      .eq("organization_id", callerOrgId);
 
     if (updateErr) throw updateErr;
 
@@ -139,8 +153,8 @@ Deno.serve(async (req: Request) => {
     });
 
   } catch (err) {
-    console.error("b2b-embed-candidate error:", err);
-    return new Response(JSON.stringify({ error: String(err) }), {
+    console.error("b2b-embed-candidate error:", err instanceof Error ? err.message : "error");
+    return new Response(JSON.stringify({ error: "embed_failed", message: "The embedding could not be created. Please try again." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

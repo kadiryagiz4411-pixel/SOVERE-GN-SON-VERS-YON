@@ -14,62 +14,7 @@ interface Review {
   avatar_url: string | null;
 }
 
-const FALLBACK_REVIEWS: Review[] = [
-  {
-    id: 'f1',
-    name: 'squeezylemon',
-    role: 'Freelance Writer',
-    company: null,
-    rating: 3,
-    content: 'It works okay for quick drafts. The scoring thing is interesting but I don\'t fully trust it yet. Gave me a 58% on a gig I actually landed, so take it with a grain of salt.',
-    avatar_url: null,
-  },
-  {
-    id: 'f2',
-    name: 'Emily Ludwig',
-    role: 'UX Researcher',
-    company: 'Designlab Berlin',
-    rating: 4.5,
-    content: 'Really solid for Upwork proposals. The platform-specific tailoring actually makes a noticeable difference. My response rate went from around 12% to 25% over six weeks.',
-    avatar_url: null,
-  },
-  {
-    id: 'f3',
-    name: 'dev_nakamura',
-    role: 'Backend Engineer',
-    company: null,
-    rating: 4,
-    content: 'Saves me about 30 minutes per application. The competitive pressure indicator is surprisingly useful. Helps me avoid oversaturated job postings.',
-    avatar_url: null,
-  },
-  {
-    id: 'f4',
-    name: 'Rafaela Domínguez',
-    role: 'Marketing Strategist',
-    company: 'BrightPath Co.',
-    rating: 3.5,
-    content: 'Good concept, execution is mostly there. The multi-language output is a nice touch but German translations sometimes feel a bit stiff. English output is great though.',
-    avatar_url: null,
-  },
-  {
-    id: 'f5',
-    name: 'pixelmonk_42',
-    role: 'Graphic Designer',
-    company: null,
-    rating: 5,
-    content: 'As someone who hates writing proposals. This is a lifesaver. I just paste the job description and get something I\'d actually send. The tone matches my portfolio style somehow.',
-    avatar_url: null,
-  },
-  {
-    id: 'f6',
-    name: 'Konstantin Weil',
-    role: 'Data Analyst',
-    company: 'Numerik AG',
-    rating: 4,
-    content: 'The acceptance probability helped me stop applying to everything and focus on roles where I actually have a shot. Pro plan paid for itself in the first week.',
-    avatar_url: null,
-  },
-];
+// Only genuine, approved reviews from the database are ever shown. No placeholder testimonials.
 
 export const ReviewsSection = () => {
   const { language } = useLanguage();
@@ -89,8 +34,8 @@ export const ReviewsSection = () => {
     },
   });
 
-  // Use DB reviews if available, otherwise fallback
-  const reviews = dbReviews.length > 0 ? dbReviews : FALLBACK_REVIEWS;
+  // Only approved reviews from the database are shown.
+  const reviews = dbReviews;
 
   const translations = {
     en: {

@@ -281,7 +281,7 @@ export default function XAIAuditModal({ candidate, jobTitle, orgName, onClose }:
             </div>
             <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-600">
               <Clock className="w-3.5 h-3.5" />
-              Data retention: 365 days · Legal basis: Legitimate interest (Art. 6(1)(f))
+              Data kept until deleted · Legal basis: Legitimate interest (Art. 6(1)(f))
             </div>
           </Section>
         </div>

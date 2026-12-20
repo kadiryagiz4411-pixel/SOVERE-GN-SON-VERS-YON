@@ -1,5 +1,6 @@
 import { env, firstEnv } from './env.js';
 import type { BillingPeriod, PlanTier } from './billingTypes.js';
+import { subscriptionGrantKey } from './planCredits.js';
 
 /**
  * Supabase writes for billing webhooks. Every call throws BillingWriteError on
@@ -107,22 +108,82 @@ export async function adminUser(userId: string): Promise<{ id: string; email: st
   throw new BillingWriteError('auth user lookup failed', res.status);
 }
 
-export async function findUserIdByEmail(email: string): Promise<string | null> {
-  const needle = cleanEmail(email);
-  if (!needle) return null;
-  const qs = new URLSearchParams({ select: 'id,user_id', email: `eq.${needle}`, limit: '1' });
-  const byProfile = await rest(`/rest/v1/profiles?${qs.toString()}`, { method: 'GET', headers: headers() });
-  if (!byProfile.ok) throw new BillingWriteError('profile email lookup failed', byProfile.status);
-  const row = rows(byProfile.json)[0];
-  if (row?.user_id || row?.id) return String(row.user_id || row.id);
+function authUsers(json: unknown): Array<{ id?: string; email?: string }> {
+  return ((json || {}) as { users?: Array<{ id?: string; email?: string }> }).users || [];
+}
 
-  const auth = await rest('/auth/v1/admin/users?page=1&per_page=200', {
+function exactAuthUserIds(users: Array<{ id?: string; email?: string }>, needle: string): string[] {
+  const ids = new Set<string>();
+  for (const user of users) {
+    if (cleanEmail(user.email) === needle && user.id) ids.add(user.id);
+  }
+  return [...ids];
+}
+
+function uniqueAuthUserId(ids: string[]): string | null {
+  if (ids.length > 1) throw new BillingWriteError('ambiguous auth email lookup');
+  return ids[0] || null;
+}
+
+async function listAuthUsers(query: URLSearchParams): Promise<{ ok: boolean; status: number; users: Array<{ id?: string; email?: string }> }> {
+  const auth = await rest(`/auth/v1/admin/users?${query.toString()}`, {
     method: 'GET',
     headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` },
   });
-  if (!auth.ok) throw new BillingWriteError('auth email lookup failed', auth.status);
-  const users = ((auth.json || {}) as { users?: Array<{ id?: string; email?: string }> }).users || [];
-  return users.find((u) => cleanEmail(u.email) === needle)?.id || null;
+  return { ok: auth.ok, status: auth.status, users: authUsers(auth.json) };
+}
+
+/**
+ * Resolve a buyer from Supabase Auth. public.profiles has no email column,
+ * so this must never query profiles by email.
+ * Auth `filter` is a substring match; the result is accepted only on exact email equality.
+ */
+export async function findUserIdByEmail(email: string): Promise<string | null> {
+  const needle = cleanEmail(email);
+  if (!needle) return null;
+
+  const matched = new Set<string>();
+  const filtered = await listAuthUsers(new URLSearchParams({ page: '1', per_page: '200', filter: needle }));
+  if (filtered.ok) {
+    for (const id of exactAuthUserIds(filtered.users, needle)) matched.add(id);
+    if (filtered.users.length < 200) return uniqueAuthUserId([...matched]);
+  } else if (filtered.status !== 400 && filtered.status !== 404) {
+    throw new BillingWriteError('auth email lookup failed', filtered.status);
+  }
+
+  for (let page = 1; page <= 25; page += 1) {
+    const listed = await listAuthUsers(new URLSearchParams({ page: String(page), per_page: '200' }));
+    if (!listed.ok) throw new BillingWriteError('auth email lookup failed', listed.status);
+    for (const id of exactAuthUserIds(listed.users, needle)) matched.add(id);
+    if (listed.users.length < 200) return uniqueAuthUserId([...matched]);
+  }
+  return uniqueAuthUserId([...matched]);
+}
+
+/** Load the billing profile for an Auth user. Never query profiles by email. */
+export async function findProfileByUserId(userId: string): Promise<{ id: string; userId: string } | null> {
+  const id = uuidOrNull(userId);
+  if (!id) return null;
+  const qs = new URLSearchParams({ select: 'id,user_id', user_id: `eq.${id}`, limit: '1' });
+  const res = await rest(`/rest/v1/profiles?${qs.toString()}`, { method: 'GET', headers: headers() });
+  if (!res.ok) throw new BillingWriteError('profile user_id lookup failed', res.status);
+  const row = rows(res.json)[0];
+  if (!row?.user_id && !row?.id) return null;
+  return { id: String(row.id || row.user_id), userId: String(row.user_id || row.id) };
+}
+
+export async function readLocalPause(userId: string): Promise<boolean> {
+  const id = uuidOrNull(userId);
+  if (!id) return false;
+  const qs = new URLSearchParams({
+    select: 'subscription_status,is_account_paused',
+    user_id: `eq.${id}`,
+    limit: '1',
+  });
+  const res = await rest(`/rest/v1/profiles?${qs.toString()}`, { method: 'GET', headers: headers() });
+  if (!res.ok) throw new BillingWriteError('profile pause lookup failed', res.status);
+  const row = rows(res.json)[0];
+  return String(row?.subscription_status || '') === 'paused' || row?.is_account_paused === true;
 }
 
 /** Renewals may arrive without custom_data; fall back to the IDs stored at activation. */
@@ -164,7 +225,7 @@ async function isAppSumoLifetime(userId: string): Promise<boolean> {
   return `${row.appsumo_plan || ''} ${row.plan_type || ''} ${row.subscription_tier || ''}`.toLowerCase().includes('appsumo');
 }
 
-/** Active or trialing subscription: same profile fields as before, plus the real status. */
+/** Active or trialing subscription: plan fields plus the configured credit quota. */
 export async function applySubscriptionPlan(opts: {
   userId: string;
   plan: PlanTier;
@@ -172,19 +233,36 @@ export async function applySubscriptionPlan(opts: {
   status: 'active' | 'trialing';
   customerId?: string | null;
   subscriptionId?: string | null;
+  periodStart?: string | null;
 }): Promise<void> {
-  const agency = opts.plan === 'B2B_ENTERPRISE';
-  await patchProfile(opts.userId, {
-    plan_type: opts.plan,
-    subscription_plan: opts.plan,
-    subscription_status: opts.status,
-    subscription_tier: agency ? 'enterprise' : opts.plan,
-    billing_period: opts.period === 'once' ? null : opts.period,
-    paddle_customer_id: opts.customerId || undefined,
-    paddle_subscription_id: opts.subscriptionId || undefined,
-    subscription_paused_at: null,
-    ...(agency ? { b2b_access: true, b2b_subscription_status: 'active', is_trial_active: false } : {}),
+  const period = opts.period === 'once' ? 'monthly' : opts.period;
+  const grantKey = opts.subscriptionId
+    ? subscriptionGrantKey({
+      subscriptionId: opts.subscriptionId,
+      periodStart: opts.periodStart,
+      plan: opts.plan,
+      period,
+    })
+    : null;
+  const res = await rest('/rest/v1/rpc/apply_subscription_entitlements', {
+    method: 'POST',
+    headers: headers('return=representation'),
+    body: JSON.stringify({
+      user_id_input: opts.userId,
+      plan_input: opts.plan,
+      period_input: period,
+      status_input: opts.status,
+      customer_id_input: opts.customerId || null,
+      subscription_id_input: opts.subscriptionId || null,
+      grant_key_input: grantKey,
+    }),
   });
+  if (!res.ok) throw new BillingWriteError('apply_subscription_entitlements failed', res.status);
+}
+
+/** Restore an app-level pause after a Paddle active/trialing sync. Does not call Paddle. */
+export async function preserveLocalPause(userId: string): Promise<void> {
+  await patchProfile(userId, { subscription_status: 'paused', is_account_paused: true });
 }
 
 /** past_due / paused / canceled. Plan is kept; AppSumo lifetime accounts are never touched. */
@@ -208,12 +286,35 @@ export async function queuePendingUpgrade(opts: {
   saleId: string;
   provider: string;
   period?: BillingPeriod | null;
+  periodStart?: string | null;
+  status?: 'active' | 'trialing' | null;
 }): Promise<void> {
   const email = cleanEmail(opts.email);
+  const paymentData = {
+    provider: opts.provider,
+    ...(opts.period ? { period: opts.period } : {}),
+    ...(opts.periodStart ? { periodStart: opts.periodStart } : {}),
+    ...(opts.status ? { status: opts.status } : {}),
+  };
   const qs = new URLSearchParams({ select: 'id', sale_id: `eq.${opts.saleId}`, limit: '1' });
   const existing = await rest(`/rest/v1/pending_upgrades?${qs.toString()}`, { method: 'GET', headers: headers() });
   if (!existing.ok) throw new BillingWriteError('pending_upgrades lookup failed', existing.status);
-  if (rows(existing.json).length > 0) return;
+  const existingId = rows(existing.json)[0]?.id;
+  if (existingId) {
+    const reopen = await rest(`/rest/v1/pending_upgrades?id=eq.${existingId}`, {
+      method: 'PATCH',
+      headers: headers('return=minimal'),
+      body: JSON.stringify({
+        email,
+        plan: opts.plan,
+        payment_data: paymentData,
+        processed: false,
+        processed_at: null,
+      }),
+    });
+    if (!reopen.ok) throw new BillingWriteError('pending_upgrades reopen failed', reopen.status);
+    return;
+  }
   const res = await rest('/rest/v1/pending_upgrades', {
     method: 'POST',
     headers: headers('return=minimal'),
@@ -221,11 +322,23 @@ export async function queuePendingUpgrade(opts: {
       email,
       plan: opts.plan,
       sale_id: opts.saleId,
-      payment_data: { provider: opts.provider, ...(opts.period ? { period: opts.period } : {}) },
+      payment_data: paymentData,
       processed: false,
     }),
   });
   if (!res.ok) throw new BillingWriteError('pending_upgrades insert failed', res.status);
+}
+
+/** Guest cancel / pause / past_due before signup must not leave a claimable paid upgrade. */
+export async function closePendingUpgrade(saleId: string): Promise<void> {
+  const id = String(saleId || '').trim();
+  if (!id) return;
+  const res = await rest(`/rest/v1/pending_upgrades?sale_id=eq.${encodeURIComponent(id)}&processed=eq.false`, {
+    method: 'PATCH',
+    headers: headers('return=minimal'),
+    body: JSON.stringify({ processed: true, processed_at: new Date().toISOString() }),
+  });
+  if (!res.ok) throw new BillingWriteError('pending_upgrades close failed', res.status);
 }
 
 // ─── Single Pass ──────────────────────────────────────────────────────────────
@@ -303,7 +416,7 @@ export async function readEntitlements(userId: string): Promise<{
   subscriptionStatus: string;
 } | null> {
   const qs = new URLSearchParams({
-    select: 'plan_type,subscription_plan,subscription_status,remaining_credits,credits_remaining,single_pass_credits',
+    select: 'plan_type,subscription_plan,subscription_status,remaining_credits,credits_remaining,credits_balance,single_pass_credits',
     or: `(id.eq.${userId},user_id.eq.${userId})`,
     limit: '1',
   });
@@ -317,7 +430,15 @@ export async function readEntitlements(userId: string): Promise<{
     if (!row) return null;
     return {
       planType: String(row.plan_type || row.subscription_plan || 'free'),
-      remainingCredits: Number(row.remaining_credits ?? row.credits_remaining ?? 0) || 0,
+      remainingCredits: (() => {
+        const remaining = row.remaining_credits;
+        if (remaining != null && Number.isFinite(Number(remaining))) return Math.max(0, Number(remaining));
+        const creditsRemaining = row.credits_remaining;
+        if (creditsRemaining != null && Number.isFinite(Number(creditsRemaining))) return Math.max(0, Number(creditsRemaining));
+        const balance = row.credits_balance;
+        if (balance != null && Number.isFinite(Number(balance))) return Math.max(0, Number(balance));
+        return 0;
+      })(),
       singlePassCredits: Number(row.single_pass_credits ?? 0) || 0,
       subscriptionStatus: String(row.subscription_status || 'active'),
     };

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { Zap, Users, TrendingUp, Download } from 'lucide-react';
+import { FileText, Target, Briefcase, Download, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { asIcon } from '@/lib/safeIcon';
 import { SAFE_VIEWPORT } from '@/lib/motionViewport';
@@ -8,34 +8,34 @@ import { SAFE_VIEWPORT } from '@/lib/motionViewport';
 const translations = {
   en: {
     items: [
-      { icon: Zap, value: '15', label: 'Free proposals daily' },
-      { icon: Users, value: '12K+', label: 'Active users' },
-      { icon: TrendingUp, value: '67%', label: 'Avg. Acceptance rate' },
-      { icon: Download, value: 'Free', label: 'Desktop & mobile app' },
+      { icon: FileText, value: 'AI', label: 'CV analysis & optimization' },
+      { icon: Target, value: 'ATS', label: 'Compatibility insights' },
+      { icon: Briefcase, value: 'JD', label: 'Job description matching' },
+      { icon: Download, value: 'Browser', label: 'Extension available' },
     ],
   },
   tr: {
     items: [
-      { icon: Zap, value: '15', label: 'Günlük ücretsiz teklif' },
-      { icon: Users, value: '12K+', label: 'Aktif kullanıcı' },
-      { icon: TrendingUp, value: '%67', label: 'Ort. Kabul oranı' },
-      { icon: Download, value: 'Ücretsiz', label: 'Masaüstü ve mobil uygulama' },
+      { icon: FileText, value: 'AI', label: 'CV analizi ve optimizasyonu' },
+      { icon: Target, value: 'ATS', label: 'Uyumluluk analizi' },
+      { icon: Briefcase, value: 'İlan', label: 'İş ilanı eşleştirme' },
+      { icon: Download, value: 'Tarayıcı', label: 'Eklenti mevcut' },
     ],
   },
   de: {
     items: [
-      { icon: Zap, value: '15', label: 'Kostenlose Angebote täglich' },
-      { icon: Users, value: '12K+', label: 'Aktive Nutzer' },
-      { icon: TrendingUp, value: '67%', label: 'Durchschn. Akzeptanzrate' },
-      { icon: Download, value: 'Kostenlos', label: 'Desktop- & Mobil-App' },
+      { icon: FileText, value: 'KI', label: 'CV-Analyse & Optimierung' },
+      { icon: Target, value: 'ATS', label: 'Kompatibilitäts-Analyse' },
+      { icon: Briefcase, value: 'Job', label: 'Stellenanzeigen-Abgleich' },
+      { icon: Download, value: 'Browser', label: 'Erweiterung verfügbar' },
     ],
   },
   fr: {
     items: [
-      { icon: Zap, value: '15', label: 'Propositions gratuites/jour' },
-      { icon: Users, value: '12K+', label: 'Utilisateurs actifs' },
-      { icon: TrendingUp, value: '67%', label: "Taux d'acceptation moy." },
-      { icon: Download, value: 'Gratuit', label: 'App bureau & mobile' },
+      { icon: FileText, value: 'IA', label: 'Analyse et optimisation de CV' },
+      { icon: Target, value: 'ATS', label: 'Analyse de compatibilité' },
+      { icon: Briefcase, value: 'Offre', label: "Correspondance avec l'offre" },
+      { icon: Download, value: 'Navigateur', label: 'Extension disponible' },
     ],
   },
 };

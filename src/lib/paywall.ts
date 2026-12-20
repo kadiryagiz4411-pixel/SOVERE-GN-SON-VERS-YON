@@ -1,6 +1,7 @@
 import { isPaidPlan } from '@/lib/plans';
 import { isAppsumoLtdUser, toAppsumoPlanEnum } from '@/lib/b2bTrial';
 import { isOwnerEmail } from '@/lib/superadmin';
+import { LAPSED_STATUSES } from '@/lib/subscriptionStatus';
 
 export type PaywallKind = 'none' | 'saas_upgrade' | 'saas_renew' | 'lifetime_credits';
 
@@ -18,14 +19,8 @@ export interface PaywallInput {
   trialEndsAt?: string | null;
 }
 
-const EXPIRED_STATUSES = new Set([
-  'canceled',
-  'cancelled',
-  'expired',
-  'past_due',
-  'unpaid',
-  'paused',
-]);
+// Lapsed (canceled, past_due, unpaid, expired) plus paused. Single source: subscriptionStatus.ts.
+const EXPIRED_STATUSES = new Set<string>([...LAPSED_STATUSES, 'paused']);
 
 /** Legacy AppSumo plan_type rows only. Session planRank must not count as AppSumo. */
 export function isAppsumoLifetimeUser(input: PaywallInput): boolean {

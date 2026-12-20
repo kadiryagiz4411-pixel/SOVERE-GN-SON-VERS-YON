@@ -55,7 +55,39 @@ async function resolveAccessToken(): Promise<string> {
   return refreshed.session?.access_token || '';
 }
 
-export async function postLiveJson<T>(path: string, body: Record<string, unknown>): Promise<LiveJsonResult<T>> {
+export function newRequestId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch { /* fall through */ }
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`.padEnd(16, '0');
+}
+
+export type PostLiveOptions = {
+  /**
+   * Reuse a request id. Only for a user-initiated retry of the SAME request
+   * against the SAME endpoint: the server refuses a replayed id instead of
+   * charging twice. A new id is generated when omitted.
+   */
+  requestId?: string;
+};
+
+/** Network failure vs. an abort/timeout, so the UI can say the right thing. */
+function describeTransportFailure(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  const raw = err instanceof Error ? err.message : 'Network error';
+  if (name === 'AbortError' || name === 'TimeoutError' || /aborted|timed? ?out/i.test(raw)) {
+    return 'The request timed out. Please try again.';
+  }
+  return /Failed to fetch|NetworkError|CORS|preflight|TypeError/i.test(raw)
+    ? 'Connection timeout. Please try again.'
+    : raw;
+}
+
+export async function postLiveJson<T>(
+  path: string,
+  body: Record<string, unknown>,
+  options: PostLiveOptions = {},
+): Promise<LiveJsonResult<T>> {
   const url = `${liveApiPath(path)}?t=${Date.now()}`;
   const token = await resolveAccessToken();
   const customApiKey = resolveOpenAIKey();
@@ -68,6 +100,9 @@ export async function postLiveJson<T>(path: string, body: Record<string, unknown
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        // One id per call. The server uses it to refuse a replay and never to
+        // decide a price; credits are charged by the server only.
+        'Idempotency-Key': options.requestId || newRequestId(),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(!token ? { 'x-sovereign-guest': guestHeaderValue() } : {}),
       },
@@ -87,24 +122,21 @@ export async function postLiveJson<T>(path: string, body: Record<string, unknown
     }
     return { ok: true, status: response.status, data: json, error: null };
   } catch (err) {
-    const raw = err instanceof Error ? err.message : 'Network error';
     return {
       ok: false,
       status: 0,
       data: null,
-      error: /Failed to fetch|NetworkError|CORS|preflight|TypeError/i.test(raw)
-        ? 'Connection timeout. Please try again.'
-        : raw,
+      error: describeTransportFailure(err),
     };
   }
 }
 
-export function postLiveCv(body: Record<string, unknown>) {
-  return postLiveJson<{ cv?: string; proposal?: string; error?: string }>('/api/generate-cv', body);
+export function postLiveCv(body: Record<string, unknown>, options?: PostLiveOptions) {
+  return postLiveJson<{ cv?: string; proposal?: string; error?: string }>('/api/generate-cv', body, options);
 }
 
-export function postLiveProposal(body: Record<string, unknown>) {
-  return postLiveJson<{ proposal?: string; proposalText?: string; error?: string }>('/api/proposal', body);
+export function postLiveProposal(body: Record<string, unknown>, options?: PostLiveOptions) {
+  return postLiveJson<{ proposal?: string; proposalText?: string; error?: string }>('/api/proposal', body, options);
 }
 
 export function postLiveSmartMatch(body: Record<string, unknown>) {
@@ -121,6 +153,8 @@ export function postLiveOptimizeProposal(body: Record<string, unknown>) {
     error?: string;
     message?: string;
     fallback?: boolean;
+    aiGenerated?: boolean;
+    source?: 'ai' | 'template' | 'heuristic';
   }>('/api/optimize-proposal', {
     ...body,
     intent: 'optimize-proposal',
@@ -135,5 +169,9 @@ export function postLiveFollowup(body: Record<string, unknown>) {
     error?: string;
     message?: string;
     fallback?: boolean;
+    /** 'template' means canned text, not a model result. */
+    source?: 'ai' | 'template';
+    aiGenerated?: boolean;
+    fallbackReason?: 'ai_unavailable' | 'ai_error' | 'ai_empty_output';
   }>('/api/generate-followup', body);
 }

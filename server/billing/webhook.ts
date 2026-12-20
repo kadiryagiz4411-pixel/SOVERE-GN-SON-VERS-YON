@@ -15,7 +15,6 @@ import {
   fetchPaddleCustomerEmail,
   fetchPaddleSubscription,
   paddleWebhookSecret,
-  planFromAmount,
   planFromMetadata,
   planFromPaddlePrice,
   verifyPaddleSignature,
@@ -24,10 +23,14 @@ import {
   adminUser,
   applySubscriptionPlan,
   billingEventExists,
+  findProfileByUserId,
   findUserIdByEmail,
   findUserIdByPaddleIds,
   grantSinglePassOnce,
+  closePendingUpgrade,
+  preserveLocalPause,
   queuePendingUpgrade,
+  readLocalPause,
   recordBillingEvent,
   setSubscriptionStatus,
 } from '../_lib/billingFulfill.js';
@@ -47,14 +50,6 @@ function firstItemPriceId(data: Record<string, unknown>): string {
   return String(price.id || first.price_id || '');
 }
 
-function amountCents(data: Record<string, unknown>): number | undefined {
-  const details = asRecord(data.details);
-  const totals = asRecord(details.totals);
-  const raw = totals.total ?? totals.grand_total ?? data.amount;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : undefined;
-}
-
 function customPlan(custom: Record<string, unknown>) {
   return planFromMetadata(String(custom.plan_id || custom.plan || ''));
 }
@@ -64,6 +59,12 @@ function subscriptionPeriod(sub: Record<string, unknown>, fallback: BillingPerio
   if (interval === 'year') return 'yearly';
   if (interval === 'month') return 'monthly';
   return fallback && fallback !== 'once' ? fallback : 'monthly';
+}
+
+function subscriptionPeriodStart(sub: Record<string, unknown>): string {
+  // started_at / first_billed_at stay constant across renewals, so they cannot
+  // identify a billing period. Only current_billing_period.starts_at is used.
+  return String(asRecord(sub.current_billing_period).starts_at || '').trim();
 }
 
 async function resolveBuyer(opts: {
@@ -76,18 +77,29 @@ async function resolveBuyer(opts: {
   const claimedId = String(opts.custom.user_id || opts.custom.userId || '').trim();
   if (claimedId) {
     const user = await adminUser(claimedId);
-    if (user) return { userId: user.id, email: email || user.email };
+    if (user) {
+      // custom_data is written by checkout after session validation. If a buyer
+      // email is also present and belongs to someone else, ignore the claimed id.
+      if (!email || !user.email || email === user.email) {
+        const profile = await findProfileByUserId(user.id);
+        return { userId: profile?.userId || user.id, email: email || user.email };
+      }
+    }
   }
 
   const linkedId = await findUserIdByPaddleIds(opts.subscriptionId, opts.customerId);
   if (linkedId) {
     if (!email) email = (await adminUser(linkedId))?.email || '';
-    return { userId: linkedId, email };
+    const profile = await findProfileByUserId(linkedId);
+    return { userId: profile?.userId || linkedId, email };
   }
 
   if (!email && opts.customerId) email = await fetchPaddleCustomerEmail(opts.customerId);
   if (!email) throw new FulfillmentError('buyer could not be resolved');
-  return { userId: await findUserIdByEmail(email), email };
+  const userId = await findUserIdByEmail(email);
+  if (!userId) return { userId: null, email };
+  const profile = await findProfileByUserId(userId);
+  return { userId: profile?.userId || userId, email };
 }
 
 async function syncSubscription(subscriptionId: string): Promise<Outcome> {
@@ -97,23 +109,54 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
   const status = String(sub.status || '').toLowerCase();
   const custom = asRecord(sub.custom_data);
   const customerId = String(sub.customer_id || '') || null;
-  const fromPrice = planFromPaddlePrice(firstItemPriceId(sub));
-  const tier: PlanTier | null = fromPrice?.tier || customPlan(custom)?.tier || null;
+  const priceId = firstItemPriceId(sub);
+  const fromPrice = planFromPaddlePrice(priceId);
+  // A present Price ID must match a configured mapping. Amount and metadata
+  // cannot grant a paid plan for an unknown or archived Price ID.
+  const tier: PlanTier | null = priceId
+    ? (fromPrice?.tier || null)
+    : (customPlan(custom)?.tier || null);
   const buyer = await resolveBuyer({ custom, subscriptionId, customerId });
 
   if (status === 'active' || status === 'trialing') {
     if (!tier || tier === 'single_pass') throw new FulfillmentError('subscription price is not mapped to a plan');
     const period = subscriptionPeriod(sub, fromPrice?.period || null);
+    const periodStart = subscriptionPeriodStart(sub);
+    if (!periodStart) throw new FulfillmentError('subscription billing period start is missing');
     if (!buyer.userId) {
-      await queuePendingUpgrade({ email: buyer.email, plan: tier, saleId: subscriptionId, provider: PROVIDER, period });
+      await queuePendingUpgrade({
+        email: buyer.email,
+        plan: tier,
+        saleId: subscriptionId,
+        provider: PROVIDER,
+        period,
+        periodStart,
+        status,
+      });
       return { action: 'pending_upgrade', subscriptionStatus: status, email: buyer.email };
     }
-    await applySubscriptionPlan({ userId: buyer.userId, plan: tier, period, status, customerId, subscriptionId });
+    const locallyPaused = await readLocalPause(buyer.userId);
+    await applySubscriptionPlan({
+      userId: buyer.userId,
+      plan: tier,
+      period,
+      status,
+      customerId,
+      subscriptionId,
+      periodStart,
+    });
+    if (locallyPaused) {
+      await preserveLocalPause(buyer.userId);
+      return { action: 'local_pause_preserved', subscriptionStatus: 'paused', ...buyer };
+    }
     return { action: 'subscription_applied', subscriptionStatus: status, ...buyer };
   }
 
   if (status === 'past_due' || status === 'paused' || status === 'canceled') {
-    if (!buyer.userId) return { action: 'no_linked_account', subscriptionStatus: status, email: buyer.email };
+    if (!buyer.userId) {
+      await closePendingUpgrade(subscriptionId);
+      return { action: 'pending_upgrade_closed', subscriptionStatus: status, email: buyer.email };
+    }
     const result = await setSubscriptionStatus({ userId: buyer.userId, status, agency: tier === 'B2B_ENTERPRISE' });
     return { action: result, subscriptionStatus: status, ...buyer };
   }
@@ -129,10 +172,10 @@ async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcom
   if (subscriptionId) return syncSubscription(subscriptionId);
 
   const custom = asRecord(data.custom_data);
-  const tier = planFromPaddlePrice(firstItemPriceId(data))?.tier
-    || customPlan(custom)?.tier
-    || planFromAmount(amountCents(data))?.tier
-    || null;
+  const priceId = firstItemPriceId(data);
+  const tier = priceId
+    ? (planFromPaddlePrice(priceId)?.tier || null)
+    : (customPlan(custom)?.tier || null);
   if (!tier) throw new FulfillmentError('transaction price is not mapped to a plan');
   // Subscription checkouts are fulfilled from the subscription once Paddle links it.
   if (tier !== 'single_pass') return { ignored: 'awaiting_subscription' };

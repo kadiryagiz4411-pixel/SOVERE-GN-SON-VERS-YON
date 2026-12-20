@@ -92,7 +92,7 @@ const mockScreenshots: Record<string, MockData> = {
     badge: { en: 'Pro', tr: 'Pro', de: 'Pro', fr: 'Pro' },
     badgeColor: 'bg-primary/20 text-primary',
     features: [
-      { label: { en: 'Unlimited proposals', tr: 'Sınırsız teklif', de: 'Unbegrenzte Angebote', fr: 'Propositions illimitées' }, icon: '♾️' },
+      { label: { en: 'Credit-based proposals', tr: 'Kredi tabanlı teklifler', de: 'Credit-basierte Angebote', fr: 'Propositions par crédits' }, icon: '📄' },
       { label: { en: 'Acceptance % score', tr: 'Kabul % skoru', de: 'Akzeptanz %-Score', fr: 'Score d\'acceptation %' }, icon: '📊' },
       { label: { en: '4 tone variants', tr: '4 ton varyantı', de: '4 Ton-Varianten', fr: '4 variantes de ton' }, icon: '🎯' },
     ],

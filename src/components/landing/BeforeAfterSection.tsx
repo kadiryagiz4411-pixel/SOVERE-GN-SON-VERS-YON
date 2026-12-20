@@ -8,12 +8,15 @@ import { SAFE_VIEWPORT } from '@/lib/motionViewport';
 const translations = {
   en: {
     title: 'ChatGPT vs. Sovereign',
-    subtitle: 'See the difference structured optimization makes on acceptance probability.',
+    subtitle: 'An illustrative example of how a tailored application can differ from a generic template.',
+    disclaimer: 'Illustrative example only. Individual results vary and no outcome is guaranteed.',
+    genericNote: 'Generic wording that could apply to any job.',
+    optimizedNote: 'Specific to the role, with a concrete plan.',
     genericLabel: 'ChatGPT / template',
     optimizedLabel: 'Sovereign Proposal',
     optimizedBadge: 'Sounds like you',
     scoreLabel: 'Acceptance Score',
-    cta: 'Try It Free Now',
+    cta: 'Try it now',
     genericText: [
       'Dear Hiring Manager,',
       'I am writing to express my interest in the position at your company. I have experience in web development and I believe I would be a great fit for this role.',
@@ -28,12 +31,15 @@ const translations = {
   },
   tr: {
     title: 'ChatGPT vs. Sovereign',
-    subtitle: 'Yapılandırılmış optimizasyonun kabul olasılığı üzerindeki farkını görün.',
+    subtitle: 'Özel hazırlanmış bir başvurunun genel bir şablondan nasıl farklı olabileceğine dair örnek.',
+    disclaimer: 'Yalnızca örnektir. Sonuçlar kişiden kişiye değişir ve hiçbir sonuç garanti edilmez.',
+    genericNote: 'Her ilana uyabilecek genel ifadeler.',
+    optimizedNote: 'Role özel ve somut bir plan içerir.',
     genericLabel: 'ChatGPT / şablon',
     optimizedLabel: 'Sovereign Teklifi',
     optimizedBadge: 'Sizin sesiniz',
     scoreLabel: 'Kabul Skoru',
-    cta: 'Şimdi Ücretsiz Dene',
+    cta: 'Şimdi dene',
     genericText: [
       'Sayın İşe Alım Müdürü,',
       'Şirketinizdeki pozisyona olan ilgimi ifade etmek için yazıyorum. Web geliştirme konusunda deneyimim var ve bu rol için uygun olduğuma inanıyorum.',
@@ -48,12 +54,15 @@ const translations = {
   },
   de: {
     title: 'ChatGPT vs. Sovereign',
-    subtitle: 'Sehen Sie den Unterschied, den strukturierte Optimierung auf die Akzeptanzwahrscheinlichkeit macht.',
+    subtitle: 'Ein Beispiel dafür, wie sich eine maßgeschneiderte Bewerbung von einer generischen Vorlage unterscheiden kann.',
+    disclaimer: 'Nur ein Beispiel. Ergebnisse variieren, es wird kein Ergebnis garantiert.',
+    genericNote: 'Allgemeine Formulierungen für jede Stelle.',
+    optimizedNote: 'Auf die Rolle zugeschnitten, mit konkretem Plan.',
     genericLabel: 'ChatGPT / Template',
     optimizedLabel: 'Sovereign Angebot',
     optimizedBadge: 'Klingt nach dir',
     scoreLabel: 'Akzeptanz-Score',
-    cta: 'Jetzt kostenlos testen',
+    cta: 'Jetzt ausprobieren',
     genericText: [
       'Sehr geehrter Personalverantwortlicher,',
       'Ich schreibe, um mein Interesse an der Stelle in Ihrem Unternehmen auszudrücken. Ich habe Erfahrung in der Webentwicklung und glaube, gut für diese Rolle geeignet zu sein.',
@@ -68,12 +77,15 @@ const translations = {
   },
   fr: {
     title: 'ChatGPT vs. Sovereign',
-    subtitle: 'Voyez la différence que l\'optimisation structurée fait sur la probabilité d\'acceptation.',
+    subtitle: 'Un exemple de la différence entre une candidature personnalisée et un modèle générique.',
+    disclaimer: 'Exemple illustratif uniquement. Les résultats varient et aucun résultat n\'est garanti.',
+    genericNote: 'Formulations génériques valables pour toute offre.',
+    optimizedNote: 'Adapté au poste, avec un plan concret.',
     genericLabel: 'ChatGPT / modèle',
     optimizedLabel: 'Proposition Sovereign',
     optimizedBadge: 'Ça sonne comme vous',
     scoreLabel: 'Score d\'acceptation',
-    cta: 'Essayer gratuitement',
+    cta: 'Essayer maintenant',
     genericText: [
       'Cher Responsable du recrutement,',
       'Je vous écris pour exprimer mon intérêt pour le poste dans votre entreprise. J\'ai de l\'expérience en développement web et je pense être un bon candidat pour ce rôle.',
@@ -105,12 +117,13 @@ export const BeforeAfterSection = () => {
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {t.subtitle}
           </p>
+          <p className="mt-3 text-xs text-muted-foreground">{t.disclaimer}</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8 max-w-5xl mx-auto">
           {/* Before. Generic */}
           <motion.div 
-            initial={{ opacity: 1, x: -30 }}
+            initial={{ opacity: 1, x: 0 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={SAFE_VIEWPORT}
             transition={{ duration: 0.6 }}
@@ -123,24 +136,14 @@ export const BeforeAfterSection = () => {
             <div className="text-sm text-muted-foreground leading-relaxed space-y-3 mb-6 min-h-[140px]">
               {t.genericText.map((p, i) => <p key={i}>{p}</p>)}
             </div>
-            <div className="flex items-center justify-between pt-4 border-t border-border">
-              <span className="text-xs text-muted-foreground">{t.scoreLabel}</span>
-              <span className="text-3xl font-bold text-destructive">38%</span>
-            </div>
-            <div className="mt-2 h-2.5 bg-muted rounded-full overflow-hidden">
-              <motion.div 
-                initial={{ width: 0 }}
-                whileInView={{ width: '38%' }}
-                viewport={SAFE_VIEWPORT}
-                transition={{ duration: 1, delay: 0.3 }}
-                className="h-full bg-destructive rounded-full" 
-              />
+            <div className="pt-4 border-t border-border">
+              <span className="text-xs text-muted-foreground">{t.genericNote}</span>
             </div>
           </motion.div>
 
           {/* After. Optimized */}
           <motion.div 
-            initial={{ opacity: 1, x: 30 }}
+            initial={{ opacity: 1, x: 0 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={SAFE_VIEWPORT}
             transition={{ duration: 0.6, delay: 0.2 }}
@@ -156,18 +159,8 @@ export const BeforeAfterSection = () => {
             <div className="text-sm text-foreground leading-relaxed space-y-3 mb-6 min-h-[140px]">
               {t.optimizedText.map((p, i) => <p key={i}>{p}</p>)}
             </div>
-            <div className="flex items-center justify-between pt-4 border-t border-border">
-              <span className="text-xs text-muted-foreground">{t.scoreLabel}</span>
-              <span className="text-3xl font-bold text-green-500">67%</span>
-            </div>
-            <div className="mt-2 h-2.5 bg-muted rounded-full overflow-hidden">
-              <motion.div 
-                initial={{ width: 0 }}
-                whileInView={{ width: '67%' }}
-                viewport={SAFE_VIEWPORT}
-                transition={{ duration: 1.2, delay: 0.5 }}
-                className="h-full bg-gradient-to-r from-green-500 to-emerald-400 rounded-full" 
-              />
+            <div className="pt-4 border-t border-border">
+              <span className="text-xs text-muted-foreground">{t.optimizedNote}</span>
             </div>
           </motion.div>
         </div>

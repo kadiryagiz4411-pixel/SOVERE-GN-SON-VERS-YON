@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { LegalPage, LegalSection } from '@/components/legal/LegalPage';
+import { LegalPage, LegalSection, SellerIdentityBlock } from '@/components/legal/LegalPage';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
+import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
 
 export default function TermsOfServicePage() {
   return (
@@ -11,7 +12,26 @@ export default function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="2. User Responsibilities and Acceptable Use">
+      <LegalSection title="2. Seller Identity">
+        <p>
+          Sovereign is the product name. The service is operated and sold by an individual seller, identified below by their legal name.
+        </p>
+        <SellerIdentityBlock />
+      </LegalSection>
+
+      <LegalSection title="3. Merchant of Record and Orders">
+        <p data-testid="merchant-of-record-statement" className="text-base text-white">
+          {MERCHANT_OF_RECORD_STATEMENT}
+        </p>
+        <p>
+          Paddle.com handles payment processing, invoicing, applicable taxes, and billing-related customer service for
+          your order. See our{' '}
+          <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>{' '}
+          for how to request a refund.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="4. User Responsibilities and Acceptable Use">
         <p>
           You agree not to use Sovereign to process unlawful, defamatory, or fraudulent content. Rankings and drafts produced by the software assist decisions and must not be used for malicious spamming.
         </p>
@@ -23,51 +43,67 @@ export default function TermsOfServicePage() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="3. Subscriptions, Single Pass and Billing">
+      <LegalSection title="5. Subscriptions, Credits, Single Pass and Billing">
         <p>
-          Sovereign sells digital services. Checkout is processed by a secure payment processor acting as Merchant of Record. Recurring plans ({subscriptionPriceList()}) renew automatically unless cancelled before the renewal date.
+          Sovereign sells digital services. Checkout is processed by Paddle.com, which acts as Merchant of Record. Prices are shown in USD.
         </p>
-        <p>
-          The {singlePassLabel()} is a one time digital purchase: one pass credit for a single generation. It does not renew and is not a subscription. Refunds, including when a consumed pass is non refundable, are described in our{' '}
-          <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
-        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            <strong className="text-white">Subscription plans</strong> ({subscriptionPriceList()}) are billed in advance, either monthly or annually, depending on the billing period you choose at checkout.
+          </li>
+          <li>
+            <strong className="text-white">Automatic renewal.</strong> Subscriptions renew automatically at the end of each billing period (monthly or annual) at the then-current price shown at checkout, until you cancel.
+          </li>
+          <li>
+            <strong className="text-white">Credits.</strong> Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise) credits per month. Each AI action uses 20 credits. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.
+          </li>
+          <li>
+            <strong className="text-white">Cancellation.</strong> You can cancel at any time to stop future renewals. Cancel from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or by emailing{' '}
+            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>.
+            After cancellation you keep access until the end of the period you already paid for. Cancelling does not automatically refund the current period unless you qualify under our{' '}
+            <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
+          </li>
+          <li>
+            <strong className="text-white">{singlePassLabel()}</strong> is a one-time digital purchase that grants one pass credit for a single AI generation. It does not renew and is not a subscription.
+          </li>
+        </ul>
       </LegalSection>
 
-      <LegalSection title="4. Intellectual Property">
+      <LegalSection title="6. Intellectual Property">
         <p>
           Sovereign owns the platform, branding, and software. You retain ownership of resumes and job text you upload. Subject to these terms, we grant you a limited license to use generated evaluations and proposals for your own recruiting or job search workflow. You may not resell the service, scrape our APIs, or reverse engineer the product.
         </p>
       </LegalSection>
 
-      <LegalSection title="5. Generated outputs. Not professional advice">
+      <LegalSection title="7. Generated outputs. Not professional advice">
         <p>
-          Evaluations, ATS scores, rankings, and cover letters are assistive outputs. They are not legal, hiring, or employment advice and do not guarantee interviews, placements, or income. Final decisions belong to you.
+          Evaluations, ATS scores, fit scores, rankings, and cover letters are assistive outputs generated with AI. They are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
         </p>
       </LegalSection>
 
-      <LegalSection title="6. Limitation of Liability">
+      <LegalSection title="8. Limitation of Liability">
         <p>
-          The service is provided “as is.” To the maximum extent permitted by law, Sovereign and its operators are not liable for indirect, incidental, special, consequential, or lost profit damages, or for decisions made using generated rankings. Our aggregate liability for a claim is limited to the fees you paid to us for the service in the three months before the claim.
+          The service is provided “as is.” To the maximum extent permitted by law, Sovereign and its operators are not liable for indirect, incidental, special, consequential, or lost profit damages, or for decisions made using generated rankings. Our aggregate liability for a claim is limited to the fees you paid to us for the service in the three months before the claim. Nothing in these terms limits any statutory consumer right that cannot be excluded by law.
         </p>
       </LegalSection>
 
-      <LegalSection title="7. Suspension and Termination">
+      <LegalSection title="9. Suspension and Termination">
         <p>
           We may suspend or terminate accounts that violate these terms, create security risk, or abuse credits, APIs, or third party platforms. You may stop using the service and request account deletion at any time.
         </p>
       </LegalSection>
 
-      <LegalSection title="8. Changes">
+      <LegalSection title="10. Changes">
         <p>
           We may update these terms. Material changes will be posted on this page with a new “Last Updated” date. Continued use after that date constitutes acceptance.
         </p>
       </LegalSection>
 
-      <LegalSection title="9. Contact">
+      <LegalSection title="11. Contact">
         <p>
           Legal questions:{' '}
-          <a className="text-primary hover:underline" href="mailto:legal@sovereignapp.pro">
-            legal@sovereignapp.pro
+          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.legalEmail}`}>
+            {SELLER_PROFILE.legalEmail}
           </a>
           . Support:{' '}
           <Link to="/contact" className="text-primary hover:underline">Contact</Link>.

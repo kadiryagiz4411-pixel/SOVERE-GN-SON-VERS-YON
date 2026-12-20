@@ -1,11 +1,30 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+/**
+ * Production builds must never embed an OpenAI secret in the public browser
+ * bundle. Any VITE_* / NEXT_PUBLIC_* variable is inlined into client JS, so a
+ * key stored under such a name would be exposed. Use the server-side
+ * OPENAI_API_KEY secret (Vercel / Supabase) instead. Only names are reported.
+ */
+function assertNoBrowserOpenAIKey(mode: string) {
+  if (mode !== "production") return;
+  const env: Record<string, string | undefined> = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
+  const offenders = Object.keys(env).filter(
+    (name) => /^(VITE|NEXT_PUBLIC)_.*(OPENAI|OPEN_AI)/i.test(name) && String(env[name] ?? "").trim() !== "",
+  );
+  if (offenders.length > 0) {
+    throw new Error(
+      "Refusing to build: " + offenders.join(", ") + " would embed an OpenAI secret in the public browser bundle. Remove it and use the server-side OPENAI_API_KEY secret instead.",
+    );
+  }
+}
+
+export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
   base: "/",
   server: {
     host: "::",

@@ -5,6 +5,7 @@
  */
 
 import { createCheckout, type CheckoutPlanId } from "./plans";
+import { COST_PER_ACTION } from "@/lib/credits";
 import { getBillingFallbackUrl, sanitizeCheckoutUrl } from "@/lib/checkout";
 import {
   ANNUAL_DISCOUNT_PERCENT,
@@ -17,6 +18,27 @@ import {
 export { ANNUAL_DISCOUNT_PERCENT, PLAN_PRICES_USD, SINGLE_PASS_USD, formatUsdFromMoney as formatMoney };
 
 const CHECKOUT_PLACEHOLDER = getBillingFallbackUrl();
+
+/**
+ * Monthly credit allowances per plan. Mirrors server/_lib/planCredits.ts and the
+ * profile credit limits; display only, real allocation is enforced server side.
+ */
+export const PLAN_MONTHLY_CREDITS = {
+  standard: 500,
+  pro: 2500,
+  elite: 5000,
+  enterprise: 10000,
+} as const;
+
+export const CREDITS_PER_ACTION = COST_PER_ACTION;
+
+export function formatCredits(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** Honest credit rules, matching reset_monthly_credits_if_due. */
+export const CREDIT_RULES_NOTE =
+  "Each AI action uses 20 credits. Credits are allocated every billing month. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.";
 
 // ─── Core interface (v4 canonical schema) ─────────────────────────────────────
 
@@ -52,16 +74,16 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "single_pass",
     name: "Single Pass",
-    description: "Try once, get hired. One tailored application, no subscription.",
+    description: "One-time purchase for a single AI-powered generation. No subscription, no renewal.",
     priceMonthly: PLAN_PRICES_USD.single_pass.oneTime,
     priceAnnual: PLAN_PRICES_USD.single_pass.oneTime,
     annualTotal: PLAN_PRICES_USD.single_pass.oneTime,
     discountPercentage: 0,
     isOneTime: true,
     features: [
-      "One tailored resume optimization",
-      "One job match and compatibility report",
-      "Instant PDF export",
+      "Covers one AI-powered generation (for example one tailored resume optimization)",
+      "One-time payment, no subscription and no automatic renewal",
+      "Instant PDF export of your result",
     ],
     checkoutUrls: {
       oneTime: CHECKOUT_PLACEHOLDER,
@@ -77,12 +99,10 @@ export const PRICING_TIERS: PricingTier[] = [
     annualTotal: PLAN_PRICES_USD.standard.annual,
     discountPercentage: ANNUAL_DISCOUNT_PERCENT,
     features: [
-      "Specific number of smart resume optimizations per month",
-      "Automated cover letter generation support",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.standard)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
+      "AI CV optimization and cover letter generation support",
       "Access to standard resume templates",
-      "Basic system compatibility matching analysis",
-      "Unused credits rollover to the next month",
-      "Pause subscription guarantee anytime upon finding a job or facing low workload",
+      "Basic compatibility matching analysis",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -102,13 +122,10 @@ export const PRICING_TIERS: PricingTier[] = [
     isPopular: true,
     features: [
       "Includes all features from the Standard plan",
-      "Basic system compatibility matching analysis",
-      "Unlimited smart resume optimizations",
-      "Unlimited automated cover letters",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.pro)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
+      "AI CV optimization and cover letter generation",
       "Full access to premium resume templates",
       "Multi language support (English, German, Turkish, Spanish, French)",
-      "Unused credits rollover to the next month",
-      "Pause subscription guarantee anytime upon finding a job or facing low workload",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -127,18 +144,12 @@ export const PRICING_TIERS: PricingTier[] = [
     badge: "Strategy Mode",
     features: [
       "Includes all features from the Pro plan",
-      "Basic system compatibility matching analysis",
-      "Unlimited smart resume optimizations",
-      "Unlimited automated cover letters",
-      "Full access to premium resume templates",
-      "Multi language support (English, German, Turkish, Spanish, French)",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.elite)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "Multi job proposal and cover letter engine",
       "Interactive interview simulator",
       "Single file multi resume evaluator",
       "Single file multi resume and job description matching engine",
       "Priority high speed execution queue",
-      "Unused credits rollover to the next month",
-      "Pause subscription guarantee anytime upon finding a job or facing low workload",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -158,23 +169,12 @@ export const PRICING_TIERS: PricingTier[] = [
     isEnterprise: true,
     features: [
       "Includes all features from the Elite plan",
-      "Basic system compatibility matching analysis",
-      "Unlimited smart resume optimizations",
-      "Unlimited automated cover letters",
-      "Full access to premium resume templates",
-      "Multi language support (English, German, Turkish, Spanish, French)",
-      "Multi job proposal and cover letter engine",
-      "Interactive interview simulator",
-      "Single file multi resume evaluator",
-      "Single file multi resume and job description matching engine",
-      "Priority high speed execution queue",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "Capacity to upload and rank up to 3,000 resumes per month",
       "Corporate command center and persistent memory bank",
       "Live client sharing link and instant approval portal",
       "Corporate team workspace (1 manager and 5 human resources seats)",
       "Fraud, fluff, and contradiction detection system",
-      "Unused credits rollover to the next month",
-      "Pause subscription guarantee anytime upon finding a job or facing low workload",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -196,16 +196,16 @@ export const getSubscriptionTiers = (): PricingTier[] =>
 const FALLBACK_ONE_TIME: PricingTier = {
   id: "single_pass",
   name: "Single Pass",
-  description: "Try once, get hired. One tailored application, no subscription.",
+  description: "One-time purchase for a single AI-powered generation. No subscription, no renewal.",
   priceMonthly: PLAN_PRICES_USD.single_pass.oneTime,
   priceAnnual: PLAN_PRICES_USD.single_pass.oneTime,
   annualTotal: PLAN_PRICES_USD.single_pass.oneTime,
   discountPercentage: 0,
   isOneTime: true,
   features: [
-    "One tailored resume optimization",
-    "One job match and compatibility report",
-    "Instant PDF export",
+    "Covers one AI-powered generation (for example one tailored resume optimization)",
+    "One-time payment, no subscription and no automatic renewal",
+    "Instant PDF export of your result",
   ],
   checkoutUrls: { oneTime: CHECKOUT_PLACEHOLDER },
 };
@@ -266,14 +266,30 @@ export function formatUsd(n: number): string {
   return formatUsdFromMoney(n);
 }
 
-/** Hero price: monthly sticker. Annual billing is shown via annualBillString. */
-export function displayPrice(tier: PricingTier | undefined | null, _isAnnual: boolean): string {
+/**
+ * Hero price. Monthly billing shows the monthly price; annual billing shows the
+ * full annual total (never a "/mo" figure that is not actually charged).
+ */
+export function displayPrice(tier: PricingTier | undefined | null, isAnnual: boolean): string {
+  if (isAnnual && tier && !tier.isOneTime) return formatUsd(Number(tier.annualTotal ?? 0));
   return formatUsd(Number(tier?.priceMonthly ?? 0));
 }
 
-/** Annual billed string, e.g. "Billed $197.99/year" */
+/** Period suffix that matches displayPrice, e.g. "/year" or "/month". */
+export function priceSuffix(tier: PricingTier | undefined | null, isAnnual: boolean): string {
+  if (tier?.isOneTime) return "";
+  return isAnnual ? "/year" : "/month";
+}
+
+/** Billing caption matching displayPrice. */
+export function billingCaption(tier: PricingTier | undefined | null, isAnnual: boolean): string {
+  if (tier?.isOneTime) return "One-time payment";
+  return isAnnual ? "Billed annually" : "Billed monthly";
+}
+
+/** Annual billed string, e.g. "Billed $197.99 annually" */
 export function annualBillString(tier: PricingTier | undefined | null): string {
-  return `Billed ${formatUsd(Number(tier?.annualTotal ?? 0))}/year`;
+  return `Billed ${formatUsd(Number(tier?.annualTotal ?? 0))} annually`;
 }
 
 /** Returns true if feature text should be visually highlighted.
@@ -282,14 +298,12 @@ export function isHighlightedFeature(text: string | undefined | null): boolean {
   if (typeof text !== "string") return false;
   return (
     /^includes all\b/i.test(text) ||
-    /\bunlimited\b/i.test(text) ||
+    /credits per month/i.test(text) ||
     /priority high speed/i.test(text) ||
     /corporate command center/i.test(text) ||
     /corporate team workspace/i.test(text) ||
     /live client sharing/i.test(text) ||
-    /3,000 resumes/i.test(text) ||
-    /pause subscription guarantee/i.test(text) ||
-    /unused credits rollover/i.test(text)
+    /3,000 resumes/i.test(text)
   );
 }
 
@@ -328,7 +342,7 @@ export const PLANS: PricingTier[] = getSubscriptionTiers();
 /** @deprecated Use getOneTimeTier(). Kept for backward compat. */
 export const SINGLE_PASS = {
   title: "Single Pass",
-  subtitle: "Try once, get hired",
+  subtitle: "One-time purchase, one AI-powered generation",
   price: PLAN_PRICES_USD.single_pass.oneTime,
   features: getOneTimeTier().features,
   badge: "One-Time Purchase · No Subscription",

@@ -2,7 +2,8 @@
  * Smart Match analysis. Invoked from generate-cv so Hobby stays under 12 functions.
  */
 import { jsonNoStore } from './cors.js';
-import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './openai.js';
+import { resolveRequestApiKey } from './openai.js';
+import { AI_RESULT_META, heuristicFallbackMeta, type FallbackReason } from './fallbackMeta.js';
 import { completeChat, parseJsonObject } from './complete.js';
 import { sanitizeAiText } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_WRITING_RULES, SCREEN_ANALYST_RULES } from './tone.js';
@@ -163,8 +164,9 @@ function normalize(raw: Record<string, unknown>, fallback: ReturnType<typeof fal
       strengths: Array.isArray(gaps.strengths) && gaps.strengths.length ? gaps.strengths : fallback.gapAnalysis.strengths,
       gaps: Array.isArray(gaps.gaps) && gaps.gaps.length ? gaps.gaps : fallback.gapAnalysis.gaps,
     },
-    coverLetter: sanitizeAiText(textOf(raw.coverLetter, 4000)) || fallback.coverLetter,
-    linkedInOutreach: sanitizeAiText(textOf(raw.linkedInOutreach, 1200)) || fallback.linkedInOutreach,
+    // Never substitute canned text for a missing model field.
+    coverLetter: sanitizeAiText(textOf(raw.coverLetter, 4000)),
+    linkedInOutreach: sanitizeAiText(textOf(raw.linkedInOutreach, 1200)),
     sampleJobListings: Array.isArray(raw.sampleJobListings) && raw.sampleJobListings.length
       ? raw.sampleJobListings
       : fallback.sampleJobListings,
@@ -194,11 +196,19 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
   };
   const fallback = fallbackSmartMatch(jobDescription, skills, extras);
 
+  // A non-model response: automatic scoring only. The canned cover letter and
+  // outreach text are removed so template text is never shown as AI output.
+  const heuristicResponse = (reason: FallbackReason) => jsonNoStore({
+    ...fallback,
+    ...heuristicFallbackMeta(reason),
+    coverLetter: '',
+    linkedInOutreach: '',
+  });
+
   if (looksLikeUiChrome(extras.jobTitle, jobDescription)) {
     return jsonNoStore({
-      success: true,
+      ...heuristicFallbackMeta('insufficient_input'),
       discarded: true,
-      fallback: true,
       ...fallback,
       matchScore: 0,
       acceptanceScore: 0,
@@ -211,11 +221,11 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
   }
 
   if (jobDescription.length < 12 || fallback.onboardingRequired) {
-    return jsonNoStore({ success: true, fallback: true, ...fallback });
+    return heuristicResponse('insufficient_input');
   }
 
   const apiKey = resolveRequestApiKey(body);
-  if (!apiKey) return jsonNoStore({ success: true, fallback: true, ...fallback });
+  if (!apiKey) return heuristicResponse('ai_unavailable');
 
   const lang = resolvedLanguage.name;
   try {
@@ -232,10 +242,11 @@ ${languageLock(lang, resolvedLanguage.code)} No markdown. If the brief is UI chr
       maxTokens: 600,
     });
     const parsed = parseJsonObject(raw);
-    return jsonNoStore({ success: true, ...normalize(parsed, fallback) });
+    if (!Object.keys(parsed).length) return heuristicResponse('ai_empty_output');
+    return jsonNoStore({ success: true, ...normalize(parsed, fallback), ...AI_RESULT_META });
   } catch (error: unknown) {
     const err = error as { message?: string };
     console.error('smart-match failed:', err?.message || error);
-    return jsonNoStore({ success: true, fallback: true, message: AI_BUSY_MESSAGE, ...fallback });
+    return heuristicResponse('ai_error');
   }
 }

@@ -2,8 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
-import { createHostedCheckout } from '@/lib/billing/startCheckout';
-import { getGuestState } from '@/lib/guestMode';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -18,10 +16,8 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
 import { canGenerateCV, incrementCVGenerations, getCVGenerationsRemaining, getCVLimit, CV_EXTRA_PRICE } from '@/lib/cvCredits';
-import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited } from '@/lib/credits';
-import { consumeFreeAllowance, freeAllowanceRemaining } from '@/lib/freeAllowance';
-import { should402BypassForUnlimited } from '@/lib/tierPermissions';
-import { generateCVFallback } from '@/services/aiService';
+import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
+import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
 import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads, getFreePremiumDownloadsRemaining } from '@/lib/downloads';
 import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
@@ -190,7 +186,7 @@ const CVBuilder = () => {
           if (new Date() > new Date(profile.subscription_expires_at)) userPlan = 'free';
         }
         setPlan(userPlan);
-        setCreditsBalance((profile as any)?.credits_balance ?? 0);
+        setCreditsBalance(resolveRemainingCredits(profile as any));
         setFreeCvsLeft(freeAllowanceRemaining(profile as { free_cvs_left?: unknown } | null, 'cv'));
         if (profile?.full_name) setFullName(profile.full_name);
       } catch (err) {
@@ -236,7 +232,7 @@ const CVBuilder = () => {
     // ── Bypass-aware credit gate ────────────────────────────────────────────────
     // Use session context values (not raw DB creditsBalance) so the 999999
     // superadmin override is always respected. isByokUnlimited / hasBYOKAccess
-    // also grant unlimited access without touching local state.
+    // also skip Sovereign credit checks without touching local state.
     const isCVSuperAdmin =
       effectiveUser?.email === OWNER_EMAIL ||
       appSession.user?.email === OWNER_EMAIL ||
@@ -275,11 +271,11 @@ const CVBuilder = () => {
       if (isElitePlan(plan)) {
         // Should never happen - elite is unlimited
       } else if (isPaidPlan(plan)) {
-        // Pro user - offer $2.99 extra CV
+        // Pro user - offer an extra CV (sold as the one-time Single Pass)
         toast.error(
           language === 'tr' 
-            ? `Günlük CV hakkınız doldu! $${CV_EXTRA_PRICE} ile ek CV oluşturabilir veya Elite\'e yükselterek sınırsız CV alabilirsiniz.`
-            : `Daily CV limit reached! Get an extra CV for $${CV_EXTRA_PRICE} or upgrade to Elite for unlimited CVs.`,
+            ? `Günlük CV hakkınız doldu! $${CV_EXTRA_PRICE} ile ek CV oluşturabilir veya Elite\'e yükselterek aylık 5.000 kredi alabilirsiniz.`
+            : `Daily CV limit reached! Get an extra CV for $${CV_EXTRA_PRICE} or upgrade to Elite for 5,000 credits per month.`,
           { duration: 8000 }
         );
         setShowCVLimitModal(true);
@@ -349,7 +345,7 @@ const CVBuilder = () => {
         return;
       }
 
-      const { data: result, error, status } = await invokeCvFunction<{
+      const { data: result, error, status, gate } = await invokeCvFunction<{
         cv?: string;
         acceptanceScore?: unknown;
         creditsRemaining?: number;
@@ -367,66 +363,15 @@ const CVBuilder = () => {
       if (error || !result) {
         console.error('[sovereign] CV invoke failed', { status, error });
 
-        // ── Client-side CV fallback ──────────────────────────────────────────
-        // For 401 (auth), 402 (credits), 500 (server), 0/404 (network/missing),
-        // attempt direct browser-side OpenAI generation when a key is available.
-        const fallbackStatuses = [0, 401, 402, 404, 500];
-        const shouldTryFallback =
-          fallbackStatuses.includes(status) ||
-          (error && /fetch|network|CORS|unreachable/i.test(error));
-
-        if (shouldTryFallback) {
-          if (status === 401) {
-            console.warn('[CV_FALLBACK] Edge function returned 401. auth may have expired. Trying client-side fallback.');
-          } else           if (status === 402) {
-            if (should402BypassForUnlimited(effectiveUser?.email, undefined, isCVSuperAdmin)) {
-              console.warn('[CREDIT_BYPASS_OVERRIDE] Backend 402 for unlimited user. trying client-side CV generation.');
-            }
-          }
-
-          toast.loading('Edge service unavailable. Generating via direct connection…', { id: 'cv-fallback-toast' });
-          try {
-            const fallbackCV = await generateCVFallback({
-              mode,
-              existingCvText,
-              targetRole,
-              targetCompany,
-              jobDescription: isPro ? jobDescription : '',
-              outputLanguage,
-              formData: activeTab === 'form' ? {
-                fullName, email, phone, location, summary, experience, education, skills, certifications,
-              } : undefined,
-            });
-            toast.dismiss('cv-fallback-toast');
-            if (fallbackCV) {
-              setGeneratedCV(fallbackCV);
-              try { localStorage.setItem('sovereign_last_cv', fallbackCV); } catch {}
-              if (usingFreeCv) {
-                const left = await consumeFreeAllowance('cv');
-                setFreeCvsLeft(left ?? Math.max(0, freeCvsLeft - 1));
-              }
-              toast.success('✅ CV generated via direct connection.');
-              return; // success. skip error handling below
-            }
-          } catch (fbErr) {
-            console.error('[SOVEREIGN_ERR] CV client fallback also failed:', fbErr);
-          }
-          toast.dismiss('cv-fallback-toast');
-        }
-
-        // All paths failed — show structured error toast.
-        if (status === 429) {
-          toast.error('Service temporarily busy. Please try again in a few moments.');
-        } else if (status === 402) {
-          toast.error(error || INSUFFICIENT_CREDITS_MESSAGE);
-        } else if (status === 401 && ((result as { gate?: boolean })?.gate || error === 'guest_limit')) {
+        // The verified /api/generate-cv is the only path for a paid CV. On ANY
+        // failure (401, 402, 409, 429, 5xx, timeout, network) the operation
+        // stops here: no Edge Function fallback, no browser-side OpenAI call and
+        // no retry with a new request id.
+        if (status === 401 && gate) {
           openGuestGate({ kind: 'cv' });
           return;
-        } else if (status === 401) {
-          toast.error('Please sign out and sign back in, then try again.');
-        } else {
-          toast.error(publicUserError(error || 'Service temporarily busy. Please try again in a few moments.'));
         }
+        toast.error(error || INSUFFICIENT_CREDITS_MESSAGE);
         return;
       }
 
@@ -445,14 +390,9 @@ const CVBuilder = () => {
       try { localStorage.setItem('sovereign_last_cv', cvText); } catch {}
       if (result.acceptanceScore) setAcceptanceScore(result.acceptanceScore);
       const serverUsedFree = (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true;
-      const serverCharged = typeof (result as { creditsCharged?: number }).creditsCharged === 'number'
-        ? (result as { creditsCharged?: number }).creditsCharged! > 0
-        : typeof result.creditsRemaining === 'number';
-      if (usingFreeCv && (serverUsedFree || !serverCharged)) {
-        const left = serverUsedFree
-          ? Math.max(0, freeCvsLeft - 1)
-          : (await consumeFreeAllowance('cv')) ?? Math.max(0, freeCvsLeft - 1);
-        setFreeCvsLeft(left);
+      // The server ledger is the only place an allowance is spent; the client mirrors it.
+      if (usingFreeCv && serverUsedFree) {
+        setFreeCvsLeft(Math.max(0, freeCvsLeft - 1));
       } else if (typeof result.creditsRemaining === 'number') {
         setCreditsBalance(result.creditsRemaining);
       } else if (!usingFreeCv) {
@@ -650,7 +590,7 @@ const CVBuilder = () => {
                 <p className="text-xs text-muted-foreground mt-1">
                   {(() => {
                     const remaining = getCVGenerationsRemaining(plan);
-                    if (remaining === 'unlimited') return language === 'tr' ? '♾️ Sınırsız CV oluşturma' : '♾️ Unlimited CV generation';
+                    if (remaining === 'unlimited') return language === 'tr' ? 'Aylık kredilerinizle CV oluşturma' : 'CV generation uses your monthly credits';
                     const limit = getCVLimit(plan);
                     return language === 'tr' 
                       ? `📄 ${remaining}/${limit} CV hakkı kaldı (bugün)`
@@ -658,24 +598,15 @@ const CVBuilder = () => {
                   })()}
                 </p>
                 {!isPro && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void createHostedCheckout({
-                        planId: 'pro',
-                        billingCycle: 'monthly',
-                        userId: appSession.user?.id,
-                        email: appSession.user?.email,
-                        accessToken: appSession.session?.access_token,
-                        guestId: appSession.user ? undefined : getGuestState().id,
-                      })
-                        .then((url) => window.open(url, '_blank', 'noopener,noreferrer'))
-                        .catch(() => navigate('/pricing'));
-                    }}
-                    className="text-xs text-primary hover:underline mt-1 inline-block text-left"
+                  <CheckoutButton
+                    href="/pricing?plan=pro&cycle=monthly"
+                    planId="pro"
+                    billingCycle="monthly"
+                    variant="link"
+                    className="mt-1 inline-block h-auto p-0 text-left text-xs"
                   >
                     {cv.upgradeHint}
-                  </button>
+                  </CheckoutButton>
                 )}
               </div>
             </div>
@@ -1045,7 +976,7 @@ const CVBuilder = () => {
             </div>
 
             <div className="space-y-3">
-              {/* $2.99 extra CV option */}
+                  {/* Extra CV option: the one-time Single Pass, priced from SINGLE_PASS_USD */}
               <CheckoutButton
                 href="/pricing"
                 planId="single_pass"
@@ -1078,7 +1009,7 @@ const CVBuilder = () => {
                       {language === 'tr' ? 'Pro\'ya Yükselt. Günde 3 CV' : 'Upgrade to Pro. 3 CVs/day'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {language === 'tr' ? 'Sınırsız başvuru + kabul skoru' : 'Unlimited proposals + acceptance score'}
+                      {language === 'tr' ? 'Aylık 2.500 kredi + kabul skoru' : '2,500 monthly credits + acceptance score'}
                     </p>
                   </div>
                   <ArrowLeft className="w-4 h-4 text-primary rotate-180" />
@@ -1093,10 +1024,10 @@ const CVBuilder = () => {
                   <Crown className="w-5 h-5 text-amber-500 shrink-0" />
                   <div className="flex-1">
                     <p className="text-sm font-semibold text-foreground">
-                      {language === 'tr' ? 'Elite\'e Yükselt. Sınırsız CV' : 'Upgrade to Elite. Unlimited CVs'}
+                      {language === 'tr' ? 'Elite\'e Yükselt. Aylık 5.000 kredi' : 'Upgrade to Elite. 5,000 monthly credits'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {language === 'tr' ? 'Sınırsız CV + tam strateji paketi' : 'Unlimited CVs + full strategy package'}
+                      {language === 'tr' ? 'Aylık 5.000 kredi + tam strateji paketi' : '5,000 monthly credits + full strategy package'}
                     </p>
                   </div>
                   <ArrowLeft className="w-4 h-4 text-amber-500 rotate-180" />

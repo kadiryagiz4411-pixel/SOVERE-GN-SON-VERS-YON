@@ -38,7 +38,7 @@ export const Header = () => {
   ];
 
   return (
-    <header className="fixed top-8 left-0 right-0 z-40 glass">
+    <header className="fixed top-0 md:top-8 left-0 right-0 z-40 glass">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
@@ -128,28 +128,28 @@ export const Header = () => {
                 </Link>
               </Button>
 
-              <div className="flex items-center justify-between pt-4 border-t border-border mt-2">
+              <div className="flex flex-col gap-3 pt-4 border-t border-border mt-2">
                 <LanguageSelector />
                 {user ? (
-                  <div className="flex gap-2">
+                  <div className="flex flex-col gap-2">
                     <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-                      <Button variant="ghost" size="sm" className="gap-1.5">
+                      <Button variant="ghost" size="sm" className="w-full justify-start gap-1.5">
                         <LayoutDashboard className="w-3.5 h-3.5" />
                         Dashboard
                       </Button>
                     </Link>
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={handleSignOut}>
+                    <Button variant="outline" size="sm" className="w-full gap-1.5" onClick={handleSignOut}>
                       <LogOut className="w-3.5 h-3.5" />
                       Sign Out
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex gap-2">
+                  <div className="flex flex-col gap-2">
                     <Link to="/auth" onClick={() => setMobileMenuOpen(false)}>
-                      <Button variant="ghost" size="sm">{t.nav.login}</Button>
+                      <Button variant="ghost" size="sm" className="w-full">{t.nav.login}</Button>
                     </Link>
                     <Link to="/auth?mode=signup" onClick={() => setMobileMenuOpen(false)}>
-                      <Button variant="gold" size="sm">{t.nav.signup}</Button>
+                      <Button variant="gold" size="sm" className="w-full">{t.nav.signup}</Button>
                     </Link>
                   </div>
                 )}

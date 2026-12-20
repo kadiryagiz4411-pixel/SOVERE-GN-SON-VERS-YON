@@ -11,6 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
 import { consumeOauthNext } from '@/lib/guestMode';
+import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
 
@@ -190,10 +191,7 @@ const Auth = () => {
 
   const l = txt[language] || txt.en;
 
-  const getRecoveryRedirectPath = () => {
-    const { search, hash } = window.location;
-    return `/reset-password${search}${hash}`;
-  };
+  const getRecoveryRedirectPath = () => passwordRecoveryPath();
 
   /**
    * Returns the absolute URL Supabase will redirect back to after the user
@@ -225,19 +223,7 @@ const Auth = () => {
     return path;
   };
 
-  const hasRecoveryParams = () => {
-    const hash = window.location.hash;
-    const search = new URLSearchParams(window.location.search);
-
-    return (
-      hash.includes('type=recovery') ||
-      hash.includes('access_token') ||
-      search.get('type') === 'recovery' ||
-      search.has('token_hash') ||
-      search.has('access_token') ||
-      search.has('code')
-    );
-  };
+  const hasRecoveryParams = () => hasPasswordRecoveryPending();
 
   useEffect(() => {
     setMode(authModeFromParam(paramMode));
@@ -273,7 +259,7 @@ const Auth = () => {
       }
 
       const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
+      if (session && mode !== 'forgot-password') {
         navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
       }
     };
@@ -286,7 +272,7 @@ const Auth = () => {
         return;
       }
 
-      if (event === 'SIGNED_IN' && session && mode !== 'signup') {
+      if (event === 'SIGNED_IN' && session && mode !== 'signup' && mode !== 'forgot-password') {
         navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
       }
     });

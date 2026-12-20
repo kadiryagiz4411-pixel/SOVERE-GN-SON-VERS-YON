@@ -3,6 +3,7 @@
  * Opens a Paddle customer portal session for the signed-in account.
  */
 import { preflight, json } from '../_lib/cors.js';
+import { SUPPORT_EMAIL } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { createPaddlePortalUrl, paddleConfigured } from '../_lib/paddle.js';
@@ -51,24 +52,24 @@ async function handleRequest(req: Request): Promise<Response> {
   if (!user) return json({ error: 'Sign in to manage billing.' }, 401);
   if (!paddleConfigured()) {
     return json({
-      error: 'Billing portal is not configured yet. Email support@sovereignapp.pro for invoice or cancellation help.',
-      supportEmail: 'support@sovereignapp.pro',
+      error: 'Billing portal is not configured yet. Email ' + SUPPORT_EMAIL + ' for invoice or cancellation help.',
+      supportEmail: SUPPORT_EMAIL,
     }, 503);
   }
 
   const ids = await profileBillingIds(user.id);
   if (!ids.customerId) {
     return json({
-      error: 'No Paddle customer is linked to this account yet. Complete checkout first, or email support@sovereignapp.pro.',
-      supportEmail: 'support@sovereignapp.pro',
+      error: 'No Paddle customer is linked to this account yet. Complete checkout first, or email ' + SUPPORT_EMAIL + '.',
+      supportEmail: SUPPORT_EMAIL,
     }, 409);
   }
 
   const portalUrl = await createPaddlePortalUrl(ids.customerId, ids.subscriptionId || null);
   if (!portalUrl) {
     return json({
-      error: 'Could not open the billing portal. Email support@sovereignapp.pro and we will send a management link.',
-      supportEmail: 'support@sovereignapp.pro',
+      error: 'Could not open the billing portal. Email ' + SUPPORT_EMAIL + ' and we will send a management link.',
+      supportEmail: SUPPORT_EMAIL,
     }, 502);
   }
   return json({ portalUrl, provider: 'paddle' });

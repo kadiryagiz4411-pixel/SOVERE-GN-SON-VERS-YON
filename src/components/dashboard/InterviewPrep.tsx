@@ -4,6 +4,8 @@ import { MessageSquare, Loader2, ChevronDown, ChevronUp, Lightbulb } from 'lucid
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { postLiveFollowup } from '@/lib/liveGenerate';
+import { isTemplateFollowup } from '@/lib/followupSource';
+import { TemplateFallbackNotice } from '@/components/dashboard/TemplateFallbackNotice';
 
 interface InterviewPrepProps {
   jobDescription: string;
@@ -71,6 +73,8 @@ export const InterviewPrep = ({ jobDescription, proposal, plan, userProfile }: I
   const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
   const [expandedQ, setExpandedQ] = useState<number | null>(null);
   const [error, setError] = useState('');
+  // True when the server returned canned template questions instead of an AI result.
+  const [isTemplate, setIsTemplate] = useState(false);
 
   const handleGenerate = async () => {
     setIsGenerating(true);
@@ -102,6 +106,7 @@ export const InterviewPrep = ({ jobDescription, proposal, plan, userProfile }: I
         toast.error(t.failed);
         return;
       }
+      setIsTemplate(isTemplateFollowup(live.data));
       setQuestions(next);
       setExpandedQ(0);
     } catch {
@@ -160,6 +165,8 @@ export const InterviewPrep = ({ jobDescription, proposal, plan, userProfile }: I
           ↻
         </Button>
       </div>
+
+      {isTemplate && <TemplateFallbackNotice className="mb-3" />}
 
       <div className="space-y-2">
         {questions.map((q, i) => (

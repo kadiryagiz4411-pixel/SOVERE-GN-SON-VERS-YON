@@ -73,7 +73,7 @@ export function CreditCounterWidget({
       return (
         <span className={cn('inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border bg-emerald-500/10 border-emerald-500/30 text-emerald-400', className)}>
           <Zap className="w-3 h-3" />
-          UNLIMITED (BYOK Active)
+          Your OpenAI API key
         </span>
       );
     }
@@ -105,7 +105,7 @@ export function CreditCounterWidget({
             Monthly Credits
           </span>
         </div>
-        <span className="text-sm font-bold leading-none text-emerald-400">UNLIMITED (BYOK Active)</span>
+        <span className="text-sm font-bold leading-none text-emerald-400">Your OpenAI API key</span>
       </div>
     );
   }
@@ -137,7 +137,7 @@ export function CreditCounterWidget({
       {/* Count */}
       <div className="flex items-end gap-1 mb-1">
         {status.isByokUnlimited ? (
-          <span className="text-sm font-bold leading-none text-emerald-400">UNLIMITED (BYOK Active)</span>
+          <span className="text-sm font-bold leading-none text-emerald-400">Your OpenAI API key</span>
         ) : (
           <>
             <span className={cn('text-lg font-bold leading-none', exhausted ? 'text-red-400' : shownPct <= 20 ? 'text-amber-400' : 'text-emerald-400')}>

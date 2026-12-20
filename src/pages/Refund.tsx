@@ -1,60 +1,86 @@
 import { Link } from 'react-router-dom';
 import { LegalPage, LegalSection } from '@/components/legal/LegalPage';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
+import { MERCHANT_OF_RECORD_STATEMENT, PADDLE_BUYER_SUPPORT_URL, SELLER_PROFILE } from '@/config/legal';
 
 export default function RefundPolicyPage() {
   return (
     <LegalPage title="Refund Policy">
-      <LegalSection title="1. Digital services">
+      <LegalSection title="1. Digital services and Paddle as Merchant of Record">
         <p>
-          Sovereign sells digital services: generated proposals, CV optimizations, workspace access, and related software features. Once a generation or pass is delivered, the service has been performed. Nothing physical is shipped.
+          Sovereign sells digital services: AI-generated proposals, CV optimizations, workspace access, and related software features. Nothing physical is shipped.
+        </p>
+        <p>{MERCHANT_OF_RECORD_STATEMENT}</p>
+        <p>
+          Refunds are issued by Paddle to the original payment method. Your statutory consumer rights are not affected by this policy.
         </p>
       </LegalSection>
 
-      <LegalSection title={`2. ${singlePassLabel()}`}>
+      <LegalSection title="2. 14-Day Money-Back Guarantee (Subscriptions)">
         <p>
-          The {singlePassLabel()} is a one time digital purchase that grants one (1) pass credit for a single CV optimization or proposal generation. It is not a subscription and does not auto renew.
+          For monthly or annual subscription plans ({subscriptionPriceList()}), you can request a full refund within 14 days of the charge date if you are not satisfied. This applies to your first payment and to renewal payments you did not intend to make, provided you request the refund within 14 days of that charge.
         </p>
         <p>
-          Because the pass is consumed when you run that generation, Single Pass purchases are generally non refundable once the credit has been granted or used, except where required by law, or if checkout charged you and fulfillment failed (no credit appeared on your account after you signed in with the same email).
-        </p>
-        <p>
-          Unused Single Pass credits that never attached to an account (for example, a guest checkout that was never claimed) may be reviewed case by case if you email support within 14 days with the order ID.
+          After the 14-day window, subscription charges are generally not refundable, except where required by law. You can still cancel at any time to stop future renewals.
         </p>
       </LegalSection>
 
-      <LegalSection title="3. 14 Day Money Back Guarantee (Subscriptions)">
+      <LegalSection title={`3. ${singlePassLabel()}`}>
         <p>
-          For recurring monthly or annual subscription plans purchased directly on Sovereign ({subscriptionPriceList()}), we offer a 14 day money back guarantee if you are not completely satisfied.
+          The {singlePassLabel()} is a one-time digital purchase that grants one pass credit, which covers a single AI generation. It is not a subscription and does not renew.
         </p>
-        <p>
-          Direct checkout is processed by a secure payment processor acting as Merchant of Record. Approved refunds are returned to the original payment method. After the 14 day window, subscription charges are generally non refundable, but you may cancel to stop future renewals.
-        </p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>
+            <strong className="text-white">Unused pass:</strong> if you have not used the pass credit, you can request a refund within 14 days of purchase.
+          </li>
+          <li>
+            <strong className="text-white">Fulfillment problem:</strong> if you were charged but the pass credit did not appear on your account after signing in with the same email, contact us and we will fix it or refund you.
+          </li>
+          <li>
+            <strong className="text-white">Used pass:</strong> once the pass credit has been used for a generation, the digital service has been delivered. We review these requests case by case and always honour refunds required by law.
+          </li>
+        </ul>
       </LegalSection>
 
       <LegalSection title="4. How to Request a Refund">
-        <p>
-          Email{' '}
-          <a className="text-primary hover:underline" href="mailto:support@sovereignapp.pro">
-            support@sovereignapp.pro
-          </a>{' '}
-          with your order details and account email address. Include the order ID if available. You can also use our{' '}
-          <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
-        </p>
+        <ol className="list-decimal pl-5 space-y-2">
+          <li>
+            Email{' '}
+            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>{' '}
+            from your account address with your order ID (from your Paddle receipt email) and the reason for your request. You can also use our{' '}
+            <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
+          </li>
+          <li>
+            Alternatively, contact Paddle directly about your order or refund via the{' '}
+            <a className="text-primary hover:underline" href={PADDLE_BUYER_SUPPORT_URL} target="_blank" rel="noopener noreferrer">
+              Paddle buyer support page
+            </a>{' '}
+            or the link in your Paddle receipt email. Paddle provides customer service for orders and handles returns.
+          </li>
+          <li>Approved refunds are returned to the original payment method. Timing depends on your bank or card issuer.</li>
+        </ol>
       </LegalSection>
 
       <LegalSection title="5. What Is Not Refundable">
         <ul className="list-disc pl-5 space-y-1">
-          <li>{singlePassLabel()} after the credit has been granted or consumed, except where required by law or fulfillment failed.</li>
-          <li>Renewals requested more than 14 days after the charge, except where required by law.</li>
-          <li>Abuse, fraud, chargeback in progress accounts, or terms of service violations.</li>
-          <li>Third party marketplace purchases (those marketplaces set their own refund rules).</li>
+          <li>Subscription charges requested more than 14 days after the charge, except where required by law.</li>
+          <li>Used Single Pass credits, except where required by law or where fulfillment failed (see section 3).</li>
+          <li>Accounts involved in abuse, fraud, or serious violations of the Terms of Service.</li>
+          <li>Purchases made on third-party marketplaces, which set their own refund rules.</li>
         </ul>
       </LegalSection>
 
       <LegalSection title="6. Cancellations">
         <p>
-          Cancel a recurring plan from your billing portal or by emailing support before the renewal date. Cancellation stops future charges; it does not automatically refund the current period unless you qualify under the 14 day subscription guarantee.
+          Cancel a subscription from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or by emailing support before the renewal date. Cancellation stops future charges and you keep access until the end of the period already paid for. It does not automatically refund the current period unless you qualify under the 14-day guarantee above.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="7. Related policies">
+        <p>
+          See also our{' '}
+          <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link> and{' '}
+          <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
         </p>
       </LegalSection>
     </LegalPage>

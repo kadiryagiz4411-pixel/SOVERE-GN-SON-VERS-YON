@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Zap, Ticket, Check, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  getSubscriptionTiers, getOneTimeTier, getCheckoutUrlFor, resolveInheritedFeatures, formatUsd,
+  getSubscriptionTiers, getOneTimeTier, getCheckoutUrlFor, resolveInheritedFeatures, formatUsd, CREDIT_RULES_NOTE,
 } from "@/config/pricing";
+import { Link } from "react-router-dom";
 import { ANNUAL_DISCOUNT_PERCENT } from "@/config/money";
 import { type BillingCycle, createCheckout } from "@/config/plans";
 import { CheckoutButton } from "@/components/checkout/CheckoutButton";
@@ -109,9 +110,17 @@ export function PricingTable({
       <SinglePassBanner />
 
       {/* ── Trust footer ────────────────────────────────────────────────────── */}
-      <p className="text-center text-xs text-slate-600 mt-6">
-        All plans include a 14 day money back guarantee. Secure checkout.
-      </p>
+      <div className="mx-auto mt-6 max-w-3xl space-y-2 text-center text-xs text-slate-500">
+        <p>{CREDIT_RULES_NOTE}</p>
+        <p>
+          Subscriptions renew automatically at the end of each billing period (monthly or annual) until
+          cancelled. Subscription plans include a 14-day money-back guarantee, see our{" "}
+          <Link to="/refund" className="underline underline-offset-2 hover:text-slate-300">Refund Policy</Link>
+          {" "}and{" "}
+          <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>.
+          Prices are in USD. Payments are processed by Paddle.com, our Merchant of Record.
+        </p>
+      </div>
     </div>
   );
 }
@@ -146,7 +155,7 @@ export function SinglePassBanner() {
         <div className="absolute -top-3 left-6">
           <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-400">
             <Ticket className="w-3 h-3 text-teal-400" />
-            {formatUsd(pass.priceMonthly)} Single Pass · Try once, get hired
+            {formatUsd(pass.priceMonthly)} Single Pass · One-time purchase
           </span>
         </div>
 
@@ -161,7 +170,7 @@ export function SinglePassBanner() {
         {/* Info */}
         <div className="flex-1 text-center sm:text-left">
           <p className="text-base font-bold text-slate-100">
-            Try once, get hired.{" "}
+            Try it once, no subscription.{" "}
             <span className="text-teal-400">Single Pass ${pass.priceMonthly}</span>
           </p>
           <p className="text-xs text-slate-500 mt-0.5 mb-2">{pass.description}</p>
@@ -194,7 +203,7 @@ export function SinglePassBanner() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-sm font-semibold border-0 shadow-lg shadow-teal-700/30 transition-all whitespace-nowrap"
               onClick={logSelection}
             >
-              Try once, get hired
+              Buy Single Pass
               <ArrowRight className="w-4 h-4" />
             </CheckoutButton>
           )}

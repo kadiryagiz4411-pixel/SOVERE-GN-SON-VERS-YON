@@ -103,7 +103,9 @@ export function OpportunitiesScanner({
           ? <SafeIcon icon={Loader2} className="w-4 h-4 animate-spin" />
           : <SafeIcon icon={Sparkles} className="w-4 h-4" />}
         {scanning ? scanningLabel : scanLabel}
-        <span className="text-[10px] px-2 py-0.5 rounded-full border border-black/20 bg-black/10">{creditLabel}</span>
+        {creditLabel ? (
+          <span className="text-[10px] px-2 py-0.5 rounded-full border border-black/20 bg-black/10">{creditLabel}</span>
+        ) : null}
       </Button>
       <div className="flex flex-wrap gap-1">
         {OPPORTUNITY_PLATFORMS.map((name) => {

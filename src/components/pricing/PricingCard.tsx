@@ -2,7 +2,7 @@ import { Check, Sparkles, Crown, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CheckoutButton } from "@/components/checkout/CheckoutButton";
 import {
-  PricingTier, displayPrice, annualBillString,
+  PricingTier, displayPrice, priceSuffix, billingCaption, formatUsd,
   isHighlightedFeature, TIER_ID_TO_PLAN_TYPE,
 } from "@/config/pricing";
 import { createCheckout, type BillingCycle, type CheckoutPlanId } from "@/config/plans";
@@ -78,6 +78,13 @@ const CTA_CLASS: Record<CardStyle, string> = {
     "w-full bg-gradient-to-r from-yellow-700 via-amber-600 to-yellow-500 hover:from-yellow-600 hover:to-amber-500 text-slate-950 border-0 font-bold shadow-lg shadow-yellow-600/25",
 };
 
+/** Real saving of the displayed annual total vs. twelve monthly payments. */
+function annualSavingsPercent(tier: PricingTier): number {
+  const yearOfMonthly = Number(tier.priceMonthly) * 12;
+  if (!yearOfMonthly) return 0;
+  return Math.max(0, Math.round((1 - Number(tier.annualTotal) / yearOfMonthly) * 100));
+}
+
 // ─── CTA label ────────────────────────────────────────────────────────────────
 
 function ctaLabel(tier: PricingTier, _isAnnual: boolean, isCurrent: boolean, isSuperAdmin: boolean): string {
@@ -110,7 +117,7 @@ export function PricingCard({
   }
   const cta = ctaLabel(tier, isAnnual, isCurrent, isSuperAdmin);
   const annualBadge = !tier.isOneTime && isAnnual
-    ? `${tier.discountPercentage || 20}% off`
+    ? `${annualSavingsPercent(tier)}% off vs. monthly billing`
     : null;
   const features = Array.isArray(tier.features) ? tier.features.filter(Boolean) : [];
 
@@ -153,15 +160,19 @@ export function PricingCard({
           <span className={cn("text-5xl font-black tracking-tight", PRICE_COLOR[style])}>
             {displayPrice(tier, isAnnual)}
           </span>
-          <span className="text-slate-500 text-sm mb-1.5">{tier.isOneTime ? "once" : "/mo"}</span>
+          <span className="text-slate-500 text-sm mb-1.5">
+            {tier.isOneTime ? "one-time" : priceSuffix(tier, isAnnual)}
+          </span>
         </div>
-        {isAnnual ? (
-          <p className="text-xs text-slate-500 mt-1">
-            {annualBillString(tier)}
-          </p>
-        ) : (
-          <p className="text-xs text-slate-600 mt-1">Billed monthly · cancel anytime</p>
-        )}
+        <p className="text-xs text-slate-500 mt-1">
+          {billingCaption(tier, isAnnual)}
+          {!tier.isOneTime && isAnnual && (
+            <span className="text-slate-600">
+              {" "}· equals {formatUsd(Number(tier.priceAnnual ?? 0))}/month
+            </span>
+          )}
+          {!tier.isOneTime && !isAnnual && <span className="text-slate-600"> · cancel anytime</span>}
+        </p>
       </div>
 
       {annualBadge && (

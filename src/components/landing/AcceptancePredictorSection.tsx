@@ -13,7 +13,6 @@ export const AcceptancePredictorSection = () => {
   const navigate = useNavigate();
   const [phase, setPhase] = useState<Phase>('input');
   const [jobDesc, setJobDesc] = useState('');
-  const [score, setScore] = useState(0);
   const [dragOver, setDragOver] = useState(false);
 
   const handleAnalyze = () => {
@@ -24,9 +23,7 @@ export const AcceptancePredictorSection = () => {
 
   useEffect(() => {
     if (phase !== 'analyzing') return;
-    const fakeScore = 42 + Math.floor(Math.random() * 30);
     const timer = setTimeout(() => {
-      setScore(fakeScore);
       setPhase('result');
     }, 2800);
     return () => clearTimeout(timer);
@@ -58,10 +55,10 @@ export const AcceptancePredictorSection = () => {
             viewport={SAFE_VIEWPORT}
           >
             <h2 className="text-3xl md:text-5xl font-bold text-foreground mb-4">
-              What's Your <span className="text-gradient-gold">Acceptance Score</span>?
+              Check your <span className="text-gradient-gold">job fit</span>
             </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Drop your job description and discover your real acceptance probability in seconds.
+              Paste a job description to start an AI-powered fit and ATS compatibility analysis. Results are estimates to help you improve your application, not predictions of an employer's decision.
             </p>
           </motion.div>
         </div>
@@ -97,20 +94,20 @@ export const AcceptancePredictorSection = () => {
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Shield className="w-3 h-3" /> Privacy First</span>
-                    <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> ATS-Compliant</span>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground sm:gap-4">
+                    <span className="flex items-center gap-1"><Shield className="w-3 h-3" /> Privacy-focused</span>
+                    <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> ATS-focused analysis</span>
                   </div>
                   <Button
                     variant="gold"
                     size="lg"
                     disabled={!jobDesc.trim()}
                     onClick={handleAnalyze}
-                    className="group"
+                    className="group w-full whitespace-normal sm:w-auto"
                   >
                     <Sparkles className="w-4 h-4 mr-2" />
-                    Calculate My Score
+                    Analyze job fit
                     <ArrowRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" />
                   </Button>
                 </div>
@@ -135,7 +132,7 @@ export const AcceptancePredictorSection = () => {
                     <Sparkles className="w-8 h-8 text-primary animate-pulse" />
                   </div>
                 </div>
-                <h3 className="text-xl font-semibold text-foreground mb-2">Calculating Acceptance Rate...</h3>
+                <h3 className="text-xl font-semibold text-foreground mb-2">Preparing your analysis...</h3>
                 <p className="text-sm text-muted-foreground">Analyzing ATS compatibility, keyword density, and role fit</p>
               </motion.div>
             )}
@@ -148,53 +145,25 @@ export const AcceptancePredictorSection = () => {
                 exit={{ opacity: 0, scale: 0.95 }}
                 className="bg-card border border-border rounded-2xl p-8 text-center relative overflow-hidden"
               >
-                {/* Score Dial */}
-                <div className="relative w-40 h-40 mx-auto mb-6">
-                  <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                    <circle cx="60" cy="60" r="52" fill="none" stroke="hsl(var(--muted))" strokeWidth="8" />
-                    <motion.circle
-                      cx="60" cy="60" r="52" fill="none"
-                      stroke="hsl(var(--primary))"
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={`${(score / 100) * 327} 327`}
-                      initial={{ strokeDasharray: '0 327' }}
-                      animate={{ strokeDasharray: `${(score / 100) * 327} 327` }}
-                      transition={{ duration: 1.5, ease: 'easeOut' }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-4xl font-bold text-gradient-gold">{score}%</span>
-                    <span className="text-xs text-muted-foreground">Acceptance</span>
-                  </div>
+                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
+                  <Sparkles className="h-8 w-8 text-primary" />
                 </div>
-
-                {/* Blurred preview of improvements */}
-                <div className="relative mb-6">
-                  <div className="space-y-2 filter blur-[6px] select-none pointer-events-none">
-                    <div className="bg-muted/30 rounded-lg p-3 text-left text-sm text-muted-foreground">
-                      🎯 Top Improvement: Add quantified results to your opening paragraph...
-                    </div>
-                    <div className="bg-muted/30 rounded-lg p-3 text-left text-sm text-muted-foreground">
-                      ⚡ ATS Keyword Gap: Missing 4 critical keywords that 89% of selected candidates use...
-                    </div>
-                    <div className="bg-muted/30 rounded-lg p-3 text-left text-sm text-muted-foreground">
-                      📊 Strategic Advice: Your tone is too passive for this company's culture...
-                    </div>
-                  </div>
-                  {/* Overlay CTA */}
-                  <div className="absolute inset-0 flex items-center justify-center bg-card/30 backdrop-blur-[1px] rounded-xl">
-                    <Button
-                      variant="gold"
-                      size="lg"
-                      onClick={handleReveal}
-                      className="group shadow-lg pulse-glow"
-                    >
-                      <Lock className="w-4 h-4 mr-2" />
-                      Reveal Full Analysis & Top 3 Improvements
-                      <ArrowRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" />
-                    </Button>
-                  </div>
+                <h3 className="mb-2 text-xl font-semibold text-foreground">Your job description is ready</h3>
+                <p className="mx-auto mb-6 max-w-md text-sm text-muted-foreground">
+                  Create a free account to run the AI-powered fit and ATS compatibility analysis against your CV.
+                  The analysis highlights keyword gaps and suggested improvements. It does not guarantee interviews or hiring outcomes.
+                </p>
+                <div className="mb-6 flex justify-center">
+                  <Button
+                    variant="gold"
+                    size="lg"
+                    onClick={handleReveal}
+                    className="group shadow-lg"
+                  >
+                    <Lock className="w-4 h-4 mr-2" />
+                    Create free account to run the analysis
+                    <ArrowRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" />
+                  </Button>
                 </div>
 
                 <button

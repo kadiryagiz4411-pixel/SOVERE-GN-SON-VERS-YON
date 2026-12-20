@@ -71,6 +71,8 @@ export const RankedCandidateSchema = CandidateSchema.extend({
   keyStrengths:     z.array(z.string()),
   missingSkills:    z.array(z.string()),
   recommendation:   z.enum(RECOMMENDATION_VALUES),
+  /** 'heuristic' = automatic keyword estimate, not produced by an AI model. Absent = AI scored. */
+  scoreSource:      z.enum(['ai', 'heuristic']).optional(),
 });
 
 // ── TypeScript types (inferred) ───────────────────────────────────────────────

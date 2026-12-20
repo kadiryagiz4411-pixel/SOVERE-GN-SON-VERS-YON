@@ -2,14 +2,14 @@
  * POST /api/proposal
  * Dashboard proposal generation on the same Vercel OpenAI path the extension uses.
  */
-import { preflight, jsonNoStore, readJsonBody } from './_lib/cors.js';
+import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota } from './_lib/guestQuota.js';
+import { runWithGate } from './_lib/aiGate.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -39,7 +39,10 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
-  const body = await readJsonBody<{
+  // Identity, guest quota, rate limits, body bounds and the credit reservation
+  // are enforced by the gate before any model call (server/_lib/aiGate.ts).
+  return runWithGate(req, { operation: 'proposal' }, async ({ body: rawBody }) => {
+  const body = rawBody as unknown as {
     jobDescription?: string;
     prompt?: string;
     pageText?: string;
@@ -58,12 +61,7 @@ async function handleRequest(req: Request): Promise<Response> {
       hourly_rate?: number | null;
     };
     customApiKey?: unknown;
-  }>(req);
-
-  const quota = inspectGuestQuota(req);
-  if (!quota.allowed) {
-    return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
-  }
+  };
 
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) {
@@ -124,13 +122,13 @@ ${jobDescription}`,
       proposalText: proposal,
       painPoint: sanitizeAiText(String(parsed.painPoint || '')),
       title: sanitizeAiText(String(parsed.title || '')),
-      ...guestPublicFields(quota),
-    }, 200, guestSuccessHeaders(req, quota));
+    });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
     console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
     return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
   }
+  });
 }
 
 const api = exposeApi(handleRequest);

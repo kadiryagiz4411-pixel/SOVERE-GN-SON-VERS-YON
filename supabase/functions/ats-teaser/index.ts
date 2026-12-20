@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
+import { rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,6 +47,12 @@ Deno.serve(async (req) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // The teaser is the free ATS preview (no credits, by design). When it runs on the platform
+    // key it is capped per account so it cannot be used as an open-ended proxy. A caller's own
+    // key costs the platform nothing and is not limited here.
+    const usesOwnKey = typeof body.customApiKey === "string" && body.customApiKey.trim().startsWith("sk-");
+    if (!usesOwnKey && rateLimited(`ats-teaser:${user.id}`, 30, 60 * 60_000)) return tooManyRequests();
 
     const keyResult = tryResolveEdgeOpenAIKey(body, corsHeaders);
     if ('response' in keyResult) return keyResult.response;

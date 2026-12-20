@@ -11,10 +11,10 @@ export const PricingSection = () => {
   const { planType } = usePlan();
 
   return (
-    <section id="pricing" className="pt-28 pb-24 bg-slate-950 relative overflow-visible scroll-mt-32">
+    <section id="pricing" className="pt-28 pb-24 bg-slate-950 relative overflow-x-hidden overflow-y-visible scroll-mt-32">
       {/* Background glow accents */}
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-80 h-80 bg-amber-500/8 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-0 left-1/4 h-96 w-96 max-w-[100vw] bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 h-80 w-80 max-w-[100vw] bg-amber-500/8 rounded-full blur-3xl pointer-events-none" />
 
       <div className="container mx-auto px-4 relative z-10">
         {/* Section header */}
@@ -29,7 +29,7 @@ export const PricingSection = () => {
             {t.pricing?.subtitle ?? 'From individual freelancers to enterprise hiring teams. Pick a plan and start drafting.'}
           </p>
           <p className="mt-3 text-xs text-slate-500 max-w-xl mx-auto">
-            Prices shown in USD. Subscriptions renew until cancelled. Digital services only. See the Refund Policy for the 14 day money back guarantee.
+            Prices shown in USD. Subscriptions renew automatically until cancelled. Digital services only. See the Refund Policy for the 14-day money-back guarantee.
           </p>
           <div className="mt-6 flex justify-center">
             <Link to="/demo">

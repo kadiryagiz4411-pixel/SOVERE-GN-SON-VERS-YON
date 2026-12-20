@@ -4,6 +4,8 @@ import { Clock, Copy, Check, Loader2, Mail, ChevronDown, ChevronUp } from 'lucid
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { postLiveFollowup } from '@/lib/liveGenerate';
+import { isTemplateFollowup } from '@/lib/followupSource';
+import { TemplateFallbackNotice } from '@/components/dashboard/TemplateFallbackNotice';
 
 interface FollowUpKitProps {
   proposal: string;
@@ -75,6 +77,8 @@ export const FollowUpKit = ({ proposal, jobDescription, plan }: FollowUpKitProps
   const [followUp7, setFollowUp7] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // True when the server returned canned template text instead of an AI result.
+  const [isTemplate, setIsTemplate] = useState(false);
 
   const handleGenerate = async () => {
     setIsGenerating(true);
@@ -97,6 +101,7 @@ export const FollowUpKit = ({ proposal, jobDescription, plan }: FollowUpKitProps
         toast.error(t.failed);
         return;
       }
+      setIsTemplate(isTemplateFollowup(live.data));
       setFollowUp3(day3);
       setFollowUp7(day7);
       setIsExpanded(true);
@@ -171,6 +176,7 @@ export const FollowUpKit = ({ proposal, jobDescription, plan }: FollowUpKitProps
 
       {isExpanded && (
         <div className="mt-3 space-y-3">
+          {isTemplate && <TemplateFallbackNotice />}
           {/* 3-day follow-up */}
           <div className="rounded-lg border border-border bg-muted/30 p-3">
             <div className="flex items-center justify-between mb-1">

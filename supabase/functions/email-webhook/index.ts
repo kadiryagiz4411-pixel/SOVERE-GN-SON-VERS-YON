@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { badRequest, cleanLabel, cleanTags, clientIp, rateLimited, tooManyRequests, validEmail } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,8 +13,19 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const body = await req.json();
-    const { event, email, tag, source, tags } = body;
+    // Public lead-capture endpoint (guest conversion forms). It is strictly limited: per-IP and
+    // per-address rate limits, validated and bounded input, and a single accepted event type.
+    if (rateLimited(`email-webhook:ip:${clientIp(req)}`, 20, 60_000)) return tooManyRequests();
+
+    const raw = await req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return badRequest("Invalid request body.");
+
+    const event = cleanLabel(raw.event);
+    const email = validEmail(raw.email) ? raw.email.trim().toLowerCase() : "";
+    const tag = cleanLabel(raw.tag);
+    const source = cleanLabel(raw.source);
+    const cleanedTags = cleanTags(raw.tags);
+    const tags = cleanedTags.length ? cleanedTags : undefined;
 
     if (!event || !email) {
       return new Response(JSON.stringify({ error: "Missing event or email" }), {
@@ -21,6 +33,15 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    // Only lead capture is supported. Other event types (for example organization invitations)
+    // are not delivered by this function and must not report success.
+    if (event !== "lead_created") {
+      return new Response(JSON.stringify({ success: false, error: "unsupported_event" }), {
+        status: 422,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (rateLimited(`email-webhook:email:${email}`, 3, 60 * 60_000)) return tooManyRequests();
 
     // Log the event for internal analytics
     console.log(`[email-webhook] event=${event} email=${email} tag=${tag || ""} source=${source || ""}`);

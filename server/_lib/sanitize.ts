@@ -26,7 +26,7 @@ const FORBIDDEN_AI_PATTERNS: Array<[RegExp, string]> = [
   [/\bautomated (?:solution|solutions|process|processes|workflow|workflows|system|systems)\b/gi, 'handled work'],
   [/\brobust (?:solution|solutions|platform|approach|framework)\b/gi, 'solid'],
   [/\bbeacon of\b/gi, 'sign of'],
-  [/\bnavigat(?:e|ing) (?:the |today['’]s |this )/gi, 'working through ']
+  [/\bnavigat(?:e|ing) (?:the |today['’]s |this )/gi, 'working through '],
   [/\bseamlessly\b/gi, 'smoothly'],
   [/game[- ]changer/gi, 'real improvement'],
   [/\bsynerg(?:y|ies|istic)\b/gi, 'fit'],

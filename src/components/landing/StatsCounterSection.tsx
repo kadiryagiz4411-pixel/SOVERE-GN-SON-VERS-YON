@@ -9,33 +9,33 @@ import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
 const translations = {
   en: {
     stats: [
-      { value: 12500, suffix: '+', label: 'Proposals Generated', icon: FileText },
-      { value: 4800, suffix: '+', label: 'Active Users', icon: Users },
-      { value: 67, suffix: '%', label: 'Avg. Acceptance Rate', icon: TrendingUp },
+      { value: 20, suffix: '', label: 'Credits per AI action', icon: FileText },
+      { value: 4, suffix: '', label: 'Subscription plans + Single Pass', icon: Users },
+      { value: 2, suffix: '', label: 'Free generations to start', icon: TrendingUp },
       { value: 50, suffix: '+', label: 'Languages Supported', icon: Globe },
     ],
   },
   tr: {
     stats: [
-      { value: 12500, suffix: '+', label: 'Oluşturulan Teklif', icon: FileText },
-      { value: 4800, suffix: '+', label: 'Aktif Kullanıcı', icon: Users },
-      { value: 67, suffix: '%', label: 'Ort. Kabul Oranı', icon: TrendingUp },
+      { value: 20, suffix: '', label: 'AI işlemi başına kredi', icon: FileText },
+      { value: 4, suffix: '', label: 'Abonelik planı + Single Pass', icon: Users },
+      { value: 2, suffix: '', label: 'Başlangıç için ücretsiz üretim', icon: TrendingUp },
       { value: 50, suffix: '+', label: 'Desteklenen Dil', icon: Globe },
     ],
   },
   de: {
     stats: [
-      { value: 12500, suffix: '+', label: 'Erstellte Angebote', icon: FileText },
-      { value: 4800, suffix: '+', label: 'Aktive Nutzer', icon: Users },
-      { value: 67, suffix: '%', label: 'Durchschn. Akzeptanzrate', icon: TrendingUp },
+      { value: 20, suffix: '', label: 'Credits pro KI-Aktion', icon: FileText },
+      { value: 4, suffix: '', label: 'Abo-Pläne + Single Pass', icon: Users },
+      { value: 2, suffix: '', label: 'Kostenlose Generierungen zum Start', icon: TrendingUp },
       { value: 50, suffix: '+', label: 'Unterstützte Sprachen', icon: Globe },
     ],
   },
   fr: {
     stats: [
-      { value: 12500, suffix: '+', label: 'Propositions générées', icon: FileText },
-      { value: 4800, suffix: '+', label: 'Utilisateurs actifs', icon: Users },
-      { value: 67, suffix: '%', label: "Taux d'acceptation moy.", icon: TrendingUp },
+      { value: 20, suffix: '', label: "Crédits par action IA", icon: FileText },
+      { value: 4, suffix: '', label: 'Plans d\'abonnement + Single Pass', icon: Users },
+      { value: 2, suffix: '', label: 'Générations gratuites pour commencer', icon: TrendingUp },
       { value: 50, suffix: '+', label: 'Langues supportées', icon: Globe },
     ],
   },

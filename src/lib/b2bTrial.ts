@@ -1,3 +1,4 @@
+import { isLapsedStatus } from '@/lib/subscriptionStatus';
 import { OWNER_EMAIL, isOwnerEmail, isSuperAdminUser } from '@/lib/superadmin';
 import { createCheckout } from '@/config/plans';
 import { sanitizeCheckoutUrl } from '@/lib/checkout';
@@ -16,8 +17,11 @@ export const B2B_ENTERPRISE_ROUTES = [
 
 export const APPSUMO_UPSELL_DISMISS_KEY = 'sovereign.appsumo.upsell.hiddenUntil';
 
+/** Enterprise upgrade prompts check out annually; any price shown next to them must be the annual total. */
+export const ENTERPRISE_CHECKOUT_CYCLE = 'yearly' as const;
+
 export function enterpriseCheckoutUrl(): string {
-  const yearly = createCheckout('enterprise', 'yearly');
+  const yearly = createCheckout('enterprise', ENTERPRISE_CHECKOUT_CYCLE);
   if (yearly && yearly !== '#') return sanitizeCheckoutUrl(yearly);
   return sanitizeCheckoutUrl(createCheckout('enterprise', 'monthly'));
 }
@@ -70,6 +74,7 @@ export type TrialProfileSlice = {
   has_used_trial?: boolean | null;
   trial_claimed?: boolean | null;
   b2b_subscription_status?: string | null;
+  subscription_status?: string | null;
   appsumo_plan?: string | null;
   appsumo_tier?: number | null;
   plan_type?: string | null;
@@ -138,7 +143,12 @@ export function resolveB2BAccess(input: {
     planBlob.includes('b2b_enterprise') ||
     input.profile?.b2b_access === true;
 
-  const hasEnterpriseAccess = isSuperAdmin || paid || liveTrial || planTypeIsEnterprise;
+  // Canceled / past_due / unpaid / expired subscriptions keep no B2B access through the plan name.
+  // Same rule as the server (server/_lib/subscriptionPolicy.ts). A scheduled cancellation is still active.
+  const lapsed =
+    !isSuperAdmin &&
+    (isLapsedStatus(statusRaw) || isLapsedStatus(input.profile?.subscription_status));
+  const hasEnterpriseAccess = isSuperAdmin || (!lapsed && (paid || liveTrial || planTypeIsEnterprise));
   const trialExpiredUnpaid =
     !isSuperAdmin &&
     !paid &&

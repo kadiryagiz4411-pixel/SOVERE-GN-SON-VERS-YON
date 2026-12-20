@@ -190,7 +190,8 @@ export interface AuditRecord {
   verdict: string;
   xai_reason: string;
   evaluated_at: string;
-  data_retention_days: number;
+  /** No automatic deletion is implemented, so no retention period is stated. */
+  data_retention_days: number | null;
   legal_basis: string;
 }
 
@@ -210,7 +211,7 @@ export function buildAuditRecord(params: {
     verdict: params.verdict,
     xai_reason: params.xaiReason,
     evaluated_at: new Date().toISOString(),
-    data_retention_days: 365,
+    data_retention_days: null,
     legal_basis: "Legitimate interest in talent acquisition (GDPR Art. 6(1)(f)). Candidate can request data deletion under Art. 17.",
   };
 }

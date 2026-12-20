@@ -4,6 +4,8 @@
  * but AppSumo is not an active product (no redemption, no license helpers).
  */
 
+import { isLapsedStatus } from '@/lib/subscriptionStatus';
+
 export type AppSumoFeature =
   | 'ats_optimize'
   | 'single_pitch'
@@ -21,6 +23,12 @@ export const APPSUMO_STACK_LIMITS = {
 export const MAX_APPSUMO_CODES = 0;
 
 function saasFeatureRank(row: Record<string, unknown>): number {
+  // A canceled / past_due / unpaid / expired subscription keeps no plan features (same rule as the server,
+  // server/_lib/subscriptionPolicy.ts). An explicit BYOK unlock and Single Pass credits still count.
+  if (isLapsedStatus(row.subscription_status as string | null) || isLapsedStatus(row.b2b_subscription_status as string | null)) {
+    if (row.byok_unlocked === true) return 3;
+    return Number(row.single_pass_credits || 0) > 0 ? 1 : 0;
+  }
   const raw = String(
     row.plan_type ?? row.subscription_tier ?? row.subscription_plan ?? row.plan_tier ?? '',
   ).toLowerCase().replace(/[\s-]/g, '_');

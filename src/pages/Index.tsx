@@ -14,7 +14,6 @@ import { HowItWorksSection } from '@/components/landing/HowItWorksSection';
 import { FeaturesSection } from '@/components/landing/FeaturesSection';
 import { CVOptimizerSection } from '@/components/landing/CVOptimizerSection';
 import { PlanShowcaseSection } from '@/components/landing/PlanShowcaseSection';
-import { ReviewsSection } from '@/components/landing/ReviewsSection';
 import { PricingSection } from '@/components/landing/PricingSection';
 import { ExtensionDownloadSection } from '@/components/landing/ExtensionDownloadSection';
 import { FaqSection } from '@/components/landing/FaqSection';
@@ -22,6 +21,7 @@ import { FreelancePlatformSection } from '@/components/landing/FreelancePlatform
 import { AnimatedSection } from '@/components/landing/AnimatedSection';
 import { useSession } from '@/contexts/SessionContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
 
 const Index = () => {
   const [searchParams] = useSearchParams();
@@ -31,6 +31,12 @@ const Index = () => {
   const { user, sessionReady } = useSession();
 
   useEffect(() => {
+    // Recovery links must open Reset Password even if a session already exists.
+    if (hasPasswordRecoveryPending()) {
+      navigate(passwordRecoveryPath(), { replace: true });
+      return;
+    }
+
     // Redirect paid-traffic ads to the signup page with UTM params preserved.
     const hasAdParams =
       searchParams.get('utm_source') ||
@@ -96,9 +102,6 @@ const Index = () => {
           </AnimatedSection>
           <AnimatedSection delay={0.1}>
             <PlanShowcaseSection />
-          </AnimatedSection>
-          <AnimatedSection delay={0.1}>
-            <ReviewsSection />
           </AnimatedSection>
           <AnimatedSection delay={0.1}>
             <ExtensionDownloadSection />

@@ -12,6 +12,7 @@ import opportunities from '../server/opportunities.js';
 import proposal from '../server/proposal.js';
 import batchEvaluate from '../server/batch/evaluate.js';
 import billingCheckout from '../server/billing/checkout.js';
+import billingPortal from '../server/billing/portal.js';
 import billingStatus from '../server/billing/status.js';
 import billingWebhook from '../server/billing/webhook.js';
 import extensionAutoFill from '../server/extension/auto-fill-payload.js';
@@ -38,6 +39,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/proposal': proposal,
   '/api/batch/evaluate': batchEvaluate,
   '/api/billing/checkout': billingCheckout,
+  '/api/billing/portal': billingPortal,
   '/api/billing/status': billingStatus,
   '/api/billing/webhook': billingWebhook,
   '/api/extension/auto-fill-payload': extensionAutoFill,

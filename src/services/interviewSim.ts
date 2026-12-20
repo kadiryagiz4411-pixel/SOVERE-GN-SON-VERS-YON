@@ -1,5 +1,3 @@
-import { invokeEdgeJson } from '@/lib/edgeFunctions';
-
 export interface InterviewQuestion {
   id: string;
   type: 'behavioral' | 'technical';
@@ -39,15 +37,19 @@ export function generateLocalQuestions(cvText: string, jobDescription: string): 
   ];
 }
 
+/**
+ * Interview questions.
+ *
+ * The Interview Simulator is an Elite entitlement. AI-written questions used to
+ * come from the legacy `generate-proposal` Edge Function, which charges with the
+ * older non-atomic logic and is not a ledger-protected path for this operation,
+ * so it is no longer called. No verified Vercel endpoint supports interview
+ * questions yet, so the session uses the built-in deterministic questions
+ * (`generateLocalQuestions`). These are NOT AI output and the UI says so
+ * (INTERVIEW_AI_UNAVAILABLE_NOTICE). Answer scoring was always local.
+ */
 export async function generateInterviewQuestions(cvText: string, jobDescription: string): Promise<InterviewQuestion[]> {
-  const fallback = generateLocalQuestions(cvText, jobDescription);
-  const result = await invokeEdgeJson<{ questions?: InterviewQuestion[] }>('generate-proposal', {
-    mode: 'interview_sim',
-    cvText,
-    jobDescription,
-  });
-  if (result.data?.questions?.length) return result.data.questions;
-  return fallback;
+  return generateLocalQuestions(cvText, jobDescription);
 }
 
 export function scoreAnswer(answer: string, question: InterviewQuestion, jobDescription: string): InterviewFeedback {

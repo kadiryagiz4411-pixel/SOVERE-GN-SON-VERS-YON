@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   assertActionCredits,
@@ -225,6 +226,8 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 }
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "generate-proposal");
   if (req.method === "OPTIONS") {
     return corsPreflight();
   }
@@ -333,7 +336,7 @@ Deno.serve(async (req) => {
           error: "Daily limit reached",
           limit: DAILY_LIMIT,
           used: currentUsage,
-          upgradeMessage: "Upgrade to Pro for unlimited proposals!"
+          upgradeMessage: "Upgrade to Pro for 2,500 monthly credits!"
         }),
         { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );

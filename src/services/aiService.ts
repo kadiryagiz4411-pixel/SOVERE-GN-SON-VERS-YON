@@ -25,7 +25,7 @@ import {
   aiNotConfiguredMessage,
 } from '@/lib/apiKeyResolver';
 import { messageForOpenAIStatus, toastOpenAIFailure } from '@/lib/openaiErrors';
-import { HUMAN_SAMPLING, PROPOSAL_CLOSER_RULES, CV_WRITER_RULES } from '@/lib/ai/humanVoice';
+import { HUMAN_SAMPLING, CV_WRITER_RULES } from '@/lib/ai/humanVoice';
 import { sanitizeAiText } from '@/lib/ai/sanitizer';
 
 // ─── Configuration ────────────────────────────────────────────────────────────
@@ -314,11 +314,8 @@ export async function runFullPipeline(input: AISynthesisInput): Promise<{
 
 // ─── Sovereign Core-Generation Wrapper ───────────────────────────────────────
 
-import { invokeEdgeJson, invokeCvFunction, EDGE_FUNCTIONS } from '@/lib/edgeFunctions';
-import { postLiveCv, postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
-
-const FALLBACK_CONTENT =
-  'Service is currently experiencing high load. Please try again in a few moments.';
+import { invokeCvFunction } from '@/lib/edgeFunctions';
+import { runPaidProposal, PAID_OPERATION_MESSAGES } from '@/lib/paidOperations';
 
 export interface SovereignGeneratePayload {
   /** Authenticated user ID (used for server-side credit deduction). */
@@ -333,391 +330,57 @@ export interface SovereignGeneratePayload {
 
 export interface SovereignGenerateResult {
   success: boolean;
-  /** True when the primary call failed and a safe fallback message was returned. */
+  /** Always false: paid operations have no fallback path (kept for caller compatibility). */
   fallback: boolean;
-  /** Raw edge-function response on success. */
+  /** Raw verified-API response on success. */
   data?: unknown;
-  /** Human-readable fallback copy shown directly in the UI. */
+  /** Human-readable error message on failure. */
   content?: string;
   /** Machine-readable error for logging. */
   error?: string;
 }
 
-// ─── Client-side CV Generation Fallback ─────────────────────────────────────
+// Paid CV generation and proposal fallbacks (Edge Function / browser OpenAI) were removed in Phase 1.1.
 
-export interface CVFallbackInput {
-  /** Generation mode — controls which system prompt and content structure to use. */
-  mode: 'generate' | 'generate-from-text' | 'optimize';
-  /** Free-text CV input (used by generate-from-text and optimize modes). */
-  existingCvText?: string;
-  /** Structured form data for full-form mode. */
-  formData?: {
-    fullName?: string;
-    email?: string;
-    phone?: string;
-    location?: string;
-    summary?: string;
-    experience?: string;
-    education?: string;
-    skills?: string;
-    certifications?: string;
-  };
-  targetRole?: string;
-  targetCompany?: string;
-  jobDescription?: string;
-  outputLanguage?: string;
-}
+// The browser-side ATS fallback (direct OpenAI call after a refused ats-teaser request) was removed.
 
 /**
- * Client-side CV generation fallback — triggered when the Supabase Edge Function
- * returns 401, 402, 500, or a network error AND the user has a BYOK key or
- * VITE_OPENAI_API_KEY is configured.
+ * Resilient wrapper for Sovereign's paid core generation (proposal / CV).
  *
- * Generates a professional CV directly in the browser via OpenAI API.
- * Returns null when no API key is available.
- */
-export async function generateCVFallback(input: CVFallbackInput): Promise<string | null> {
-  const live = await postLiveCv({
-    mode: input.mode,
-    existingCvText: input.existingCvText,
-    targetRole: input.targetRole,
-    targetCompany: input.targetCompany,
-    jobDescription: input.jobDescription,
-    outputLanguage: input.outputLanguage,
-    formData: input.formData,
-  });
-  const liveCv = readGeneratedText(live.data, ['cv', 'proposal', 'proposalText']);
-  if (live.ok && liveCv) return liveCv;
-
-  const key = getActiveApiKey();
-  if (!key) {
-    return null;
-  }
-
-  const langNote = input.outputLanguage && input.outputLanguage !== 'en'
-    ? `Write the ENTIRE CV in the language with ISO code "${input.outputLanguage}". Do NOT use English.`
-    : 'Write in professional English.';
-
-  let systemPrompt: string;
-  let userPrompt: string;
-
-  if (input.mode === 'optimize' && input.existingCvText) {
-    systemPrompt =
-      CV_WRITER_RULES +
-      ' Return ONLY the CV text. No commentary, no markdown dividers. ' +
-      langNote;
-
-    userPrompt = `EXISTING CV:\n${input.existingCvText.slice(0, 4000)}` +
-      (input.targetRole ? `\n\nTARGET ROLE: ${input.targetRole}` : '') +
-      (input.jobDescription ? `\n\nJOB DESCRIPTION:\n${input.jobDescription.slice(0, 1500)}` : '');
-
-  } else if (input.mode === 'generate-from-text' && input.existingCvText) {
-    systemPrompt =
-      CV_WRITER_RULES +
-      ' CAPS section titles on their own line. No markdown dividers. Return ONLY the CV text. ' +
-      langNote;
-
-    userPrompt = `BACKGROUND DESCRIPTION:\n${input.existingCvText.slice(0, 4000)}` +
-      (input.targetRole ? `\n\nTARGET ROLE: ${input.targetRole}` : '') +
-      (input.targetCompany ? `\nTARGET COMPANY: ${input.targetCompany}` : '') +
-      (input.jobDescription ? `\n\nJOB DESCRIPTION:\n${input.jobDescription.slice(0, 1500)}` : '');
-
-  } else if (input.mode === 'generate' && input.formData) {
-    const fd = input.formData;
-    systemPrompt =
-      CV_WRITER_RULES +
-      ' CAPS section titles. No markdown dividers. Return ONLY the CV text. ' +
-      langNote;
-
-    userPrompt = [
-      fd.fullName   ? `NAME: ${fd.fullName}` : '',
-      fd.email      ? `EMAIL: ${fd.email}` : '',
-      fd.phone      ? `PHONE: ${fd.phone}` : '',
-      fd.location   ? `LOCATION: ${fd.location}` : '',
-      input.targetRole    ? `TARGET ROLE: ${input.targetRole}` : '',
-      input.targetCompany ? `TARGET COMPANY: ${input.targetCompany}` : '',
-      fd.summary    ? `\nSUMMARY:\n${fd.summary}` : '',
-      fd.experience ? `\nEXPERIENCE:\n${fd.experience.slice(0, 2000)}` : '',
-      fd.education  ? `\nEDUCATION:\n${fd.education}` : '',
-      fd.skills     ? `\nSKILLS: ${fd.skills}` : '',
-      fd.certifications ? `\nCERTIFICATIONS: ${fd.certifications}` : '',
-      input.jobDescription ? `\n\nTARGET JOB DESCRIPTION:\n${input.jobDescription.slice(0, 1500)}` : '',
-    ].filter(Boolean).join('\n');
-
-  } else {
-    // Fallback-of-fallback: generate from whatever text is available.
-    const anyText = input.existingCvText || Object.values(input.formData ?? {}).join(' ');
-    if (!anyText.trim()) return null;
-    systemPrompt = CV_WRITER_RULES + ' Return only CV text. No markdown dividers. ' + langNote;
-    userPrompt = anyText.slice(0, 4000);
-  }
-
-  try {
-    const result = await callOpenAI(
-      'gpt-4o-mini',
-      [
-        { role: 'system', content: systemPrompt },
-        { role: 'user',   content: userPrompt },
-      ],
-      1200,
-      HUMAN_SAMPLING,
-    );
-    return sanitizeAiText(result || '') || null;
-  } catch (err) {
-    console.error('[SOVEREIGN_ERR] generateCVFallback failed:', err instanceof Error ? err.message : err);
-    return null;
-  }
-}
-
-// ─── Client-side ATS Score Fallback ─────────────────────────────────────────
-
-export interface ATSFallbackResult {
-  ats_score: number;
-  visible_flaws: string[];
-  hidden_flaws_count: number;
-  total_flaws: number;
-  top_strength: string;
-}
-
-/**
- * Client-side ATS analysis fallback — used when the ats-teaser / optimize-cv
- * edge functions are unavailable.
- * Returns null when no API key is available.
- */
-export async function generateATSFallback(
-  cvText: string,
-  jobDescription?: string,
-  outputLanguage?: string,
-): Promise<ATSFallbackResult | null> {
-  const key = getActiveApiKey();
-  if (!key) {
-    toast.error("AI Servisi Yanıt Vermedi - Lütfen API Anahtarınızı ve Kotanızı Kontrol Edin", {
-      id: 'sovereign-no-api-key',
-      duration: 8000,
-    });
-    return null;
-  }
-
-  const langNote = outputLanguage && outputLanguage !== 'en'
-    ? `Respond in the language with ISO code "${outputLanguage}".`
-    : 'Respond in English.';
-
-  const systemPrompt =
-    'You are an expert ATS (Applicant Tracking System) analyst. ' +
-    'Analyse the provided CV and return a JSON object with ATS score and improvement areas. ' +
-    'Return ONLY valid JSON. No markdown fences. ' +
-    langNote;
-
-  const userPrompt = `Analyse this CV for ATS compatibility and return JSON with these exact keys:
-{
-  "ats_score": 72,
-  "visible_flaws": ["flaw 1", "flaw 2", "flaw 3"],
-  "hidden_flaws_count": 4,
-  "total_flaws": 7,
-  "top_strength": "one sentence about the strongest section"
-}
-
-CV TEXT:
-${cvText.slice(0, 3000)}
-${jobDescription ? `\nTARGET JOB DESCRIPTION:\n${jobDescription.slice(0, 1000)}` : ''}`;
-
-  try {
-    const raw = await callOpenAI(
-      'gpt-4o-mini',
-      [
-        { role: 'system', content: systemPrompt },
-        { role: 'user',   content: userPrompt },
-      ],
-      600,
-    );
-    try {
-      const parsed = JSON.parse(raw.replace(/```json\n?|```/g, '').trim());
-      return parsed as ATSFallbackResult;
-    } catch {
-      return null;
-    }
-  } catch (err) {
-    console.error('[SOVEREIGN_ERR] generateATSFallback failed:', err instanceof Error ? err.message : err);
-    return null;
-  }
-}
-
-/**
- * Client-side proposal fallback — used when the Supabase Edge Function is
- * unreachable (network error, CORS, cold start timeout, misconfiguration).
- *
- * Requires VITE_OPENAI_API_KEY to be set (BYOK or admin-configured key).
- * Returns null when no API key is available so the caller can fall through
- * to its own error UX.
- */
-export async function generateProposalFallback(
-  jobDescription: string,
-  profile?: {
-    skills?: string[] | null;
-    experience?: string | null;
-    hourly_rate?: number | null;
-  } | null,
-  profession?: string,
-): Promise<string | null> {
-  const live = await postLiveProposal({
-    jobDescription,
-    userProfile: profile || undefined,
-    customProfession: profession,
-  });
-  const liveText = readGeneratedText(live.data, ['proposal', 'proposalText', 'text']);
-  if (live.ok && liveText) return liveText;
-
-  const key = getActiveApiKey();
-  if (!key) {
-    return null;
-  }
-
-  const skillsList = (profile?.skills ?? []).slice(0, 12).join(', ') || 'Not specified';
-  const experience = (profile?.experience ?? '').slice(0, 500) || 'Not specified';
-
-  // Dynamic system prompt: adapt tone & terminology to the user's profession.
-  const professionLine = profession?.trim()
-    ? `You work as a ${profession.trim()}. Write in that field's language.`
-    : 'You are the freelancer writing this pitch yourself.';
-
-  const systemPrompt =
-    professionLine +
-    '\n' +
-    PROPOSAL_CLOSER_RULES +
-    '\nFirst sentence names the bottleneck. Then proof. Then a tactical checklist. Then a 10-minute call close.';
-
-  const userPrompt = `Write an aggressive, high-converting proposal I can send immediately.
-
-JOB / CLIENT BRIEF:
-${jobDescription.slice(0, 2500)}
-
-CANDIDATE:
-${profession ? `- Profession: ${profession}` : ''}
-- Skills: ${skillsList}
-- Experience: ${experience}
-${profile?.hourly_rate ? `- Rate: $${profile.hourly_rate}/hr` : ''}
-
-Ban: I am excited to apply, Dear Hiring Manager, as a seasoned, looking forward to hearing from you.
-Use only the brief and this profile. Do not invent tools or results.`;
-
-  try {
-    const result = await callOpenAI(
-      'gpt-4o-mini',
-      [
-        { role: 'system', content: systemPrompt },
-        { role: 'user',   content: userPrompt },
-      ],
-      900,
-      HUMAN_SAMPLING,
-    );
-    return sanitizeAiText(result || '') || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Unified resilient wrapper for Sovereign's core generation functions.
- *
- * Primary:   Supabase Edge Function (generate-proposal / generate-cv).
- * Secondary: Client-side OpenAI call via generateProposalFallback() when the
- *            edge function fails AND VITE_OPENAI_API_KEY is configured.
- * Final:     Safe fallback message so the UI never white-screens.
+ * One request to the verified Vercel API (/api/proposal or /api/generate-cv),
+ * which authenticates the caller and reserves/settles credits on the server.
+ * When that request fails for any reason (401, 402, 409, 429, 5xx, timeout,
+ * network) the operation stops and a failure is returned: there is no Edge
+ * Function fallback, no browser-side OpenAI call and no retry with a new
+ * request id.
  */
 export async function generateSovereignContent(
   payload: SovereignGeneratePayload,
 ): Promise<SovereignGenerateResult> {
   try {
-    if (payload.type === 'cv') {
-      const { userId: _u, prompt, type: _t, ...rest } = payload;
+    const { userId: _u, prompt, type, ...rest } = payload;
+
+    if (type === 'cv') {
       const result = await invokeCvFunction<{ cv?: string; error?: string }>({
         mode: 'generate-from-text',
         existingCvText: prompt,
         ...rest,
       });
-
-      // ── CV client-side fallback ──────────────────────────────────────────────
-      // If the edge function fails for ANY reason (401/402/network/500), try to
-      // generate the CV directly via OpenAI using the BYOK/admin API key.
-      if (result.error || !result.data || !(result.data as any)?.cv) {
-        const shouldFallback = result.status === 401
-          || result.status === 402
-          || result.status === 500
-          || result.status === 0       // network error
-          || result.status === 404;    // function not deployed
-
-        if (shouldFallback) {
-          console.warn(`[generateSovereignContent:cv] edge failed (${result.status}) — trying client-side CV fallback.`);
-          const fallbackCV = await generateCVFallback({
-            mode: (rest as any).mode ?? 'generate-from-text',
-            existingCvText: prompt,
-            targetRole:   (rest as any).targetRole,
-            targetCompany: (rest as any).targetCompany,
-            jobDescription: (rest as any).jobDescription,
-            outputLanguage: (rest as any).outputLanguage,
-            formData:     (rest as any).formData,
-          });
-          if (fallbackCV) {
-            console.info('[generateSovereignContent:cv] client-side CV fallback succeeded.');
-            return { success: true, fallback: true, data: { cv: fallbackCV } };
-          }
-        }
-
-        console.error('[generateSovereignContent:cv] both edge and fallback failed', result.error, result.status);
-        return { success: false, fallback: true, content: FALLBACK_CONTENT, error: result.error ?? 'Unknown error' };
+      const cv = (result.data as { cv?: string } | null)?.cv;
+      if (result.error || !result.data || !cv) {
+        const message = result.error ?? PAID_OPERATION_MESSAGES.empty;
+        console.error('[generateSovereignContent:cv] verified API failed; no fallback is attempted', result.status);
+        return { success: false, fallback: false, content: message, error: message };
       }
-      const cvText = sanitizeAiText(String((result.data as { cv?: string }).cv || ''));
+      const cvText = sanitizeAiText(String(cv));
       return { success: true, fallback: false, data: { ...(result.data as object), cv: cvText } };
     }
 
-    // type === 'proposal' — live Vercel /api/proposal first, then edge
-    const { userId: _u, prompt, type: _t, ...rest } = payload;
-    const live = await postLiveProposal({ jobDescription: prompt, ...rest });
-    const liveText = sanitizeAiText(readGeneratedText(live.data, ['proposal', 'proposalText', 'text']));
-    if (live.ok && liveText) {
-      return { success: true, fallback: false, data: { proposal: liveText } };
-    }
-
-    const result = await invokeEdgeJson<{ proposal?: string; error?: string }>(
-      EDGE_FUNCTIONS.proposal,
-      { jobDescription: prompt, ...rest },
-    );
-    const edgeText = sanitizeAiText(readGeneratedText(result.data, ['proposal', 'proposalText', 'text']));
-    if (!result.error && edgeText) {
-      return { success: true, fallback: false, data: { ...(result.data as object), proposal: edgeText } };
-    }
-
-    // Edge function failed — try client-side OpenAI fallback
-    console.warn('[generateSovereignContent:proposal] edge failed, trying client fallback', result.error);
-    const fallbackText = sanitizeAiText(await generateProposalFallback(prompt) || '');
-    if (fallbackText) {
-      return { success: true, fallback: false, data: { proposal: fallbackText } };
-    }
-
-    // Both paths failed
-    console.error('[generateSovereignContent:proposal] both paths failed', result.error);
-    return { success: false, fallback: true, content: FALLBACK_CONTENT, error: result.error ?? 'Unknown error' };
-
+    const { text, data } = await runPaidProposal({ jobDescription: prompt, ...rest });
+    return { success: true, fallback: false, data: { ...data, proposal: sanitizeAiText(text) } };
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.error('[SOVEREIGN_ERR] generateSovereignContent — unexpected exception:', errMsg, err);
-
-    // Last-chance client-side fallback for proposal type
-    if (payload.type === 'proposal') {
-      const fallbackText = await generateProposalFallback(payload.prompt).catch((fbErr) => {
-        console.error('[SOVEREIGN_ERR] generateProposalFallback — client fallback also failed:', fbErr instanceof Error ? fbErr.message : fbErr);
-        return null;
-      });
-      if (fallbackText) {
-        return { success: true, fallback: false, data: { proposal: fallbackText } };
-      }
-    }
-
-    return {
-      success: false,
-      fallback: true,
-      content: FALLBACK_CONTENT,
-      error: errMsg,
-    };
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[generateSovereignContent] verified API failed; no fallback is attempted', message);
+    return { success: false, fallback: false, content: message, error: message };
   }
 }

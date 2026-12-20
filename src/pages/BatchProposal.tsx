@@ -31,6 +31,8 @@ import { toast } from 'sonner';
 import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
 import {
   runBatchProposals,
+  isBatchProposalsAvailable,
+  BATCH_PROPOSALS_UNAVAILABLE_MESSAGE,
   downloadBatchCsv,
   exportBatchToCsv,
   type BatchJob,
@@ -212,7 +214,9 @@ export default function BatchProposal() {
 
   const jdCount = parseJds(rawInput).length;
   const estimatedCost = jdCount * COST_PER_ITEM;
+  // Display hint only. It never authorises anything: the server decides.
   const canAfford = remainingCredits >= estimatedCost;
+  const batchAvailable = isBatchProposalsAvailable();
 
   // ── File upload handler ─────────────────────────────────────────────────────
 
@@ -236,6 +240,13 @@ export default function BatchProposal() {
   // ── Run batch ───────────────────────────────────────────────────────────────
 
   const handleRun = async () => {
+    // Fail closed: batch generation has no verified server endpoint yet. Checked
+    // before anything is cleared so existing results and the input are kept.
+    if (!batchAvailable) {
+      setError(BATCH_PROPOSALS_UNAVAILABLE_MESSAGE);
+      toast.error(BATCH_PROPOSALS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     // Auth guard — re-confirm session is live before hitting the edge function.
     const { data: { session: liveSession } } = await supabase.auth.getSession();
     const effectiveBatchUser = user ?? liveSession?.user ?? null;
@@ -290,6 +301,10 @@ export default function BatchProposal() {
   // ── Retry a single failed job ───────────────────────────────────────────────
 
   const handleRetryJob = useCallback(async (failedJob: BatchJob) => {
+    if (!isBatchProposalsAvailable()) {
+      toast.error(BATCH_PROPOSALS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const { data: { session: retrySession } } = await supabase.auth.getSession();
     const retryUser = user ?? retrySession?.user ?? null;
     console.log('[Auth Check]', { component: 'BatchProposal.handleRetryJob', userId: retryUser?.id, hasSession: !!retrySession });
@@ -334,6 +349,10 @@ export default function BatchProposal() {
   // ── Retry all failed jobs ───────────────────────────────────────────────────
 
   const handleRetryAllFailed = useCallback(async () => {
+    if (!isBatchProposalsAvailable()) {
+      toast.error(BATCH_PROPOSALS_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const { data: { session: retryAllSession } } = await supabase.auth.getSession();
     const retryAllUser = user ?? retryAllSession?.user ?? null;
     console.log('[Auth Check]', { component: 'BatchProposal.handleRetryAllFailed', userId: retryAllUser?.id, hasSession: !!retryAllSession });
@@ -560,8 +579,15 @@ export default function BatchProposal() {
                 disabled={running}
               />
 
+              {!batchAvailable && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 flex items-start gap-3 text-sm">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <p className="text-amber-300">{BATCH_PROPOSALS_UNAVAILABLE_MESSAGE}</p>
+                </div>
+              )}
+
               {/* Credit / BYOK hint */}
-              {jdCount > 0 && (
+              {batchAvailable && jdCount > 0 && (
                 <div className={cn(
                   'rounded-xl border px-4 py-3 flex items-start gap-3 text-sm',
                   canAfford
@@ -603,7 +629,7 @@ export default function BatchProposal() {
                 )}
                 <Button
                   onClick={handleRun}
-                  disabled={running || jdCount === 0}
+                  disabled={running || jdCount === 0 || !batchAvailable}
                   className="gap-2 bg-primary hover:bg-primary/90 min-w-[160px]"
                 >
                   {running ? (

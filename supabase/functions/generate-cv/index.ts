@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { parseLLMJson } from "../_shared/llmJson.ts";
 import {
@@ -48,6 +49,8 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 }
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "generate-cv");
   if (req.method === "OPTIONS") {
     return corsPreflight();
   }

@@ -180,15 +180,15 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
   UNLIMITED_CV_OPTIMIZE: {
     featureKey:  'UNLIMITED_CV_OPTIMIZE',
     minTier:     'pro',
-    title:       'Unlimited CV Optimizations',
-    description: 'Unlimited tailored CV optimizations with no monthly cap.',
+    title:       'High-Volume CV Optimizations',
+    description: 'Tailored CV optimizations, limited only by your monthly credits (20 credits per action).',
     upgradeHint: upgradeHint('pro'),
   },
   UNLIMITED_COVER_LETTER: {
     featureKey:  'UNLIMITED_COVER_LETTER',
     minTier:     'pro',
-    title:       'Unlimited Cover Letters',
-    description: 'Generate as many custom cover letters as you need.',
+    title:       'High-Volume Cover Letters',
+    description: 'Generate custom cover letters from your monthly credits (20 credits per action).',
     upgradeHint: upgradeHint('pro'),
   },
   PREMIUM_TEMPLATES: {

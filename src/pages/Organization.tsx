@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { SELLER_PROFILE } from '@/config/legal';
 import { useNavigate } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import {
   Shield, Crown, ChevronDown, ChevronUp, ArrowLeft, AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BULK_INVITE_UNAVAILABLE_MESSAGE } from '@/lib/paidOperations';
 import { asIcon } from '@/lib/safeIcon';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -73,7 +75,6 @@ const Organization = () => {
   const [copiedKey, setCopiedKey] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [bulkEmails, setBulkEmails] = useState('');
-  const [sendingInvites, setSendingInvites] = useState(false);
   const [sortField, setSortField] = useState<keyof OrgMember>('joined_at');
   const [sortAsc, setSortAsc] = useState(false);
   const [brandingUrl, setBrandingUrl] = useState('');
@@ -278,26 +279,9 @@ const Organization = () => {
     const emails = bulkEmails.split(/[\n,;]+/).map(e => e.trim()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
     if (emails.length === 0) { toast.error('Enter at least one valid email address.'); return; }
     if (!org) return;
-    setSendingInvites(true);
-    try {
-      // For each email, call the email-webhook edge function to send invite
-      await Promise.allSettled(emails.map(email =>
-        supabase.functions.invoke('email-webhook', {
-          body: {
-            event: 'org_invite',
-            email,
-            org_name: org.name,
-            license_key: org.license_key,
-          },
-        })
-      ));
-      toast.success(`Invites sent to ${emails.length} email${emails.length > 1 ? 's' : ''}!`);
-      setBulkEmails('');
-    } catch {
-      toast.error('Some invites may have failed. Check your edge function logs.');
-    } finally {
-      setSendingInvites(false);
-    }
+    // No email delivery service is connected, and the function that used to be called here only
+    // stored a marketing lead, so "invites sent" was never true. Say so instead of pretending.
+    toast.error(BULK_INVITE_UNAVAILABLE_MESSAGE);
   };
 
   const handleCSVUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -383,8 +367,8 @@ const Organization = () => {
               </div>
               <p className="text-xs text-muted-foreground">
                 Need help?{' '}
-                <a href="mailto:support@sovereignapp.pro" className="text-primary hover:underline">
-                  support@sovereignapp.pro
+                <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-primary hover:underline">
+                  {SELLER_PROFILE.supportEmail}
                 </a>
               </p>
             </>
@@ -411,7 +395,7 @@ const Organization = () => {
               </div>
               <p className="text-xs text-muted-foreground">
                 Already purchased?{' '}
-                <a href="mailto:support@sovereignapp.pro" className="text-primary hover:underline">
+                <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-primary hover:underline">
                   Contact support
                 </a>{' '}
                 to get your organization linked.
@@ -665,9 +649,12 @@ const Organization = () => {
             <p className="text-xs text-muted-foreground">
               {bulkEmails.split(/[\n,;]+/).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())).length} valid emails detected
             </p>
-            <Button variant="gold" size="sm" onClick={handleBulkInvite} disabled={sendingInvites || !bulkEmails.trim()}>
-              {sendingInvites ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Sending...</> : <><Mail className="w-4 h-4 mr-2" />Send Invites</>}
+            <Button variant="gold" size="sm" onClick={handleBulkInvite} disabled aria-disabled title={BULK_INVITE_UNAVAILABLE_MESSAGE} data-testid="bulk-invite-unavailable">
+              <Mail className="w-4 h-4 mr-2" />Email invites unavailable
             </Button>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground" data-testid="bulk-invite-notice">{BULK_INVITE_UNAVAILABLE_MESSAGE}</p>
           </div>
         </div>
 

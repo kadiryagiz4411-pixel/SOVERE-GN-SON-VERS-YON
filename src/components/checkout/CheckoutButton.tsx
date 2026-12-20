@@ -12,6 +12,8 @@ import { openCheckout } from '@/services/billing';
 import { requestCheckoutSession } from '@/lib/billing/startCheckout';
 import { openPaddleCheckout } from '@/lib/paddleClient';
 import { getGuestState } from '@/lib/guestMode';
+import { CheckoutConsentDialog } from '@/components/checkout/CheckoutConsentDialog';
+import { CHECKOUT_CONSENT_VERSION } from '@/config/legal';
 import {
   BANK_TRANSFER_HINT,
   CheckoutUnavailableError,
@@ -44,6 +46,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
   ({ href, variant = 'default', size = 'default', className, children, overlay = true, onClick, planId, billingCycle, ...props }, ref) => {
     const { user, session } = useSession();
     const [busy, setBusy] = React.useState(false);
+    const [consentOpen, setConsentOpen] = React.useState(false);
     const inferred = parseCheckoutTarget(href);
     const resolvedPlanId = planId || inferred.planId || 'standard';
     const resolvedCycle = resolvedPlanId === 'single_pass'
@@ -56,7 +59,12 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       if (event.defaultPrevented) return;
       if (!overlay) return;
       event.preventDefault();
+      // Explicit Terms of Service + Refund Policy acceptance is required before any checkout is created.
+      setConsentOpen(true);
+    };
 
+    const startAcceptedCheckout = () => {
+      setConsentOpen(false);
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
@@ -67,6 +75,13 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         billingCycle: resolvedCycle,
         accessToken: session?.access_token,
         guestId: user ? undefined : getGuestState().id,
+        // This function runs only from the dialog's confirm button, which is
+        // enabled only after both boxes are ticked.
+        consent: {
+          termsAccepted: true,
+          refundPolicyAccepted: true,
+          version: CHECKOUT_CONSENT_VERSION,
+        },
       })
         .then(async (checkout) => {
           const opened = await openPaddleCheckout({
@@ -94,6 +109,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
     };
 
     return (
+      <>
       <a
         ref={ref}
         href={safeHref}
@@ -106,6 +122,13 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       >
         {children}
       </a>
+      <CheckoutConsentDialog
+        open={consentOpen}
+        onOpenChange={setConsentOpen}
+        onConfirm={startAcceptedCheckout}
+        busy={busy}
+      />
+      </>
     );
   }
 );

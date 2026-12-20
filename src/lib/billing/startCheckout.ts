@@ -14,6 +14,13 @@ export interface CheckoutSession {
   transactionId?: string;
 }
 
+/** Policy acceptance collected by the checkout consent dialog. The server validates it. */
+export interface CheckoutConsentPayload {
+  termsAccepted: boolean;
+  refundPolicyAccepted: boolean;
+  version: string;
+}
+
 export async function requestCheckoutSession(opts: {
   userId?: string | null;
   email?: string | null;
@@ -21,6 +28,8 @@ export async function requestCheckoutSession(opts: {
   billingCycle?: string;
   accessToken?: string | null;
   guestId?: string | null;
+  /** Required by the server; a request without accepted consent is rejected with HTTP 400. */
+  consent?: CheckoutConsentPayload;
 }): Promise<CheckoutSession> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (opts.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
@@ -41,6 +50,7 @@ export async function requestCheckoutSession(opts: {
         planId: opts.planId,
         billingCycle: opts.billingCycle,
         guestId: opts.guestId || undefined,
+        consent: opts.consent,
       }),
     });
 
@@ -83,6 +93,7 @@ export async function createHostedCheckout(opts: {
   billingCycle?: string;
   accessToken?: string | null;
   guestId?: string | null;
+  consent?: CheckoutConsentPayload;
 }): Promise<string> {
   const session = await requestCheckoutSession(opts);
   return session.url;

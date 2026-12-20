@@ -4,17 +4,17 @@ import { env, firstEnv } from './env.js';
 export const GUEST_ACTION_LIMIT = 2;
 const COOKIE = 'sovereign_guest';
 
+/**
+ * Signing secret for guest quota cookies. There is deliberately no public
+ * fallback value: with no secret configured the signature would be forgeable, so
+ * guest quota fails closed instead (see inspectGuestQuota).
+ */
 function secret(): string {
-  return firstEnv('GUEST_QUOTA_SECRET', 'SUPABASE_SERVICE_ROLE_KEY') || env('OPENAI_API_KEY') || 'sovereign-guest';
+  return firstEnv('GUEST_QUOTA_SECRET', 'SUPABASE_SERVICE_ROLE_KEY') || env('OPENAI_API_KEY') || '';
 }
 
 function sign(id: string, used: number): string {
   return createHmac('sha256', secret()).update(`${id}.${used}`).digest('hex').slice(0, 32);
-}
-
-export function hasBearer(req: Request): boolean {
-  const header = req.headers.get('authorization') || req.headers.get('Authorization') || '';
-  return /^Bearer\s+\S{20,}/i.test(header);
 }
 
 function parseCookie(req: Request): { id: string; used: number } | null {
@@ -48,9 +48,12 @@ function cookieHeader(id: string, used: number, secure: boolean): string {
   ].filter(Boolean).join('; ');
 }
 
+const GUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+
 function parseGuestHeader(raw: string): { id: string; used: number } | null {
   const value = String(raw || '').trim();
-  if (!value) return null;
+  if (!value || value.length > 200) return null;
+  if (!GUEST_ID_RE.test(value.split('.')[0] || '')) return null;
   const parts = value.split('.');
   if (parts.length >= 3) {
     const [id, usedStr, sig] = parts;
@@ -73,15 +76,24 @@ export function guestToken(id: string, used: number): string {
   return `${id}.${used}.${sign(id, used)}`;
 }
 
-export function inspectGuestQuota(req: Request): {
+/**
+ * Guest quota for an anonymous caller. `authenticated` must come from a server
+ * verified identity (see authenticateRequest); the mere presence of an
+ * Authorization header never skips the guest quota.
+ */
+export function inspectGuestQuota(req: Request, authenticated = false): {
   authed: boolean;
   allowed: boolean;
   id: string;
   used: number;
   remaining: number;
+  misconfigured?: boolean;
 } {
-  if (hasBearer(req)) {
+  if (authenticated) {
     return { authed: true, allowed: true, id: '', used: 0, remaining: GUEST_ACTION_LIMIT };
+  }
+  if (!secret()) {
+    return { authed: false, allowed: false, id: '', used: 0, remaining: 0, misconfigured: true };
   }
   const existing = parseCookie(req);
   const header = parseGuestHeader(req.headers.get('x-sovereign-guest') || '');

@@ -14,7 +14,7 @@ export async function getCreditBalance(
 ): Promise<number> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("credits_balance")
+    .select("remaining_credits, credits_remaining, credits_balance")
     .or(`user_id.eq.${userId},id.eq.${userId}`)
     .maybeSingle();
 
@@ -22,7 +22,18 @@ export async function getCreditBalance(
     console.error("[credits] failed to read balance", error);
   }
 
-  return Number((data as { credits_balance?: number } | null)?.credits_balance ?? 0);
+  const row = (data || {}) as {
+    remaining_credits?: number | null;
+    credits_remaining?: number | null;
+    credits_balance?: number | null;
+  };
+  if (row.remaining_credits != null && Number.isFinite(Number(row.remaining_credits))) {
+    return Math.max(0, Number(row.remaining_credits));
+  }
+  if (row.credits_remaining != null && Number.isFinite(Number(row.credits_remaining))) {
+    return Math.max(0, Number(row.credits_remaining));
+  }
+  return Math.max(0, Number(row.credits_balance ?? 0) || 0);
 }
 
 function allowanceKind(referenceType: string): "proposal" | "cv" | null {

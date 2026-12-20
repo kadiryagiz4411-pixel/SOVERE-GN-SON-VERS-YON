@@ -7,6 +7,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { requireB2BCaller, requireOwnOrg } from "../_shared/b2bAccess.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,28 +42,34 @@ Deno.serve(async (req: Request) => {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    // Verified user, own profile and a B2B entitlement, all read server-side.
+    const access = await requireB2BCaller(supabase);
+    if (!access.ok) return access.response;
 
-    const body: SearchRequest = await req.json();
-    const {
-      query,
-      org_id,
-      match_threshold = 0.60,
-      match_count = 20,
-      min_score = 0,
-      verdict_filter = null,
-    } = body;
+    const body: SearchRequest = await req.json().catch(() => ({} as SearchRequest));
+    const org_id = body.org_id;
+    const query = typeof body.query === "string" ? body.query.slice(0, 500) : "";
+    const num = (v: unknown, fallback: number, min: number, max: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const match_threshold = num(body.match_threshold, 0.60, 0, 1);
+    const match_count = Math.floor(num(body.match_count, 20, 1, 50));
+    const min_score = num(body.min_score, 0, 0, 100);
+    const verdict_filter = Array.isArray(body.verdict_filter)
+      ? body.verdict_filter.filter((v): v is string => typeof v === "string").slice(0, 8).map((v) => v.slice(0, 32))
+      : null;
 
-    if (!query?.trim() || !org_id) {
+    if (!query.trim() || !org_id) {
       return new Response(JSON.stringify({ error: "query and org_id are required" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // The searched organization must be the caller's own. search_talent_pool also
+    // re-checks membership in the database, so this is a second, earlier line.
+    const orgError = requireOwnOrg(access.caller, org_id);
+    if (orgError) return orgError;
 
     const openaiKey = getOpenAIApiKey();
     if (!openaiKey) return missingOpenAIKeyResponse(corsHeaders);
@@ -113,8 +120,8 @@ Deno.serve(async (req: Request) => {
     });
 
   } catch (err) {
-    console.error("b2b-talent-search error:", err);
-    return new Response(JSON.stringify({ error: String(err) }), {
+    console.error("b2b-talent-search error:", err instanceof Error ? err.message : "error");
+    return new Response(JSON.stringify({ error: "search_failed", message: "The search could not be completed. Please try again." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

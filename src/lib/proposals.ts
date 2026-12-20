@@ -1,6 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { EDGE_FUNCTIONS, invokeEdgeJson } from '@/lib/edgeFunctions';
-import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
+import { runPaidProposal } from '@/lib/paidOperations';
 
 interface GenerateProposalParams {
   jobDescription: string;
@@ -23,42 +22,13 @@ interface GenerateProposalResponse {
 export const generateProposal = async (
   params: GenerateProposalParams
 ): Promise<GenerateProposalResponse> => {
-  const live = await postLiveProposal(params as unknown as Record<string, unknown>);
-  const liveText = readGeneratedText(live.data, ['proposal', 'proposalText', 'text']);
-  if (live.ok && liveText) {
-    return {
-      proposal: liveText,
-      usage: { used: 0, limit: 0, remaining: 0 },
-    };
-  }
-
-  const { data, error, status } = await invokeEdgeJson<GenerateProposalResponse & { error?: string; upgradeMessage?: string; limit?: number; used?: number }>(
-    EDGE_FUNCTIONS.proposal,
-    params,
-  );
-
-  if (error || !data) {
-    console.error('[generate-proposal] invoke error', { status, error });
-    throw new Error(error || 'Failed to generate proposal');
-  }
-
-  if (data.error) {
-    const err = new Error(data.error) as Error & { 
-      upgradeMessage?: string;
-      limit?: number;
-      used?: number;
-    };
-    err.upgradeMessage = data.upgradeMessage;
-    err.limit = data.limit;
-    err.used = data.used;
-    throw err;
-  }
-
-  const edgeText = readGeneratedText(data, ['proposal', 'proposalText', 'text']);
-  if (!edgeText) {
-    throw new Error(live.error || 'Failed to generate proposal');
-  }
-  return { ...data, proposal: edgeText };
+  // The verified Vercel API only. Any failure throws a PaidOperationError;
+  // there is no Edge Function fallback.
+  const { text } = await runPaidProposal(params as unknown as Record<string, unknown>);
+  return {
+    proposal: text,
+    usage: { used: 0, limit: 0, remaining: 0 },
+  };
 };
 
 export const saveProposal = async (

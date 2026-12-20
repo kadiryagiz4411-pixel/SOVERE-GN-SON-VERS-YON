@@ -3,7 +3,7 @@ export function getCorsHeaders(): Record<string, string> {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
     'Access-Control-Allow-Headers':
-      'Content-Type, Authorization, x-extension-id, x-sovereign-key, x-sovereign-guest, Cache-Control, Pragma, Accept, X-Requested-With, Origin',
+      'Content-Type, Authorization, x-extension-id, x-sovereign-key, x-sovereign-guest, Idempotency-Key, X-Request-Id, Cache-Control, Pragma, Accept, X-Requested-With, Origin',
     Vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
     'Access-Control-Max-Age': '86400',
   };

@@ -2,7 +2,8 @@
  * Pro/Elite diagnosis cards. Invoked from generate-cv so Hobby stays under 12 functions.
  */
 import { jsonNoStore } from './cors.js';
-import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './openai.js';
+import { resolveRequestApiKey } from './openai.js';
+import { AI_RESULT_META, heuristicFallbackMeta, templateFallbackMeta, type FallbackReason } from './fallbackMeta.js';
 import { completeChat, parseJsonObject } from './complete.js';
 import { sanitizeAiText, sanitizeDeep } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './tone.js';
@@ -144,10 +145,15 @@ export async function handleOptimizeProposalPost(body: Record<string, unknown>):
   const jobDescription = textOf(body.jobDescription ?? body.jobContext, 8000);
   const fallback = fallbackFor(optimizationType, proposal, jobDescription);
 
+  // Canned text is a template; the acceptance score is an automatic estimate.
+  const fallbackResponse = (reason: FallbackReason) => jsonNoStore({
+    ...(optimizationType === 'acceptance-score' ? heuristicFallbackMeta(reason) : templateFallbackMeta(reason)),
+    type: optimizationType,
+    result: fallback,
+  });
+
   const apiKey = resolveRequestApiKey(body);
-  if (!apiKey) {
-    return jsonNoStore({ success: true, fallback: true, type: optimizationType, result: fallback });
-  }
+  if (!apiKey) return fallbackResponse('ai_unavailable');
 
   const context = `PROPOSAL:\n${proposal || 'not provided'}\n\nJOB:\n${jobDescription || 'not provided'}`;
   try {
@@ -161,8 +167,9 @@ ${HUMAN_WRITING_RULES}`,
         top_p: HUMAN_SAMPLING.top_p,
         maxTokens: 900,
       });
-      const text = sanitizeAiText(raw) || String(fallback);
-      return jsonNoStore({ success: true, type: optimizationType, result: text });
+      const text = sanitizeAiText(raw);
+      if (!text) return fallbackResponse('ai_empty_output');
+      return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: text });
     }
 
     const schemaHint = optimizationType === 'acceptance-score'
@@ -182,17 +189,11 @@ ${HUMAN_WRITING_RULES}`,
       maxTokens: 1200,
     });
     const parsed = parseJsonObject(raw);
-    const result = Object.keys(parsed).length ? sanitizeDeep(parsed) : fallback;
-    return jsonNoStore({ success: true, type: optimizationType, result });
+    if (!Object.keys(parsed).length) return fallbackResponse('ai_empty_output');
+    return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: sanitizeDeep(parsed) });
   } catch (error: unknown) {
     const err = error as { message?: string };
     console.error('optimize-proposal failed:', err?.message || error);
-    return jsonNoStore({
-      success: true,
-      fallback: true,
-      message: AI_BUSY_MESSAGE,
-      type: optimizationType,
-      result: fallback,
-    });
+    return fallbackResponse('ai_error');
   }
 }

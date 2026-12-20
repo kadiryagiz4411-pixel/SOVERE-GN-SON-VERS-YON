@@ -1,9 +1,11 @@
 /** Graceful checkout / payment-unavailable helpers (no hard 402 UX). */
 
-export const BILLING_SUPPORT_EMAIL = 'support@sovereignapp.pro';
+import { SELLER_PROFILE } from '@/config/legal';
+
+export const BILLING_SUPPORT_EMAIL: string = SELLER_PROFILE.supportEmail;
 
 export const BANK_TRANSFER_HINT =
-  'If hosted checkout is unavailable, email support@sovereignapp.pro with your plan and account email for a manual invoice or bank transfer.';
+  `If hosted checkout is unavailable, email ${BILLING_SUPPORT_EMAIL} with your plan and account email for a manual invoice or bank transfer.`;
 
 export class CheckoutUnavailableError extends Error {
   readonly status: number;

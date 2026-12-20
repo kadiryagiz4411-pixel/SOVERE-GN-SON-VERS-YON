@@ -25,6 +25,13 @@ import {
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import {
+  clearPasswordRecoveryState,
+  hasPasswordRecoveryPending,
+  hasPasswordRecoveryVerified,
+  markPasswordRecoveryVerified,
+  wasPasswordRecoveryCapturedThisLoad,
+} from '@/lib/passwordRecovery';
 
 // ─── Password strength (module-level, pure) ───────────────────────────────────
 
@@ -191,10 +198,44 @@ const ResetPassword = () => {
     // Subscribe FIRST — never miss PASSWORD_RECOVERY event
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') {
-        clearUrlParams();
+        markPasswordRecoveryVerified();
         settle('ready');
       }
     });
+
+    const waitForRecoverySession = async () => {
+      for (let i = 0; i < 16; i += 1) {
+        if (settled.current) return true;
+        const { data: { session } } = await supabase.auth.getSession();
+        const urlStillHasAuthParams = Boolean(
+          new URLSearchParams(window.location.search).get('code') ||
+          new URLSearchParams(window.location.search).get('token_hash') ||
+          new URLSearchParams(window.location.search).get('access_token') ||
+          window.location.hash.includes('access_token') ||
+          window.location.hash.includes('token_hash')
+        );
+
+        if (session && hasPasswordRecoveryVerified()) {
+          settle('ready');
+          return true;
+        }
+
+        // PKCE recovery in this auth-js build emits SIGNED_IN, not PASSWORD_RECOVERY.
+        // After a captured recovery URL is consumed, a session is enough to open the form.
+        if (
+          session &&
+          wasPasswordRecoveryCapturedThisLoad() &&
+          !urlStillHasAuthParams
+        ) {
+          markPasswordRecoveryVerified();
+          settle('ready');
+          return true;
+        }
+
+        await new Promise(r => setTimeout(r, 150));
+      }
+      return settled.current;
+    };
 
     const initCheck = async () => {
       const search    = new URLSearchParams(window.location.search);
@@ -205,17 +246,21 @@ const ResetPassword = () => {
       const tokenHash   = search.get('token_hash')   ?? hash.get('token_hash');
       const code        = search.get('code')         ?? hash.get('code');
       const accessToken = search.get('access_token') ?? hash.get('access_token');
-
-      const hasRecoveryCtx =
-        type === 'recovery' || Boolean(tokenHash || code || accessToken);
+      const recoveryPending = hasPasswordRecoveryPending();
 
       try {
-        // PKCE flow — exchange code for session
+        // PKCE flow — exchange code for session. detectSessionInUrl may already
+        // have consumed the code; in that case wait for the recovery session.
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) { settle('invalid'); return; }
-          clearUrlParams();
-          settle('ready');
+          if (!error) {
+            markPasswordRecoveryVerified();
+            settle('ready');
+            return;
+          }
+          if (await waitForRecoverySession()) return;
+          clearPasswordRecoveryState();
+          settle('invalid');
           return;
         }
 
@@ -225,28 +270,25 @@ const ResetPassword = () => {
             type: 'recovery',
             token_hash: tokenHash,
           });
-          if (error) { settle('invalid'); return; }
-          clearUrlParams();
+          if (error) {
+            clearPasswordRecoveryState();
+            settle('invalid');
+            return;
+          }
+          markPasswordRecoveryVerified();
           settle('ready');
           return;
         }
 
-        // Hash-fragment flow — wait briefly for the auth event
-        if (accessToken && hasRecoveryCtx) {
-          await new Promise(r => setTimeout(r, 400));
-          if (settled.current) return;
+        // Hash-fragment / already-consumed URL — wait for PASSWORD_RECOVERY.
+        if (accessToken || recoveryPending || hasPasswordRecoveryVerified()) {
+          if (await waitForRecoverySession()) return;
         }
 
-        // Last resort — check for an existing recovery session
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session && hasRecoveryCtx) {
-          clearUrlParams();
-          settle('ready');
-          return;
-        }
-
+        clearPasswordRecoveryState();
         settle('invalid');
       } catch {
+        clearPasswordRecoveryState();
         settle('invalid');
       }
     };
@@ -283,6 +325,8 @@ const ResetPassword = () => {
         return;
       }
 
+      clearPasswordRecoveryState();
+      clearUrlParams();
       await supabase.auth.signOut();
       toast.success('Password updated successfully! Redirecting to sign in…', { duration: 3000 });
       if (isMounted.current) setPageState('success');
@@ -356,7 +400,10 @@ const ResetPassword = () => {
           <Button
             variant="gold"
             className="w-full h-12"
-            onClick={() => navigate('/auth?mode=forgot')}
+            onClick={() => {
+              clearPasswordRecoveryState();
+              navigate('/auth?mode=forgot');
+            }}
           >
             Request New Link
           </Button>

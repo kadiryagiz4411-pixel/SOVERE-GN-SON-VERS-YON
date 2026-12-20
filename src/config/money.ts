@@ -70,6 +70,11 @@ export function annualPriceLabel(plan: PricedPlanId): string {
   return `${formatUsd(PLAN_PRICES_USD[plan].annual)}/year`;
 }
 
+/** Monthly equivalent of the annual total, for display only. The charge is the annual total. */
+export function annualMonthlyEquivalentLabel(plan: PricedPlanId): string {
+  return `${formatUsd(annualPerMonthUsd(PLAN_PRICES_CENTS[plan].annual))}/month`;
+}
+
 export function singlePassLabel(): string {
   return `${formatUsd(SINGLE_PASS_USD)} Single Pass`;
 }

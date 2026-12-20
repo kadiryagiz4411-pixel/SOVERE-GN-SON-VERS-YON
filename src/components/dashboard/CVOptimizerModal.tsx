@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { SELLER_PROFILE } from '@/config/legal';
 import {
   Dialog,
   DialogContent,
@@ -14,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { supabase } from '@/integrations/supabase/client';
 import { useSession } from '@/contexts/SessionContext';
 import { OWNER_EMAIL } from '@/lib/superadmin';
-import { generateATSFallback, generateCVFallback } from '@/services/aiService';
+import { PaidOperationError, runPaidCv } from '@/lib/paidOperations';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { exportCVAsPDF } from '@/lib/cvExport';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
@@ -27,7 +28,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits } from '@/lib/credits';
-import { consumeFreeAllowance, freeAllowanceRemaining } from '@/lib/freeAllowance';
+import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { fetchProfileByAuthId } from '@/lib/profileQuery';
 import { InsufficientCreditsModal } from '@/components/credits/InsufficientCreditsModal';
 import { PaywallModal } from '@/components/modals/PaywallModal';
@@ -158,7 +159,6 @@ export const CVOptimizerModal = ({
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { toast.error('Please log in'); return; }
 
-      const outputLanguage = language === 'tr' ? 'tr' : language === 'de' ? 'de' : language === 'fr' ? 'fr' : 'en';
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ats-teaser`,
         {
@@ -176,25 +176,12 @@ export const CVOptimizerModal = ({
         }
       );
 
-      // ── ATS client-side fallback ───────────────────────────────────────────
+      // No fallback of any kind. A refused or failed request (401, 402, 403, 5xx) is an
+      // error: the browser never retries with its own OpenAI key after the server said no.
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
         const errMsg = (errBody as any)?.error || `HTTP ${response.status}`;
-        console.warn(`[CVOptimizer] ats-teaser failed (${response.status}). trying client-side fallback.`);
-
-        if ([0, 401, 402, 404, 500].includes(response.status)) {
-          const fallback = await generateATSFallback(
-            cvText.trim(),
-            jobDescription.trim() || undefined,
-            outputLanguage,
-          );
-          if (fallback) {
-            setTeaserResult(fallback);
-            setStep('teaser');
-            toast.success('ATS analysis via direct connection ✅');
-            return;
-          }
-        }
+        console.warn(`[CVOptimizer] ats-teaser failed (${response.status}).`);
 
         setAnalyzeError(errMsg);
         toast.error(`ATS Analysis Failed: ${errMsg}`);
@@ -207,15 +194,6 @@ export const CVOptimizerModal = ({
     } catch (err: any) {
       const msg = err?.message || err?.toString() || 'ATS Analysis failed. Unexpected error.';
       console.error('[SOVEREIGN_ERR] CVOptimizerModal handleAnalyze:', msg, err);
-      // Last-chance: try client-side ATS fallback
-      const outputLanguage = language === 'tr' ? 'tr' : language === 'de' ? 'de' : language === 'fr' ? 'fr' : 'en';
-      const fallback = await generateATSFallback(cvText.trim(), jobDescription.trim() || undefined, outputLanguage).catch(() => null);
-      if (fallback) {
-        setTeaserResult(fallback);
-        setStep('teaser');
-        toast.success('ATS analysis via direct connection ✅');
-        return;
-      }
       setAnalyzeError(msg);
       toast.error('ATS Analysis Failed: ' + msg);
     } finally {
@@ -292,106 +270,47 @@ export const CVOptimizerModal = ({
       if (!session) { toast.error('Please log in'); return; }
 
       const optLang = language === 'tr' ? 'tr' : language === 'de' ? 'de' : language === 'fr' ? 'fr' : 'en';
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/optimize-cv`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`,
-            'apikey': String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? ''),
-          },
-          body: JSON.stringify({
-            cvText: cvText.trim(),
-            outputLanguage: language === 'tr' ? 'Turkish' : language === 'de' ? 'German' : language === 'fr' ? 'French' : 'English',
-            targetRole: targetRole.trim() || undefined,
-            jobDescription: jobDescription.trim() || undefined,
-            consumeCredit: !isPaid && !isModalUnlimited,
-          }),
-        }
-      );
 
-      // ── CV optimize client-side fallback ────────────────────────────────────
-      if (!response.ok) {
-        const errBody = await response.json().catch(() => ({}));
-        const errMsg = (errBody as any)?.error || `HTTP ${response.status}`;
-        console.warn(`[CVOptimizer] optimize-cv failed (${response.status}). trying client-side fallback.`);
-
-        if ([0, 401, 402, 404, 500].includes(response.status)) {
-          toast.loading('Optimizing via direct connection…', { id: 'opt-fallback' });
-          const fallbackCV = await generateCVFallback({
-            mode: 'optimize',
-            existingCvText: cvText.trim(),
-            targetRole: targetRole.trim() || undefined,
-            jobDescription: jobDescription.trim() || undefined,
-            outputLanguage: optLang,
-          }).catch(() => null);
-          toast.dismiss('opt-fallback');
-          if (fallbackCV) {
-            setOptimizedCV(fallbackCV);
-            setStep('diff');
-            if (usingFreeCv) {
-              await consumeFreeAllowance('cv');
-            }
-            toast.success('CV optimized via direct connection ✅');
-            return;
-          }
-        }
-
-        console.error('[optimize-cv] HTTP error', response.status, errMsg);
-        const displayMsg = response.status === 402
-          ? `${errMsg}. Add a BYOK key in Profile Settings, or upgrade your plan. Email support@sovereignapp.pro for a manual invoice if checkout is unavailable.`
-          : errMsg;
-        setOptimizeError(displayMsg);
-        toast.error(`CV Optimization Failed: ${displayMsg}`);
-        return;
-      }
-
-      const result = await response.json();
-      if (!result.optimizedCV) {
-        console.error('[optimize-cv] empty payload', result);
-        const msg = 'Optimization failed. Empty response. Please retry.';
-        setOptimizeError(msg);
-        toast.error(msg);
-        return;
-      }
-      setOptimizedCV(result.optimizedCV);
-      setScore(result.score);
-      setImprovements(result.improvements || []);
-      setInjectedKeywords(result.injectedKeywords || []);
-      setQuantifiedBullets(result.quantifiedBullets || 0);
-      setStep('diff');
-      const serverUsedFree = result?.usedFreeAllowance === true;
-      const serverCharged = typeof result?.creditsCharged === 'number'
-        ? result.creditsCharged > 0
-        : typeof result?.creditsRemaining === 'number';
-      if (usingFreeCv && !serverUsedFree && !serverCharged) {
-        await consumeFreeAllowance('cv');
-      } else if (!usingFreeCv || serverCharged) {
-        onCreditsConsumed?.(result.creditsRemaining);
-      }
-      toast.success('CV optimized!');
-    } catch (err: any) {
-      const msg = err?.message || err?.toString() || 'CV Optimization failed. Unexpected error.';
-      console.error('[SOVEREIGN_ERR] CVOptimizerModal handleUnlockFull:', msg, err);
-      // Last-chance client fallback
-      const optLang = language === 'tr' ? 'tr' : language === 'de' ? 'de' : language === 'fr' ? 'fr' : 'en';
-      const fallbackCV = await generateCVFallback({
+      // The verified /api/generate-cv (mode "optimize") is the only path for the
+      // paid rewrite: it authenticates the caller and reserves/settles credits on
+      // the server. The legacy optimize-cv Edge Function is never called, and a
+      // failure never falls back to the Edge Function, a browser-side OpenAI call
+      // or a retry with a new request id. Nothing here decides a charge: the
+      // server alone spends the free allowance or credits.
+      const { text, data } = await runPaidCv({
         mode: 'optimize',
         existingCvText: cvText.trim(),
+        outputLanguage: optLang,
         targetRole: targetRole.trim() || undefined,
         jobDescription: jobDescription.trim() || undefined,
-        outputLanguage: optLang,
-      }).catch(() => null);
-      if (fallbackCV) {
-        setOptimizedCV(fallbackCV);
-        setStep('diff');
-        if (usingFreeCv) await consumeFreeAllowance('cv');
-        toast.success('CV optimized via direct connection ✅');
+      });
+      setOptimizedCV(text);
+      // The verified endpoint returns the rewritten CV only. The ATS score,
+      // improvement list and keyword counts were produced by the legacy
+      // function and are not available until the backend returns them.
+      setScore(null);
+      setImprovements([]);
+      setInjectedKeywords([]);
+      setQuantifiedBullets(0);
+      setStep('diff');
+      const remaining = typeof data.creditsRemaining === 'number' ? data.creditsRemaining : undefined;
+      if (remaining !== undefined || (typeof data.creditsCharged === 'number' && data.creditsCharged > 0)) {
+        onCreditsConsumed?.(remaining);
+      }
+      toast.success('CV optimized!');
+    } catch (err: unknown) {
+      const failure = err instanceof PaidOperationError ? err : null;
+      if (failure?.gate) {
+        openGuestGate({ kind: 'cv' });
         return;
       }
-      setOptimizeError(msg);
-      toast.error('CV Optimization Failed: ' + msg);
+      const msg = failure?.message || (err instanceof Error ? err.message : '') || 'CV Optimization failed. Unexpected error.';
+      console.error('[SOVEREIGN_ERR] CVOptimizerModal handleUnlockFull:', msg, err);
+      const displayMsg = failure?.code === 'credits'
+        ? `${msg} Add a BYOK key in Profile Settings, or upgrade your plan. Email ${SELLER_PROFILE.supportEmail} for a manual invoice if checkout is unavailable.`
+        : msg;
+      setOptimizeError(displayMsg);
+      toast.error(`CV Optimization Failed: ${displayMsg}`);
     } finally {
       setIsOptimizing(false);
     }
@@ -599,7 +518,7 @@ export const CVOptimizerModal = ({
                     <Lock className="w-4 h-4 mr-2" />
                     Unlock Full Optimization. $9 credit / $19 monthly
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">1 credit = 1 full CV rewrite • Monthly plan = unlimited rewrites</p>
+                  <p className="text-center text-xs text-muted-foreground">20 credits per full CV rewrite • Included in your monthly credit allowance</p>
                 </div>
               )}
             </div>

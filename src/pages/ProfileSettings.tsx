@@ -78,7 +78,7 @@ const ProfileSettings = () => {
     try {
       localStorage.setItem(BYOK_STORAGE_KEY, trimmed);
       setByokActive(true);
-      toast.success('✅ BYOK key saved. You now have unlimited AI access via your own key.');
+      toast.success('✅ BYOK key saved. AI requests will now use your own OpenAI key.');
     } catch {
       toast.error('Could not save key to storage. Check browser permissions.');
     }
@@ -702,12 +702,12 @@ const ProfileSettings = () => {
                 {byokActive && (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     <Zap className="w-2.5 h-2.5" />
-                    BYOK ACTIVE. UNLIMITED
+                    BYOK ACTIVE
                   </span>
                 )}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Connect your personal OpenAI API key for unlimited AI generation. Your key is stored only in your browser and never sent to our servers.
+                Connect your personal OpenAI API key so AI requests use your own OpenAI account instead of Sovereign credits (OpenAI usage costs and rate limits apply to you). Your key is kept in this browser and is sent with your AI requests to Sovereign's servers and to OpenAI. If you save a key in your account settings (Elite and Enterprise), it is also stored in your Sovereign profile in our Supabase database. You can remove it at any time.
               </p>
             </div>
           </div>
@@ -753,7 +753,7 @@ const ProfileSettings = () => {
             <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
               <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
               <p className="text-xs text-emerald-400">
-                Your OpenAI key is active. All AI calls bypass the shared service. you have <strong>unlimited</strong> generations.
+                Your OpenAI key is active. AI calls use your own OpenAI account instead of Sovereign credits, subject to your OpenAI limits and billing.
               </p>
             </div>
           )}

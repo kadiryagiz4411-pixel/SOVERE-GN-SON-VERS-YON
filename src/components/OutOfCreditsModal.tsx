@@ -2,6 +2,7 @@
  * OutOfCreditsModal — shown when remaining_credits hits 0.
  */
 import { X, Zap, ArrowRight } from 'lucide-react';
+import { SELLER_PROFILE } from '@/config/legal';
 import { Link } from 'react-router-dom';
 import { formatUsd, SINGLE_PASS_USD } from '@/config/money';
 
@@ -74,7 +75,7 @@ export function OutOfCreditsModal({
         </div>
 
         <p className="text-center text-xs text-slate-600 pb-5">
-          Questions? <a href="mailto:support@sovereignapp.pro" className="text-slate-500 hover:text-slate-300">Contact support</a>
+          Questions? <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-slate-500 hover:text-slate-300">Contact support</a>
         </p>
       </div>
     </div>

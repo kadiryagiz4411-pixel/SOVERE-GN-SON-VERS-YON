@@ -1,5 +1,7 @@
-import { preflight, jsonNoStore, readJsonBody } from '../_lib/cors.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota } from '../_lib/guestQuota.js';
+import { preflight, jsonNoStore } from '../_lib/cors.js';
+import { guestPeekHeaders, guestPublicFields, guestSuccessHeaders } from '../_lib/guestQuota.js';
+import { runWithGate } from '../_lib/aiGate.js';
+import { AI_RESULT_META, templateFallbackMeta } from '../_lib/fallbackMeta.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { matchBand, scoreOpportunity } from '../_lib/matchScore.js';
@@ -99,6 +101,7 @@ async function completeJson(
 ): Promise<Record<string, unknown>> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(40_000),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -153,8 +156,16 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
+  // Identity, guest quota, rate limits and body bounds are enforced by the gate
+  // (server/_lib/aiGate.ts). This route is not charged, so there is no credit
+  // reservation; it attaches its own guest cookie/fields below.
+  return runWithGate(req, {
+    operation: 'parse_dom',
+    manageGuestResponse: false,
+    countsAsGuestAction: (b) => !b.scoreOnly,
+  }, async (ctx) => {
   try {
-    const body = await readJsonBody<{
+    const body = ctx.body as {
       pageText?: string;
       pageTitle?: string;
       pageUrl?: string;
@@ -191,7 +202,7 @@ async function handleRequest(req: Request): Promise<Response> {
       analysisMode?: 'candidate' | 'proposal' | '';
       /** Text extracted from a file dropped into the active B2B block only. */
       uploadedText?: string;
-    }>(req);
+    };
 
     // Prefer structuredJob fields when present — they are field-isolated and
     // never have metadata (budget/proposals/time) mashed into the description.
@@ -211,11 +222,8 @@ async function handleRequest(req: Request): Promise<Response> {
     const pageTitle    = jobTitle  || String(body.pageTitle  || '').trim();
     const pageUrl      = String(body.pageUrl   || body.sourceUrl   || '').trim();
 
-    const quota = inspectGuestQuota(req);
+    const quota = ctx.quota;
     const countsAsGuestAction = !body.scoreOnly;
-    if (countsAsGuestAction && !quota.allowed) {
-      return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
-    }
     const guestHeaders = countsAsGuestAction
       ? guestSuccessHeaders(req, quota)
       : guestPeekHeaders(req, quota);
@@ -363,8 +371,9 @@ async function handleRequest(req: Request): Promise<Response> {
         `Return JSON: { proposal, painPoint, title, contentDomain, hooks }`,
       ].join('\n');
       const parsed = await completeJson(apiKey, proposalSystemPrompt, context, HUMAN_SAMPLING);
+      const modelProposal = String(parsed.proposal || parsed.coverLetter || '');
       const proposalText = sanitizeAiText(
-        String(parsed.proposal || parsed.coverLetter || '')
+        modelProposal
         || `I can take this on. ${pageTitle || 'This brief'} is a clear execution job. I'll start with the core requirement and send a first working pass quickly.`,
       );
       const painPoint = sanitizeAiText(String(parsed.painPoint || 'Technical implementation required'));
@@ -389,6 +398,8 @@ async function handleRequest(req: Request): Promise<Response> {
         summary: painPoint,
         ...matchPayload,
         ...guestFields,
+        // Canned text must never be presented as a model result.
+        ...(modelProposal.trim() ? AI_RESULT_META : templateFallbackMeta('ai_empty_output')),
       }, 200, guestHeaders);
     }
 
@@ -405,8 +416,9 @@ async function handleRequest(req: Request): Promise<Response> {
       ].join('\n');
       const parsed = await completeJson(apiKey, b2bSystemPrompt, context, HUMAN_SAMPLING);
       const executiveSummary = sanitizeAiText(String(parsed.executiveSummary || parsed.summary || pageTitle));
+      const modelOutreach = String(parsed.outreach || '');
       const outreach = sanitizeAiText(
-        String(parsed.outreach || '')
+        modelOutreach
         || `Quick note on ${pageTitle || 'your team'}: I can run a focused technical pass on the problem in this brief and send a concrete first result this week.`,
       );
       const leadScore = match.complete ? match.matchScore : 0;
@@ -430,6 +442,7 @@ async function handleRequest(req: Request): Promise<Response> {
         match_score: leadScore,
         matchScore: leadScore,
         ...guestFields,
+        ...(modelOutreach.trim() ? AI_RESULT_META : templateFallbackMeta('ai_empty_output')),
       }, 200, guestHeaders);
     }
 
@@ -499,6 +512,7 @@ async function handleRequest(req: Request): Promise<Response> {
     console.error('API route caught error:', details.message, details.responseData);
     return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
   }
+  });
 }
 
 const api = exposeApi(handleRequest);

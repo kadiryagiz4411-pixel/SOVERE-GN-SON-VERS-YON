@@ -19,10 +19,10 @@ export function CreditBadge({ balance, className, to = '/pricing', unlimited = f
           'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
           className,
         )}
-        title="Agency BYOK. Credits are not deducted"
+        title="Uses your own OpenAI API key. Sovereign credits are not deducted; OpenAI limits and costs apply"
       >
         <Zap className="w-3.5 h-3.5" />
-        UNLIMITED (BYOK Active)
+        Your OpenAI API key
       </Link>
     );
   }

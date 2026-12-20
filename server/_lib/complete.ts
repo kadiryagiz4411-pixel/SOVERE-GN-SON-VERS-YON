@@ -1,3 +1,6 @@
+/** A single model call never outlives the route's own deadline (see HANDLER_DEADLINE_MS). */
+export const OPENAI_REQUEST_TIMEOUT_MS = 40_000;
+
 export async function completeChat(apiKey: string, opts: {
   system: string;
   user: string;
@@ -9,6 +12,7 @@ export async function completeChat(apiKey: string, opts: {
 }): Promise<string> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    signal: AbortSignal.timeout(OPENAI_REQUEST_TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,

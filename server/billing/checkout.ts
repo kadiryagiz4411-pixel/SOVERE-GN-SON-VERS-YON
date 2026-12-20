@@ -4,10 +4,12 @@
  * Amounts come from server/_lib/money.ts.
  */
 import { preflight, json } from '../_lib/cors.js';
+import { SUPPORT_EMAIL } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { createPaddleCheckout, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
 import { SINGLE_PASS_USD, planAmountCents } from '../_lib/money.js';
+import { validateCheckoutRequest } from '../_lib/checkoutRequest.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
@@ -23,7 +25,7 @@ function isSinglePass(planId?: string): boolean {
   return /single.?pass|one.?pass|one.?time/.test(String(planId || '').toLowerCase());
 }
 
-async function callerIdentity(req: Request, bodyUserId?: string, bodyEmail?: string): Promise<{ userId?: string; email?: string }> {
+async function callerIdentity(req: Request): Promise<{ userId?: string; email?: string }> {
   const auth = req.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL');
@@ -35,19 +37,20 @@ async function callerIdentity(req: Request, bodyUserId?: string, bodyEmail?: str
       });
       if (res.ok) {
         const user = await res.json() as { id?: string; email?: string };
-        return {
-          userId: user.id || bodyUserId || undefined,
-          email: (user.email || bodyEmail || '').trim().toLowerCase() || undefined,
-        };
+        if (user.id) {
+          return {
+            userId: user.id,
+            email: (user.email || '').trim().toLowerCase() || undefined,
+          };
+        }
       }
     } catch (err) {
       console.error('[checkout] auth lookup failed', err);
     }
   }
-  return {
-    userId: bodyUserId || undefined,
-    email: (bodyEmail || '').trim().toLowerCase() || undefined,
-  };
+  // Guest checkout: ignore client-supplied user ids and emails. Paddle collects
+  // the buyer email; the webhook reads custom_data or the Paddle customer record.
+  return {};
 }
 
 async function handleRequest(req: Request): Promise<Response> {
@@ -61,6 +64,7 @@ async function handleRequest(req: Request): Promise<Response> {
       userEmail?: string;
       planId?: string;
       billingCycle?: string;
+      consent?: unknown;
       referredBy?: string;
       guestId?: string;
     };
@@ -69,18 +73,27 @@ async function handleRequest(req: Request): Promise<Response> {
     } catch {
       return json({ error: 'Invalid JSON' }, 400);
     }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request body' }, 400);
+    }
 
-    const identity = await callerIdentity(req, body.userId, body.userEmail || body.email);
+    // Validate plan, billing cycle and policy acceptance before anything else.
+    // Invalid requests never reach Paddle and never create a transaction.
+    const validated = validateCheckoutRequest(body);
+    if (!validated.ok) {
+      return json({ error: validated.error, field: validated.field }, 400);
+    }
+    const { planId, billingCycle, consentCustomData } = validated.value;
+
+    const identity = await callerIdentity(req);
     const origin = originFrom(req);
-    const planId = String(body.planId || '').trim();
-    const billingCycle = isSinglePass(planId) ? 'once' : String(body.billingCycle || 'monthly');
-    const priceId = paddlePriceId(planId || 'single_pass', billingCycle);
+    const priceId = paddlePriceId(planId, billingCycle);
 
     if (!paddleConfigured()) {
       return json({
         error: 'Checkout is not configured yet. Add the Paddle API key and price IDs, or request a manual invoice from support.',
         fallbackUrl: `${origin}/pricing`,
-        supportEmail: 'support@sovereignapp.pro',
+        supportEmail: SUPPORT_EMAIL,
         bankTransfer: true,
       }, 503);
     }
@@ -88,7 +101,7 @@ async function handleRequest(req: Request): Promise<Response> {
       return json({
         error: 'This plan is not mapped to a Paddle price yet. Request a manual invoice from support.',
         fallbackUrl: `${origin}/pricing`,
-        supportEmail: 'support@sovereignapp.pro',
+        supportEmail: SUPPORT_EMAIL,
         bankTransfer: true,
       }, 503);
     }
@@ -97,10 +110,11 @@ async function handleRequest(req: Request): Promise<Response> {
       priceId,
       email: identity.email,
       userId: identity.userId,
-      planId: planId || undefined,
+      planId,
       billingCycle,
       referredBy: body.referredBy,
       guestId: body.guestId,
+      extraCustomData: consentCustomData,
     });
     if ('url' in paddle) {
       return json({
@@ -117,15 +131,15 @@ async function handleRequest(req: Request): Promise<Response> {
     return json({
       error: paddle.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
       fallbackUrl: `${origin}/pricing`,
-      supportEmail: 'support@sovereignapp.pro',
+      supportEmail: SUPPORT_EMAIL,
       bankTransfer: true,
     }, 502);
   } catch (err: unknown) {
     console.error('Checkout handler exception:', err);
     return json({
-      error: 'Could not start checkout. Please try again or email support@sovereignapp.pro for a manual invoice.',
+      error: 'Could not start checkout. Please try again or email ' + SUPPORT_EMAIL + ' for a manual invoice.',
       fallbackUrl: '/pricing',
-      supportEmail: 'support@sovereignapp.pro',
+      supportEmail: SUPPORT_EMAIL,
       bankTransfer: true,
     }, 500);
   }

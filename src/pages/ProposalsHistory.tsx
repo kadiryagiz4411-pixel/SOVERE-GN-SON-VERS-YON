@@ -159,7 +159,7 @@ const ProposalsHistory = () => {
     const currentPlan = profile?.subscription_plan || 'free';
     const downloadLimit = getDownloadLimit(currentPlan);
     if (downloadLimit !== Infinity && downloadsUsed >= downloadLimit) {
-      toast.error('Daily download limit reached. Upgrade for unlimited downloads.');
+      toast.error('Daily download limit reached. Upgrade for a higher download limit.');
       return;
     }
 

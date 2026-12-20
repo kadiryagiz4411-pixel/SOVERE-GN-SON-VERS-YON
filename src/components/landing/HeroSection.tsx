@@ -11,79 +11,79 @@ const PASS = formatUsd(SINGLE_PASS_USD);
 
 const translations = {
   en: {
-    badge: 'Stop getting filtered out.',
+    badge: 'AI tools for job seekers and freelancers.',
     headline1: 'Turn any job post into',
-    headline2: 'an interview-ready application.',
+    headline2: 'a stronger, tailored application.',
     headline3: '',
-    subtitle: 'Stop getting filtered out. Get hired in 10 seconds.',
+    subtitle: 'An AI-powered platform that helps freelancers and professionals analyze job opportunities, optimize CVs, improve application quality, and create more relevant job applications.',
     speed: 'Paste the listing. Send something that sounds like you, not a template.',
     ctaApplication: 'Write my proposal',
-    ctaCV: 'Get the interview',
+    ctaCV: 'Build my CV',
     downloadApp: 'Download App',
-    microtext: `2 free generations. No card. ${PASS} Single Pass if you just want to try once.`,
+    microtext: `2 free generations. No card. Or a one-time ${PASS} Single Pass to try it once. Results depend on your profile and the role.`,
     platformLabel: 'Works with',
     signals: [
-      'Sounds like you, not a bot',
-      'B2B pitches that get replies',
-      'CVs that land interviews',
-      'Know before you hit send',
+      'Proposal assistance in your own voice',
+      'Freelance and corporate application workflows',
+      'ATS-focused CV optimization',
+      'Fit and ATS insights before you apply',
     ],
   },
   tr: {
-    badge: 'Filtreden elenmeyi bırak.',
-    headline1: "Connect'lerinizi Boşa Harcamayı",
-    headline2: 'Bırakın, İş Kazanın.',
+    badge: 'İş arayanlar ve freelancer\'lar için yapay zekâ araçları.',
+    headline1: 'Her iş ilanını',
+    headline2: 'Daha Güçlü, Size Özel Bir Başvuruya Dönüştürün.',
     headline3: '',
-    subtitle: 'Filtreden elenmeyi bırak. 10 saniyede işe gir.',
+    subtitle: 'Freelancer ve profesyonellerin iş fırsatlarını analiz etmesine, CV\'lerini optimize etmesine ve daha ilgili başvurular hazırlamasına yardımcı olan yapay zekâ destekli bir platform.',
     speed: 'İlanı yapıştır. Şablon gibi değil, sen gibi duran bir başvuru gönder.',
     ctaApplication: 'Kazanan Teklif Oluştur',
     ctaCV: 'ATS CV Oluştur',
     downloadApp: 'Uygulamayı İndir',
-    microtext: `2 ücretsiz üretim · Kart yok · Bir kez dene, işe gir: ${PASS} Single Pass`,
+    microtext: `2 ücretsiz üretim · Kart yok · Bir kez denemek için tek seferlik ${PASS} Single Pass · Sonuçlar profilinize ve role göre değişir`,
     platformLabel: 'Uyumlu platformlar',
     signals: [
       'Upwork & Fiverr uyumlu',
       '50+ dil desteği',
       'Kurumsal ATS uyumlu CV\'ler',
-      'Kabul tahmini',
+      'Uyum ve ATS analizi',
     ],
   },
   de: {
-    badge: 'Hör auf, herausgefiltert zu werden.',
+    badge: 'KI-Tools für Jobsuchende und Freelancer.',
     headline1: 'Mach aus jeder Stellenanzeige',
-    headline2: 'eine interviewfertige Bewerbung.',
+    headline2: 'eine stärkere, maßgeschneiderte Bewerbung.',
     headline3: '',
-    subtitle: 'Hör auf, herausgefiltert zu werden. Werde in 10 Sekunden eingestellt.',
+    subtitle: 'Eine KI-gestützte Plattform, die Freelancern und Fachkräften hilft, Stellenangebote zu analysieren, Lebensläufe zu optimieren und relevantere Bewerbungen zu erstellen.',
     speed: 'Anzeige einfügen. Etwas schicken, das nach dir klingt, nicht nach einem Template.',
     ctaApplication: 'Gewinnendes Angebot erstellen',
     ctaCV: 'ATS CV erstellen',
     downloadApp: 'App herunterladen',
-    microtext: `2 kostenlose Generierungen · Keine Karte · ${PASS} Single Pass zum einmaligen Test`,
+    microtext: `2 kostenlose Generierungen · Keine Karte · ${PASS} Single Pass als Einmalkauf · Ergebnisse hängen von Profil und Stelle ab`,
     platformLabel: 'Kompatibel mit',
     signals: [
       'Upwork & Fiverr optimiert',
       '50+ Sprachen',
       'Unternehmens-ATS-CVs',
-      'Akzeptanzvorhersage',
+      'Fit- und ATS-Analyse',
     ],
   },
   fr: {
-    badge: 'Arrêtez de vous faire filtrer.',
+    badge: 'Outils IA pour candidats et freelances.',
     headline1: 'Transformez chaque offre en',
-    headline2: 'une candidature prête pour l\'entretien.',
+    headline2: 'une candidature plus solide et personnalisée.',
     headline3: '',
-    subtitle: 'Arrêtez de vous faire filtrer. Soyez embauché en 10 secondes.',
+    subtitle: 'Une plateforme alimentée par l\'IA qui aide les freelances et les professionnels à analyser les offres, optimiser leur CV et créer des candidatures plus pertinentes.',
     speed: 'Collez l\'annonce. Envoyez quelque chose qui sonne comme vous, pas comme un modèle.',
     ctaApplication: 'Générer une proposition gagnante',
     ctaCV: 'Créer un CV ATS',
     downloadApp: 'Télécharger l\'app',
-    microtext: `2 générations gratuites · Sans carte · Single Pass ${PASS} pour essayer une fois`,
+    microtext: `2 générations gratuites · Sans carte · Single Pass ${PASS} en achat unique · Les résultats dépendent de votre profil et du poste`,
     platformLabel: 'Compatible avec',
     signals: [
       'Optimisé Upwork & Fiverr',
       '50+ langues',
       'CVs ATS corporate',
-      'Prédiction d\'acceptation',
+      'Analyse d\'adéquation et ATS',
     ],
   },
 };
@@ -107,7 +107,7 @@ export const HeroSection = () => {
   };
 
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[#09090b] pt-24 md:pt-32 pb-16">
+    <section className="relative flex items-start md:items-center justify-center overflow-x-hidden overflow-y-visible md:overflow-hidden bg-[#09090b] pt-20 md:min-h-screen md:pt-32 pb-10 md:pb-16">
       <div
         className="absolute inset-0 opacity-[0.35]"
         style={{
@@ -125,11 +125,11 @@ export const HeroSection = () => {
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-amber-400 mb-8"
+            className="inline-flex max-w-full items-center gap-2 border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-amber-400 mb-5 md:mb-8"
           >
-            <span className="font-mono text-[10px] tracking-[0.22em]">SYS.01</span>
-            <span className="h-3 w-px bg-zinc-700" />
-            <span className="text-xs font-medium tracking-wide text-zinc-200">{t.badge}</span>
+            <span className="shrink-0 font-mono text-[10px] tracking-[0.22em]">SYS.01</span>
+            <span className="h-3 w-px shrink-0 bg-zinc-700" />
+            <span className="min-w-0 text-xs font-medium tracking-wide text-zinc-200 break-words">{t.badge}</span>
           </motion.div>
 
           {/* Headline */}
@@ -137,11 +137,10 @@ export const HeroSection = () => {
             initial={{ opacity: 1, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-semibold leading-[1.02] mb-6 tracking-tight"
+            className="text-[1.75rem] leading-[1.2] sm:text-4xl sm:leading-[1.15] md:text-6xl md:leading-[1.02] lg:text-7xl font-semibold mb-4 md:mb-6 tracking-tight break-words"
           >
-            <span className="text-foreground">{t.headline1}</span>
-            <br />
-            <span className="text-gradient-gold">{t.headline2}</span>
+            <span className="block text-foreground">{t.headline1}</span>
+            <span className="mt-1 block text-gradient-gold md:mt-0">{t.headline2}</span>
             {t.headline3 && <><br /><span className="text-foreground">{t.headline3}</span></>}
           </motion.h1>
 
@@ -150,7 +149,7 @@ export const HeroSection = () => {
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.25 }}
-            className="text-lg sm:text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-3 leading-relaxed"
+            className="text-base sm:text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto mb-3 leading-relaxed break-words"
           >
             {t.subtitle}
           </motion.p>
@@ -158,7 +157,7 @@ export const HeroSection = () => {
             initial={{ opacity: 1, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.28 }}
-            className="text-base sm:text-lg text-amber-200/80 max-w-2xl mx-auto mb-8"
+            className="text-sm sm:text-lg text-amber-200/80 max-w-2xl mx-auto mb-6 md:mb-8 break-words"
           >
             {t.speed}
           </motion.p>
@@ -168,7 +167,7 @@ export const HeroSection = () => {
             initial={{ opacity: 1, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.3 }}
-            className="flex flex-wrap items-center justify-center gap-2 mb-10"
+            className="flex flex-wrap items-center justify-center gap-2 mb-6 md:mb-10"
           >
             <span className="font-mono text-[10px] tracking-[0.18em] text-zinc-500 mr-1">{t.platformLabel.toUpperCase()}</span>
             {platforms.map((p, i) => (
@@ -189,24 +188,24 @@ export const HeroSection = () => {
             initial={{ opacity: 1, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5, delay: 0.4 }}
-            className="flex flex-col items-center gap-4 mb-6"
+            className="flex flex-col items-center gap-3 mb-5 md:gap-4 md:mb-6"
           >
-            <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+            <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
               <Link to="/dashboard" onClick={handleCTAClick} className="w-full sm:w-auto">
-                <Button variant="hero" size="lg" className="group text-base sm:text-lg px-10 py-6 h-auto w-full sm:w-auto">
-                  <Sparkles className="w-5 h-5 mr-2" />
-                  {t.ctaApplication}
-                  <ArrowRight className="w-5 h-5 ml-2 transition-transform group-hover:translate-x-1" />
+                <Button variant="hero" size="lg" className="group h-auto w-full px-4 py-4 text-base sm:w-auto sm:px-10 sm:py-6 sm:text-lg">
+                  <Sparkles className="w-5 h-5 mr-2 shrink-0" />
+                  <span className="truncate">{t.ctaApplication}</span>
+                  <ArrowRight className="w-5 h-5 ml-2 shrink-0 transition-transform group-hover:translate-x-1" />
                 </Button>
               </Link>
               <Link to="/cv-builder" onClick={() => trackEvent('cta_click', { label: 'hero_cv', source: 'landing' })} className="w-full sm:w-auto">
-                <Button variant="outline" size="lg" className="group text-base px-8 py-5 h-auto w-full sm:w-auto border-primary/30 hover:border-primary">
-                  <FileText className="w-4 h-4 mr-2 text-primary" />
-                  {t.ctaCV}
+                <Button variant="outline" size="lg" className="group h-auto w-full px-4 py-4 text-base sm:w-auto sm:px-8 sm:py-5 border-primary/30 hover:border-primary">
+                  <FileText className="w-4 h-4 mr-2 shrink-0 text-primary" />
+                  <span className="truncate">{t.ctaCV}</span>
                 </Button>
               </Link>
               <Link to="/demo" onClick={() => trackEvent('cta_click', { label: 'hero_demo', source: 'landing' })} className="w-full sm:w-auto">
-                <Button variant="outline" size="lg" className="text-base px-8 py-5 h-auto w-full sm:w-auto border-amber-400/40 text-amber-100 hover:border-amber-300">
+                <Button variant="outline" size="lg" className="h-auto w-full px-4 py-4 text-base sm:w-auto sm:px-8 sm:py-5 border-amber-400/40 text-amber-100 hover:border-amber-300">
                   Live Demo
                 </Button>
               </Link>
@@ -218,7 +217,7 @@ export const HeroSection = () => {
               </Button>
             </Link>
           </motion.div>
-          <p className="text-sm text-muted-foreground">
+          <p className="px-1 text-sm text-muted-foreground break-words">
             {t.microtext}
           </p>
 
@@ -227,7 +226,7 @@ export const HeroSection = () => {
             initial={{ opacity: 1 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.6 }}
-            className="mt-12 grid grid-cols-2 gap-px border border-zinc-800 bg-zinc-800 md:grid-cols-4"
+            className="mt-8 grid grid-cols-1 gap-px border border-zinc-800 bg-zinc-800 sm:grid-cols-2 md:mt-12 md:grid-cols-4"
           >
             {t.signals.map((text, i) => {
               return (
@@ -239,7 +238,7 @@ export const HeroSection = () => {
                   className="flex items-center gap-2 bg-[#09090b] px-4 py-3 text-left text-xs text-zinc-400"
                 >
                   <SafeIcon icon={signalIcons[i]} fallback={Sparkles} className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <span>{text}</span>
+                  <span className="min-w-0 break-words">{text}</span>
                 </motion.div>
               );
             })}
@@ -252,7 +251,7 @@ export const HeroSection = () => {
         initial={{ opacity: 1 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 1.2 }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2"
+        className="absolute bottom-8 left-1/2 hidden -translate-x-1/2 md:block"
       >
         <div className="flex h-10 w-6 items-start justify-center border border-zinc-700 p-1.5">
           <div className="h-3 w-px bg-amber-400 animate-bounce" />

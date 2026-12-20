@@ -1,6 +1,22 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import {
+  LEGAL_LAST_UPDATED,
+  RETENTION_PROFILE,
+  SELLER_PROFILE,
+  isPlaceholder,
+  ownerInput,
+  sellerValue,
+} from '@/config/legal';
+
+const LEGAL_LINKS = [
+  { to: '/terms', label: 'Terms of Service' },
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/refund', label: 'Refund Policy' },
+  { to: '/contact', label: 'Contact' },
+] as const;
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -8,8 +24,24 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
       <Header />
       <main className="flex-1 pt-24 pb-16">
         <div className="max-w-4xl mx-auto px-6 py-12 text-slate-300">
+          <nav aria-label="Legal pages" className="mb-6 flex flex-wrap gap-x-4 gap-y-2 text-xs">
+            {LEGAL_LINKS.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={
+                  item.label === title
+                    ? 'font-semibold text-amber-400'
+                    : 'text-slate-400 hover:text-white hover:underline'
+                }
+                aria-current={item.label === title ? 'page' : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
           <h1 className="text-3xl font-bold text-white mb-6">{title}</h1>
-          <p className="mb-8 text-sm text-slate-400">Last Updated: November 2026</p>
+          <p className="mb-8 text-sm text-slate-400">Last Updated: {LEGAL_LAST_UPDATED}</p>
           {children}
         </div>
       </main>
@@ -26,3 +58,49 @@ export function LegalSection({ title, children }: { title: string; children: Rea
     </section>
   );
 }
+
+/** Renders a configured value, or a highlighted "owner input required" placeholder when it is empty. */
+export function ConfigValue({ value, label }: { value: string; label: string }) {
+  const text = sellerValue(value, label);
+  if (isPlaceholder(text)) {
+    return (
+      <span
+        data-owner-input="required"
+        className="rounded bg-amber-400/10 px-1.5 py-0.5 font-medium text-amber-300"
+      >
+        {text}
+      </span>
+    );
+  }
+  return <span>{text}</span>;
+}
+
+export function RetentionValue({ field, label }: { field: keyof typeof RETENTION_PROFILE; label: string }) {
+  return <ConfigValue value={RETENTION_PROFILE[field]} label={label} />;
+}
+
+/** Seller identity block shared by the Terms, Privacy and Contact pages. */
+export function SellerIdentityBlock() {
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-4 sm:grid-cols-[13rem_1fr]">
+      <dt className="font-medium text-white">Product / brand</dt>
+      <dd>{SELLER_PROFILE.brandName}</dd>
+      <dt className="font-medium text-white">Seller type</dt>
+      <dd>Individual seller</dd>
+      <dt className="font-medium text-white">Seller legal name</dt>
+      <dd><ConfigValue value={SELLER_PROFILE.legalName} label="full legal name of the individual seller, as on government ID" /></dd>
+      <dt className="font-medium text-white">Seller address</dt>
+      <dd><ConfigValue value={SELLER_PROFILE.businessAddress} label="postal address of the individual seller" /></dd>
+      <dt className="font-medium text-white">Support email</dt>
+      <dd>
+        <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>
+          {SELLER_PROFILE.supportEmail}
+        </a>
+      </dd>
+      <dt className="font-medium text-white">Support telephone</dt>
+      <dd><ConfigValue value={SELLER_PROFILE.supportPhone} label="customer support telephone number" /></dd>
+    </dl>
+  );
+}
+
+export { ownerInput };

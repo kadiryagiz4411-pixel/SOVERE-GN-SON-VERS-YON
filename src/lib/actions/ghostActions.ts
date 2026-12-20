@@ -7,12 +7,12 @@ import { getActiveApiKey } from '@/lib/apiKeyResolver';
 import { getOpenAIApiKey, isOpenAIApiKeyConfigured } from '@/lib/ai/openai';
 import { parseLLMJson } from '@/utils/llmJson';
 import { sanitizeAiText } from '@/lib/ai/sanitizer';
-import { HUMAN_SAMPLING, PROPOSAL_CLOSER_RULES } from '@/lib/ai/humanVoice';
+import { HUMAN_SAMPLING } from '@/lib/ai/humanVoice';
 import { memoryToPrompt, type SovereignMemory } from '@/lib/memory/contextEngine';
 import type { RankedCandidate } from '@/lib/schemas/candidate';
 import type { RankedJob, JobPosting } from '@/lib/schemas/job';
 import type { SkillProfile } from '@/lib/ai/proposalEngine';
-import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
+import { runPaidProposal } from '@/lib/paidOperations';
 
 const OPENAI_BASE = 'https://api.openai.com/v1/chat/completions';
 
@@ -90,47 +90,19 @@ export async function generateAutoFillPayload(
   profile: SkillProfile,
   memory?: SovereignMemory | null,
 ): Promise<{ proposal: string; payload: string }> {
-  const ranked = job as RankedJob;
-  const live = await postLiveProposal({
+  void memory;
+  // A proposal is a paid operation: one request to the verified /api/proposal.
+  // If it fails, the error propagates to the caller. There is no browser-side
+  // OpenAI call and no canned text standing in for the generated proposal.
+  const { text } = await runPaidProposal({
     jobDescription: [job.title, job.painPoint, job.summary].filter(Boolean).join('\n'),
     userProfile: {
       skills: profile.skills,
       experience: profile.experience || profile.bio,
     },
   });
-  const liveText = readGeneratedText(live.data, ['proposal', 'proposalText', 'text']);
-  if (live.ok && liveText) {
-    const proposal = sanitizeAiText(liveText);
-    return { proposal, payload: proposal };
-  }
-
-  const raw = await chat(
-    `You are the freelancer writing this. ${PROPOSAL_CLOSER_RULES}
-Keep it to 3-5 sentences if space is tight. No greetings. JSON: { "proposal": "...", "payload": "paste-ready note" }${memoryToPrompt(memory)}`,
-    `Job: ${job.title}
-Client: ${('clientName' in job && job.clientName) || 'Client'}
-Pain: ${job.painPoint || job.summary}
-Skills wanted: ${job.skills.join(', ')}
-My skills: ${profile.skills.join(', ')}
-My bio: ${(profile.bio || profile.experience || '').slice(0, 400)}
-Why apply: ${ranked.whyApply || ''}`,
-    420,
-  );
-
-  try {
-    const parsed = parseLLMJson<{ proposal?: string; payload?: string }>(raw);
-    const proposal = sanitizeAiText(parsed.proposal || parsed.payload || fallbackProposal(job, profile));
-    return { proposal, payload: sanitizeAiText(parsed.payload || proposal) };
-  } catch {
-    const proposal = sanitizeAiText(fallbackProposal(job, profile));
-    return { proposal, payload: proposal };
-  }
-}
-
-function fallbackProposal(job: JobPosting, profile: SkillProfile): string {
-  const pain = job.painPoint || job.title;
-  const skill = profile.skills[0] || job.skills[0] || 'the stack you listed';
-  return `${pain} is the blocker. I would ship this with ${skill} in a first pass this week. I have done similar work across ${profile.skills.slice(0, 3).join(', ') || 'this stack'}.`;
+  const proposal = sanitizeAiText(text);
+  return { proposal, payload: proposal };
 }
 
 export async function generateRejectionNote(candidate: RankedCandidate): Promise<string> {

@@ -3,37 +3,32 @@ import { Shield, CheckCircle2 } from 'lucide-react';
 import { SAFE_VIEWPORT } from '@/lib/motionViewport';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-const companies = ['Google', 'Amazon', 'Deloitte', 'Meta', 'McKinsey', 'Microsoft'];
 const platforms = ['Upwork', 'Fiverr', 'Freelancer', 'LinkedIn'];
 
 const translations = {
   en: {
-    trustedBy: 'Trusted by professionals landing roles at',
     worksOn: 'Optimized for',
-    privacy: 'Privacy First',
-    ats: 'ATS-Compliant',
-    gdpr: 'GDPR Ready',
+    privacy: 'Privacy-focused',
+    ats: 'ATS-focused CV tools',
+    gdpr: 'GDPR & KVKK data rights',
   },
   tr: {
-    trustedBy: 'Bu şirketlerde pozisyon kazanan profesyonellerin tercihi',
     worksOn: 'Optimize edilmiş',
-    privacy: 'Gizlilik Öncelikli',
-    ats: 'ATS Uyumlu',
-    gdpr: 'GDPR Hazır',
+    privacy: 'Gizlilik odaklı',
+    ats: 'ATS odaklı CV araçları',
+    gdpr: 'GDPR ve KVKK veri hakları',
   },
   de: {
-    trustedBy: 'Vertraut von Profis, die Rollen gewonnen haben bei',
     worksOn: 'Optimiert für',
-    privacy: 'Datenschutz zuerst',
-    ats: 'ATS-konform',
-    gdpr: 'DSGVO-bereit',
+    privacy: 'Datenschutzorientiert',
+    ats: 'ATS-orientierte CV-Tools',
+    gdpr: 'DSGVO- & KVKK-Rechte',
   },
   fr: {
-    trustedBy: 'Utilisé par des professionnels embauchés chez',
     worksOn: 'Optimisé pour',
-    privacy: 'Confidentialité',
-    ats: 'Compatible ATS',
-    gdpr: 'Conforme RGPD',
+    privacy: 'Axé sur la confidentialité',
+    ats: 'Outils CV orientés ATS',
+    gdpr: 'Droits RGPD et KVKK',
   },
 };
 
@@ -63,19 +58,6 @@ export const TrustStripSection = () => {
             ))}
           </div>
 
-          <p className="text-xs uppercase tracking-widest text-muted-foreground mb-8">
-            {t.trustedBy}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-8 md:gap-14">
-            {companies.map((name) => (
-              <span
-                key={name}
-                className="text-lg md:text-xl font-semibold text-muted-foreground/40 tracking-wide select-none"
-              >
-                {name}
-              </span>
-            ))}
-          </div>
           <div className="flex items-center justify-center gap-6 mt-8">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Shield className="w-3.5 h-3.5 text-primary" />

@@ -1,7 +1,12 @@
 import { Building2 } from 'lucide-react';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
-import { enterpriseCheckoutUrl } from '@/lib/b2bTrial';
-import { monthlyPriceLabel } from '@/config/money';
+import { enterpriseCheckoutUrl, ENTERPRISE_CHECKOUT_CYCLE } from '@/lib/b2bTrial';
+import {
+  PLAN_PRICES_USD,
+  annualMonthlyEquivalentLabel,
+  annualPriceLabel,
+  formatUsd,
+} from '@/config/money';
 import {
   Dialog,
   DialogContent,
@@ -35,12 +40,17 @@ export function SubscriptionRequiredModal({ open }: SubscriptionRequiredModalPro
         <CheckoutButton
           href={enterpriseCheckoutUrl()}
           planId="enterprise"
-          billingCycle="yearly"
+          billingCycle={ENTERPRISE_CHECKOUT_CYCLE}
           overlay
           className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold border-0"
         >
-          Subscribe to Enterprise. {monthlyPriceLabel('enterprise')}
+          Subscribe to Enterprise. {annualPriceLabel('enterprise')}
         </CheckoutButton>
+        <p className="text-center text-xs text-muted-foreground" data-testid="enterprise-billing-note">
+          Billed once a year at {formatUsd(PLAN_PRICES_USD.enterprise.annual)}. That is equivalent to{' '}
+          {annualMonthlyEquivalentLabel('enterprise')}; you are not billed monthly. Subscriptions renew
+          automatically until cancelled.
+        </p>
       </DialogContent>
     </Dialog>
   );

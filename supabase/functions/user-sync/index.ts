@@ -1,5 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { badRequest, cleanLabel, cleanTags, rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
+
+function unauthorized(): Response {
+  return new Response(JSON.stringify({ error: "unauthorized" }), {
+    status: 401,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,11 +20,23 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const body = await req.json();
-    const { event, email, tags } = body;
+    // Sign-in sync for the signed-in user only. The address always comes from the verified
+    // session, never from the request body, so this cannot be used to subscribe someone else.
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    if (!token) return unauthorized();
+    const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: { user }, error: userError } = await auth.auth.getUser(token);
+    if (userError || !user?.email) return unauthorized();
+    if (rateLimited(`user-sync:${user.id}`, 5, 60 * 60_000)) return tooManyRequests();
 
-    if (!event || !email) {
-      return new Response(JSON.stringify({ error: "Missing event or email" }), {
+    const raw = await req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return badRequest("Invalid request body.");
+    const event = cleanLabel(raw.event);
+    const email = user.email.trim().toLowerCase();
+    const tags = cleanTags(raw.tags);
+
+    if (!event) {
+      return new Response(JSON.stringify({ error: "Missing event" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -59,7 +79,7 @@ Deno.serve(async (req) => {
         Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
       );
       await supabase.from("leads").upsert(
-        { email, source: event, tag: (tags || []).join(","), sync_failed: true, sync_error: errText.slice(0, 500), gdpr_consent: true },
+        { email, source: event, tag: (tags || []).join(","), sync_failed: true, sync_error: errText.slice(0, 500) },
         { onConflict: "email" }
       );
 

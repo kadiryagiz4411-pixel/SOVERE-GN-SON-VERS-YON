@@ -58,11 +58,11 @@ export function AccountEnginePanel({ userId }: { userId: string }) {
             <Key className="w-4 h-4 text-amber-400" />
             <h3 className="text-sm font-semibold">Bring Your Own Key (BYOK)</h3>
             <span className="text-[10px] uppercase tracking-wide rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-2 py-0.5">
-              UNLIMITED
+              YOUR OPENAI KEY
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Elite and Enterprise can use your OpenAI key and skip credit deduction. {hasStoredKey ? 'A key is already saved.' : 'No key saved yet.'}
+            Elite and Enterprise can use your OpenAI key and skip Sovereign credit deduction. OpenAI limits and costs apply to your own account. {hasStoredKey ? 'A key is already saved.' : 'No key saved yet.'}
           </p>
           <div className="relative">
             <Input

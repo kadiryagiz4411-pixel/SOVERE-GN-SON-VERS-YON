@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { firstEnv } from './env.js';
 import { LEGACY_PLAN_PRICES_CENTS, PLAN_PRICES_CENTS, SINGLE_PASS_CENTS } from './money.js';
 import type { BillingPeriod, PlanTier, TierConfig } from './billingTypes.js';
+import { checkPaddleEnvironment, paddleEnvironmentProblem } from './paddleEnv.js';
 
 export function paddleApiKey(): string {
   return firstEnv('PADDLE_API_KEY', 'PADDLE_API_TOKEN');
@@ -16,9 +17,11 @@ export function paddleWebhookSecret(): string {
   return firstEnv('PADDLE_WEBHOOK_SECRET', 'PADDLE_NOTIFICATION_SECRET');
 }
 
+/** The validated Paddle environment. Throws when the configuration is missing or inconsistent (fail closed). */
 export function paddleEnvironment(): 'sandbox' | 'production' {
-  const env = firstEnv('PADDLE_ENV', 'PADDLE_ENVIRONMENT', 'VITE_PADDLE_ENV').toLowerCase();
-  return env === 'sandbox' ? 'sandbox' : 'production';
+  const check = checkPaddleEnvironment();
+  if (!check.ok) throw new Error(`Paddle environment refused: ${check.reason}`);
+  return check.env;
 }
 
 export function paddleApiBase(): string {
@@ -27,8 +30,9 @@ export function paddleApiBase(): string {
     : 'https://api.paddle.com';
 }
 
+/** True only when an API key is present AND the environment configuration is valid and consistent. */
 export function paddleConfigured(): boolean {
-  return Boolean(paddleApiKey());
+  return Boolean(paddleApiKey()) && paddleEnvironmentProblem() === null;
 }
 
 /** Paddle checkout and webhooks require a Price ID (`pri_...`). Product IDs (`pro_...`) are invalid here. */
@@ -146,6 +150,15 @@ export function planFromMetadata(raw: string): { tier: PlanTier; period: Billing
   return null;
 }
 
+/**
+ * Paddle signs ${ts}: with HMAC-SHA256 using the notification secret; the header carries 	s= and
+ * one h1= per active secret (two while a secret is being rotated). Paddle's SDK rejects timestamps older
+ * than 5 seconds; this keeps a 300 second tolerance so retried deliveries and clock drift on serverless
+ * hosts still verify. Replay is harmless: every event is idempotent (billing_events, fulfillment keys,
+ * Paddle version checks). The constant is the single place to tighten.
+ */
+export const PADDLE_SIGNATURE_TOLERANCE_SEC = 300;
+
 export function verifyPaddleSignature(rawBody: string, signatureHeader: string, secret: string): boolean {
   if (!rawBody || !signatureHeader || !secret) return false;
   let ts = '';
@@ -161,7 +174,7 @@ export function verifyPaddleSignature(rawBody: string, signatureHeader: string, 
   const timestamp = Number(ts);
   if (!timestamp || hashes.length === 0) return false;
   const ageSec = Math.abs(Date.now() / 1000 - timestamp);
-  if (ageSec > 300) return false;
+  if (!Number.isFinite(ageSec) || ageSec > PADDLE_SIGNATURE_TOLERANCE_SEC) return false;
   const expected = createHmac('sha256', secret).update(`${ts}:${rawBody}`).digest('hex');
   const expectedBuf = Buffer.from(expected, 'utf8');
   return hashes.some((hash) => {
@@ -171,6 +184,12 @@ export function verifyPaddleSignature(rawBody: string, signatureHeader: string, 
 }
 
 async function paddleFetch(path: string, init: RequestInit): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  // Fail closed: a misconfigured environment never reaches the network (in particular never the live API).
+  const problem = paddleEnvironmentProblem();
+  if (problem) {
+    console.error('[paddle] refused:', problem);
+    return { ok: false, status: 503, data: { error: { detail: 'Paddle environment is not configured safely' } } };
+  }
   const res = await fetch(`${paddleApiBase()}${path}`, {
     ...init,
     headers: {
@@ -191,8 +210,10 @@ export async function createPaddleCheckout(opts: {
   billingCycle?: string;
   referredBy?: string;
   guestId?: string;
+  /** Extra string metadata stored on the transaction (for example the policy acceptance record). */
+  extraCustomData?: Record<string, string>;
 }): Promise<{ url: string; id: string; priceId: string } | { error: string }> {
-  const customData: Record<string, string> = {};
+  const customData: Record<string, string> = { ...(opts.extraCustomData || {}) };
   if (opts.userId) customData.user_id = opts.userId;
   if (opts.planId) customData.plan_id = opts.planId;
   if (opts.billingCycle) customData.billing_cycle = opts.billingCycle;
@@ -249,6 +270,10 @@ async function fetchPaddleEntity(kind: 'subscriptions' | 'customers', id: string
 
 export function fetchPaddleSubscription(subscriptionId: string): Promise<Record<string, unknown> | null> {
   return fetchPaddleEntity('subscriptions', subscriptionId);
+}
+
+export function fetchPaddleCustomer(customerId: string): Promise<Record<string, unknown> | null> {
+  return fetchPaddleEntity('customers', customerId);
 }
 
 export async function fetchPaddleCustomerEmail(customerId: string): Promise<string> {

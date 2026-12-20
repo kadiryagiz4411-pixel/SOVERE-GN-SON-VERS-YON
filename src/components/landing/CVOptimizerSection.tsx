@@ -10,12 +10,12 @@ export const CVOptimizerSection = () => {
     badge: language === 'tr' ? '✨ YENİ ÖZELLİK' : language === 'de' ? '✨ NEUES FEATURE' : language === 'fr' ? '✨ NOUVELLE FONCTIONNALITÉ' : '✨ NEW FEATURE',
     title: language === 'tr' ? 'Ücretsiz şablonlar boş kutu ve ret verir.' : language === 'de' ? 'Kostenlose Templates füllen Kästchen, und bringen Absagen.' : language === 'fr' ? 'Les modèles gratuits remplissent des cases. Et mènent au refus.' : 'Free templates give you empty boxes and rejections.',
     subtitle: language === 'tr'
-      ? 'Sovereign 10 saniyede mülakatı verir.'
+      ? 'Sovereign, CV\'nizi ATS uyumu ve hedef role göre optimize etmenize yardımcı olur.'
       : language === 'de'
-      ? 'Sovereign bringt dir das Interview in 10 Sekunden.'
+      ? 'Sovereign hilft dir, deinen CV für ATS-Kompatibilität und die Zielrolle zu optimieren.'
       : language === 'fr'
-      ? 'Sovereign vous donne l\'entretien en 10 secondes.'
-      : 'Sovereign gives you the interview in 10 seconds.',
+      ? 'Sovereign vous aide à optimiser votre CV pour la compatibilité ATS et le poste visé.'
+      : 'Sovereign helps you optimize your CV for ATS compatibility and the role you are targeting.',
     steps: [
       {
         icon: Upload,
@@ -24,7 +24,7 @@ export const CVOptimizerSection = () => {
       },
       {
         icon: Sparkles,
-        title: language === 'tr' ? 'İşveren diline çevir' : language === 'de' ? 'Für den Recruiter schreiben' : language === 'fr' ? 'Écrire pour le recruteur' : 'Make it hireable',
+        title: language === 'tr' ? 'İşveren diline çevir' : language === 'de' ? 'Für den Recruiter schreiben' : language === 'fr' ? 'Écrire pour le recruteur' : 'Optimize for the role',
         desc: language === 'tr' ? 'Güçlü eylem kelimeleri, metrikler ve ATS uyumu' : language === 'de' ? 'Starke Aktionswörter, Metriken und ATS-Kompatibilität' : language === 'fr' ? 'Verbes d\'action puissants, métriques et compatibilité ATS' : 'Strong action verbs, metrics & ATS compatibility',
       },
       {

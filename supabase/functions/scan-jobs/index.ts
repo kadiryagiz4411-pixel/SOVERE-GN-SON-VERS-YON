@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
 
 const corsHeaders = {
@@ -7,6 +8,8 @@ const corsHeaders = {
 };
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "scan-jobs");
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }

@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useNavigate, useLocation } from "react-router-dom";
+import { hasPasswordRecoveryPending, passwordRecoveryPath } from "@/lib/passwordRecovery";
 import { LanguageProvider } from "@/i18n/LanguageContext";
 import { PlanProvider } from "@/contexts/PlanContext";
 import { SessionProvider } from "@/contexts/SessionContext";
@@ -144,6 +145,17 @@ const AffiliateTracker = () => {
     }
     captureAffiliateCode(searchParams.toString());
   }, [searchParams]);
+  return null;
+};
+
+const PasswordRecoveryBridge = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if (!hasPasswordRecoveryPending()) return;
+    if (location.pathname === '/reset-password') return;
+    navigate(passwordRecoveryPath(), { replace: true });
+  }, [location.pathname, location.search, location.hash, navigate]);
   return null;
 };
 
@@ -368,6 +380,7 @@ const App = () => {
                     <ScrollLockGuard />
                     <AffiliateTracker />
                     <PoachBridge />
+                    <PasswordRecoveryBridge />
                     <PaddleTransactionBridge />
                     <FailSafe />
                     <AppRoutes />

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
 import { HUMAN_JSON_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES, stripAiTone } from "../_shared/aiTone.ts";
@@ -156,6 +157,8 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 2): P
 }
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "smart-match");
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

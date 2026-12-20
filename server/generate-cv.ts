@@ -2,7 +2,7 @@
  * POST /api/generate-cv
  * Dashboard CV generation on the same Vercel OpenAI path the extension uses.
  */
-import { preflight, jsonNoStore, readJsonBody } from './_lib/cors.js';
+import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { completeChat } from './_lib/complete.js';
@@ -10,9 +10,11 @@ import { sanitizeAiText } from './_lib/sanitize.js';
 import { CV_SECTION_FORMAT, CV_WRITER_RULES, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { matchBand, scoreOpportunity } from './_lib/matchScore.js';
 import { handleSmartMatchPost } from './_lib/smartMatch.js';
-import { handleOptimizeProposalPost, isOptimizeType } from './_lib/optimizeProposal.js';
+import { handleOptimizeProposalPost } from './_lib/optimizeProposal.js';
+import { resolveRouteOperation } from './_lib/operationRoute.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
-import { guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota, withGuestHeaders } from './_lib/guestQuota.js';
+import { runWithGate } from './_lib/aiGate.js';
+import type { AiOperation } from './_lib/aiPolicy.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -38,6 +40,18 @@ function textOf(value: unknown, max = 10000): string {
   }
 }
 
+/**
+ * The route alone decides the operation (server/_lib/operationRoute.ts):
+ *   /api/generate-cv       -> cv (generation AND optimisation, 20 credits)
+ *   /api/smart-match       -> smart_match
+ *   /api/optimize-proposal -> optimize_proposal
+ * A body field can never select or change it. A body that names a different
+ * or unknown operation is rejected with 400 before anything is charged.
+ */
+function resolveOperation(req: Request, body: Record<string, unknown>): AiOperation {
+  return resolveRouteOperation(new URL(req.url).pathname, body);
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   const method = String(req.method || 'GET').toUpperCase();
   if (method === 'OPTIONS' || req.headers.get('access-control-request-method')) {
@@ -59,7 +73,12 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
-  const body = await readJsonBody<Record<string, unknown> & {
+  // Identity, guest quota, rate limits, body bounds and the credit reservation
+  // are enforced by the gate before any model call (server/_lib/aiGate.ts). The
+  // operation, and therefore the price, is decided here from the route and body
+  // once, and the same value selects the handler below.
+  return runWithGate(req, { operation: (b) => resolveOperation(req, b), readLimitBytes: 128 * 1024 }, async (ctx) => {
+  const body = ctx.body as Record<string, unknown> & {
     mode?: string;
     targetRole?: string;
     targetCompany?: string;
@@ -76,23 +95,18 @@ async function handleRequest(req: Request): Promise<Response> {
     customApiKey?: unknown;
     intent?: string;
     optimizationType?: string;
-  }>(req);
+  };
 
-  const intent = String(body.intent || body.action || '').toLowerCase();
-  const quota = inspectGuestQuota(req);
-  const countsAsGuestAction = intent !== 'smart-match';
-  if (countsAsGuestAction && !quota.allowed) {
-    return jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota));
+  if (ctx.policy.operation === 'optimize_proposal') {
+    return handleOptimizeProposalPost(body);
   }
-  if (intent === 'optimize-proposal' || isOptimizeType(body.optimizationType || body.type)) {
-    const result = await handleOptimizeProposalPost(body);
-    if (countsAsGuestAction && result.ok && result.status === 200) {
-      return withGuestHeaders(result, guestSuccessHeaders(req, quota));
-    }
-    return result;
-  }
-  if (intent === 'smart-match') {
+  if (ctx.policy.operation === 'smart_match') {
     return handleSmartMatchPost(body);
+  }
+  // Everything below generates or optimises a CV and is only ever reached under
+  // the paid `cv` policy. Any other operation reaching here is a routing bug.
+  if (ctx.policy.operation !== 'cv') {
+    return jsonNoStore({ error: 'unsupported_operation' }, 400);
   }
 
   const apiKey = resolveRequestApiKey(body);
@@ -190,7 +204,6 @@ ${CV_SECTION_FORMAT}`;
       success: true,
       cv,
       proposal: cv,
-      ...guestPublicFields(quota),
       match_score: score,
       matchScore: score,
       matchLabel: match.complete ? matchBand(score) : 'Add skills',
@@ -201,12 +214,13 @@ ${CV_SECTION_FORMAT}`;
       requiredSkills: match.requiredSkills,
       onboardingRequired: !match.complete,
       matchMessage: match.message || '',
-    }, 200, guestSuccessHeaders(req, quota));
+    });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
     console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
     return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
   }
+  });
 }
 
 const api = exposeApi(handleRequest);

@@ -10,6 +10,8 @@ import { useProfile } from '@/hooks/useProfile';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useSession } from '@/contexts/SessionContext';
 import { isOwnerEmail } from '@/lib/superadmin';
+import { resolveRemainingCredits } from '@/lib/credits';
+import { decideApplyQueueScan } from '@/lib/paidOperations';
 import { opportunityToQueueRow } from '@/lib/opportunityFallback';
 import { fetchLiveOpportunities, isIndiePlatform, normalizeOpportunityUrl, type OpportunityFilter } from '@/lib/opportunities';
 import { skillsForMatching } from '@/lib/matchScore';
@@ -44,7 +46,7 @@ const ApplyQueue = () => {
   const navigate = useNavigate();
   const { profile } = useProfile(user);
   const { language } = useLanguage();
-  const credits = profile?.credits_balance || 0;
+  const credits = resolveRemainingCredits(profile);
   const { isByokUnlimited, hasApplyQueueAccess, displayTier } = useSession();
   const isUnlimitedUser =
     isOwnerEmail(user?.email) ||
@@ -71,15 +73,20 @@ const ApplyQueue = () => {
     whyThis: language === 'tr' ? 'Neden bu iş?' : language === 'de' ? 'Warum dieser Job?' : language === 'fr' ? 'Pourquoi ce poste ?' : 'Why this job?',
     doNotApply: language === 'tr' ? 'Bu işe başvurmamalısınız' : language === 'de' ? 'Sie sollten sich NICHT bewerben' : language === 'fr' ? 'Vous ne devriez PAS postuler' : 'You should NOT apply to this job',
     editProposal: language === 'tr' ? 'Teklifi Düzenle' : language === 'de' ? 'Vorschlag bearbeiten' : language === 'fr' ? 'Modifier la proposition' : 'Edit Proposal',
-    credits30: language === 'tr' ? '30 kredi' : language === 'de' ? '30 Credits' : language === 'fr' ? '30 crédits' : '30 credits',
     all: language === 'tr' ? 'Tümü' : language === 'de' ? 'Alle' : language === 'fr' ? 'Tout' : 'All',
     pending: language === 'tr' ? 'Bekleyen' : language === 'de' ? 'Ausstehend' : language === 'fr' ? 'En attente' : 'Pending',
     upgradeNeeded: language === 'tr' ? 'Bu özellik Pro veya Elite plan gerektirir' : language === 'de' ? 'Pro- oder Elite-Plan erforderlich' : language === 'fr' ? 'Plan Pro ou Elite requis' : 'Upgrade to Pro or Elite to use Apply Queue',
   };
 
   const handleScan = async () => {
-    if (!isUnlimitedUser && credits < 30) {
-      toast.error(language === 'tr' ? 'Yetersiz kredi (30 kredi gerekli)' : 'Insufficient credits (30 credits required)');
+    // Fail closed. The old credit-based scan trusted a client-side balance check
+    // and charged through a best-effort client RPC whose failure was ignored, so
+    // a scan could succeed without any credit enforcement. Only entitled
+    // accounts scan; everyone else gets an unavailable message instead of a
+    // scan the client cannot charge for.
+    const access = decideApplyQueueScan({ entitled: isUnlimitedUser });
+    if (!access.allowed) {
+      toast.error(access.message ?? 'Scans are temporarily unavailable.');
       return;
     }
     if (!user?.id) {
@@ -132,20 +139,7 @@ const ApplyQueue = () => {
         if (error) console.warn('[ApplyQueue] persist skipped', error.message);
       }
 
-      if (!isUnlimitedUser && live.items.length) {
-        try {
-          await supabase.rpc('apply_credit_change', {
-            _user_id: user.id,
-            _amount: -30,
-            _transaction_type: 'usage',
-            _reference_type: 'scan_jobs',
-            _reference_id: batchId,
-            _description: `Live opportunity scan: ${fresh.length} new listings`,
-          });
-        } catch {
-          // Credits are best-effort; never freeze the scan UI on RPC failure.
-        }
-      }
+      // No client-side credit deduction: the client never charges for a scan.
 
       const added = Number(live.persisted || 0) || fresh.length;
       if (live.items.length) {
@@ -230,7 +224,7 @@ const ApplyQueue = () => {
                 onScan={handleScan}
                 scanLabel={txt.scan}
                 scanningLabel={txt.scanning}
-                creditLabel={txt.credits30}
+                creditLabel=""
                 counts={platformCounts}
               />
               <div className="flex gap-1 ml-auto">

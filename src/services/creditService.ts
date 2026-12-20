@@ -80,7 +80,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
       encrypted_openai_key?: string;
       custom_openai_key?: string;
       single_pass_credits?: number;
-    }>(userId, 'remaining_credits, credits_remaining, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, appsumo_plan, appsumo_tier, appsumo_codes_count, is_appsumo, encrypted_openai_key, single_pass_credits');
+    }>(userId, 'remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, appsumo_plan, appsumo_tier, appsumo_codes_count, is_appsumo, encrypted_openai_key, single_pass_credits');
 
     if (error || !data) return null;
 
@@ -208,11 +208,12 @@ export async function resolveByokStatus(userId: string): Promise<ByokStatus> {
     return { isByokActive: true, apiKey: platformKey, source: 'byok_unlocked' };
   }
 
-  // Dev sandbox override
-  if (
-    (import.meta.env.DEV || new URLSearchParams(window.location.search).get('dev_mode') === 'true')
-    && localStorage.getItem('dev_byok_simulate') === 'true'
-  ) {
+  // Local development simulation only. This is decided at build time
+  // (import.meta.env.DEV is false in every production build), so no URL
+  // parameter or browser storage value can switch it on in a deployed app.
+  // It only changes this client-side display/routing choice: the API routes
+  // decide on the server whether a request is free, and never trust this flag.
+  if (import.meta.env.DEV && localStorage.getItem('dev_byok_simulate') === 'true') {
     return { isByokActive: true, apiKey: platformKey, source: 'dev_simulate' };
   }
 

@@ -1,10 +1,20 @@
 /**
  * POST /api/batch/evaluate
- * Server-side multi-CV evaluation. Returns a friendly busy message instead of crashing.
+ * Server-side multi-CV evaluation for the B2B recruiter tools.
+ *
+ * Requires a verified account with a B2B / Enterprise entitlement, accepts at
+ * most MAX_BATCH_CANDIDATES candidates with bounded field sizes, and is rate
+ * limited (see server/_lib/aiGate.ts). Scores that were not produced by the
+ * model are labelled `scoreSource: 'heuristic'`; the response says whether it is
+ * fully AI generated, mixed, or entirely heuristic. Heuristic scores are never
+ * presented as AI output.
  */
-import { preflight, json, readJsonBody } from '../_lib/cors.js';
+import { preflight, json } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
+import { runWithGate } from '../_lib/aiGate.js';
+import { MAX_BATCH_CANDIDATES, MAX_BATCH_JOB_CONTEXT } from '../_lib/aiPolicy.js';
+import { HEURISTIC_FALLBACK_NOTICE } from '../_lib/fallbackMeta.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -31,9 +41,44 @@ type RankedCandidate = Candidate & {
   keyStrengths: string[];
   missingSkills: string[];
   recommendation: 'Top Pick' | 'Strong Fit' | 'Moderate Fit' | 'Not Recommended';
+  scoreSource: 'ai' | 'heuristic';
 };
 
 const BATCH_SIZE = 10;
+
+function str(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function strList(value: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => str(item, maxLen)).filter(Boolean).slice(0, maxItems);
+}
+
+/** Whitelist and bound every field; the model prompt and the response only ever see this shape. */
+function cleanCandidate(raw: unknown): Candidate {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const years = Number(c.experienceYears);
+  const photo = str(c.photoUrl, 2000);
+  return {
+    fullName: str(c.fullName, 120),
+    title: str(c.title, 160),
+    email: str(c.email, 160),
+    location: str(c.location, 160),
+    experienceYears: Number.isFinite(years) ? Math.max(0, Math.min(60, years)) : 0,
+    photoUrl: /^(https?:|data:image\/)/i.test(photo) ? photo : '',
+    summary: str(c.summary, 1000),
+    skills: strList(c.skills, 30, 60),
+    workHistory: Array.isArray(c.workHistory)
+      ? c.workHistory.slice(0, 10).map((w) => {
+        const item = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
+        return { role: str(item.role, 120), company: str(item.company, 120), period: str(item.period, 60) };
+      })
+      : [],
+    education: str(c.education, 300),
+    rawContent: str(c.rawContent, 6000),
+  };
+}
 
 function heuristicScore(c: Candidate): number {
   let score = 40;
@@ -67,9 +112,9 @@ function parseEvaluations(raw: string): Array<{
       return {
         candidateIndex: Number(ev.candidateIndex ?? 0),
         overallScore: Math.max(0, Math.min(100, Number(ev.overallScore ?? 50))),
-        whyThisCandidate: String(ev.whyThisCandidate ?? ''),
-        keyStrengths: Array.isArray(ev.keyStrengths) ? ev.keyStrengths.map(String) : [],
-        missingSkills: Array.isArray(ev.missingSkills) ? ev.missingSkills.map(String) : [],
+        whyThisCandidate: String(ev.whyThisCandidate ?? '').slice(0, 1200),
+        keyStrengths: Array.isArray(ev.keyStrengths) ? ev.keyStrengths.map(String).slice(0, 8) : [],
+        missingSkills: Array.isArray(ev.missingSkills) ? ev.missingSkills.map(String).slice(0, 8) : [],
         recommendation: (allowed.includes(rec as RankedCandidate['recommendation'])
           ? rec
           : 'Moderate Fit') as RankedCandidate['recommendation'],
@@ -104,6 +149,8 @@ async function evaluateChunk(
 
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
+    // Chunks run one after another inside the gate's 52 s deadline, so each call is short.
+    signal: AbortSignal.timeout(20_000),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -141,93 +188,107 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-  const apiKey = getOpenAIApiKey();
-  if (!apiKey) {
-    console.error('CRITICAL: OpenAI API Key could not be resolved from process.env runtime.');
-    return json({ error: AI_BUSY_MESSAGE }, 503);
-  }
-
-  try {
-    const body = await readJsonBody<{ candidates?: Candidate[]; jobContext?: string; batchId?: string }>(req);
-    const candidates = Array.isArray(body.candidates) ? body.candidates : [];
-    if (candidates.length === 0) {
-      return json({ error: 'candidates array is required' }, 400);
+  return runWithGate(req, { operation: 'batch_evaluate' }, async ({ body }) => {
+    // The platform key only: a caller-supplied key is never used for batch evaluation.
+    const apiKey = getOpenAIApiKey();
+    if (!apiKey) {
+      console.error('CRITICAL: OpenAI API Key could not be resolved from process.env runtime.');
+      return json({ error: AI_BUSY_MESSAGE }, 503);
     }
 
-    const jobContext = String(body.jobContext ?? '');
-    const scoreMap = new Map<number, {
-      score: number;
-      why: string;
-      strengths: string[];
-      missing: string[];
-      rec: RankedCandidate['recommendation'];
-    }>();
-
-    for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
-      const chunk = candidates.slice(i, i + BATCH_SIZE);
-      try {
-        const evaluations = await evaluateChunk(chunk, i, jobContext, apiKey);
-        evaluations.forEach((ev, localIdx) => {
-          const reported = Number(ev.candidateIndex);
-          const index = reported >= i && reported < i + chunk.length
-            ? reported
-            : reported >= 0 && reported < chunk.length
-              ? i + reported
-              : i + localIdx;
-          scoreMap.set(index, {
-            score: ev.overallScore,
-            why: ev.whyThisCandidate,
-            strengths: ev.keyStrengths,
-            missing: ev.missingSkills,
-            rec: ev.recommendation,
-          });
-        });
-      } catch (err) {
-        console.warn('[batch/evaluate] chunk failed', err);
-        chunk.forEach((c, idx) => {
-          const index = i + idx;
-          if (!scoreMap.has(index)) {
-            scoreMap.set(index, {
-              score: heuristicScore(c),
-              why: `${c.fullName || 'This candidate'} has ${c.experienceYears ?? 0} years of experience.`,
-              strengths: (c.skills ?? []).slice(0, 3),
-              missing: [],
-              rec: 'Moderate Fit',
-            });
-          }
-        });
+    try {
+      const rawCandidates = Array.isArray(body.candidates) ? body.candidates : [];
+      if (rawCandidates.length === 0) {
+        return json({ error: 'candidates array is required' }, 400);
       }
+      if (rawCandidates.length > MAX_BATCH_CANDIDATES) {
+        return json({
+          error: 'too_many_candidates',
+          message: `A batch can contain at most ${MAX_BATCH_CANDIDATES} candidates.`,
+          maxCandidates: MAX_BATCH_CANDIDATES,
+        }, 413);
+      }
+      const candidates = rawCandidates.map(cleanCandidate);
+
+      const jobContext = str(body.jobContext, MAX_BATCH_JOB_CONTEXT);
+      const batchId = str(body.batchId, 80);
+      const scoreMap = new Map<number, {
+        score: number;
+        why: string;
+        strengths: string[];
+        missing: string[];
+        rec: RankedCandidate['recommendation'];
+        source: 'ai' | 'heuristic';
+      }>();
+
+      for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+        const chunk = candidates.slice(i, i + BATCH_SIZE);
+        try {
+          const evaluations = await evaluateChunk(chunk, i, jobContext, apiKey);
+          evaluations.forEach((ev, localIdx) => {
+            const reported = Number(ev.candidateIndex);
+            const index = reported >= i && reported < i + chunk.length
+              ? reported
+              : reported >= 0 && reported < chunk.length
+                ? i + reported
+                : i + localIdx;
+            if (index < i || index >= i + chunk.length) return;
+            scoreMap.set(index, {
+              score: ev.overallScore,
+              why: ev.whyThisCandidate,
+              strengths: ev.keyStrengths,
+              missing: ev.missingSkills,
+              rec: ev.recommendation,
+              source: 'ai',
+            });
+          });
+        } catch (err) {
+          console.warn('[batch/evaluate] chunk failed', (err as { message?: string })?.message || 'error');
+        }
+      }
+
+      const scored = candidates.map((c, i) => {
+        const ev = scoreMap.get(i) ?? {
+          score: heuristicScore(c),
+          why: `${c.fullName || 'This candidate'} has ${c.experienceYears ?? 0} years of experience. This score is an automatic estimate, not an AI evaluation.`,
+          strengths: (c.skills ?? []).slice(0, 3),
+          missing: [] as string[],
+          rec: 'Moderate Fit' as const,
+          source: 'heuristic' as const,
+        };
+        return { candidate: c, ...ev };
+      });
+      scored.sort((a, b) => b.score - a.score);
+
+      const rankedCandidates: RankedCandidate[] = scored.map((item, rank) => ({
+        ...item.candidate,
+        id: crypto.randomUUID(),
+        batchId,
+        rankPosition: rank + 1,
+        overallScore: item.score,
+        whyThisCandidate: item.why,
+        keyStrengths: item.strengths,
+        missingSkills: item.missing,
+        recommendation: item.rec,
+        scoreSource: item.source,
+      }));
+
+      const heuristicCount = rankedCandidates.filter((c) => c.scoreSource === 'heuristic').length;
+      const source = heuristicCount === 0 ? 'ai' : heuristicCount === rankedCandidates.length ? 'heuristic' : 'mixed';
+      return json({
+        success: true,
+        rankedCandidates,
+        source,
+        aiGenerated: heuristicCount === 0,
+        fallback: heuristicCount > 0,
+        heuristicCount,
+        ...(heuristicCount > 0 ? { message: HEURISTIC_FALLBACK_NOTICE } : {}),
+      });
+    } catch (err) {
+      console.error('[batch/evaluate]', (err as { message?: string })?.message || 'error');
+      return json({ error: AI_BUSY_MESSAGE }, 503);
     }
-
-    const scored = candidates.map((c, i) => {
-      const ev = scoreMap.get(i) ?? {
-        score: heuristicScore(c),
-        why: `${c.fullName || 'This candidate'} brings ${c.experienceYears ?? 0} years of experience.`,
-        strengths: (c.skills ?? []).slice(0, 3),
-        missing: [] as string[],
-        rec: 'Moderate Fit' as const,
-      };
-      return { candidate: c, ...ev };
-    });
-    scored.sort((a, b) => b.score - a.score);
-
-    const rankedCandidates: RankedCandidate[] = scored.map((item, rank) => ({
-      ...item.candidate,
-      id: crypto.randomUUID(),
-      batchId: body.batchId ?? '',
-      rankPosition: rank + 1,
-      overallScore: item.score,
-      whyThisCandidate: item.why,
-      keyStrengths: item.strengths,
-      missingSkills: item.missing,
-      recommendation: item.rec,
-    }));
-
-    return json({ rankedCandidates });
-  } catch (err) {
-    console.error('[batch/evaluate]', err);
-    return json({ error: AI_BUSY_MESSAGE }, 503);
-  }
+  });
 }
 
 const api = exposeApi(handleRequest);

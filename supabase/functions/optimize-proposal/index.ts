@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES, stripAiTone } from "../_shared/aiTone.ts";
@@ -46,6 +47,8 @@ function validateOptimizationType(type: unknown): OptimizationType | null {
 }
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "optimize-proposal");
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

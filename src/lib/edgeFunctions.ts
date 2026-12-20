@@ -1,22 +1,15 @@
 import { supabase, getSupabaseUrl, getSupabaseAnonKey } from '@/integrations/supabase/client';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
 import { postLiveCv, readGeneratedText } from '@/lib/liveGenerate';
-
-/**
- * Dashboard display name is "Sovereign"; slug may be `sovereign` or `generate-cv`.
- * Override with VITE_EDGE_CV_FUNCTION if the project uses a different slug.
- */
-export const EDGE_FUNCTIONS = {
-  cv: String(import.meta.env.VITE_EDGE_CV_FUNCTION ?? 'sovereign').trim() || 'sovereign',
-  cvFallback: 'generate-cv',
-  proposal: 'generate-proposal',
-} as const;
+import { isLegacyPaidEdgeFunction, paidOperationError, PAID_OPERATION_MESSAGES } from '@/lib/paidOperations';
 
 export interface EdgeInvokeResult<T> {
   data: T | null;
   error: string | null;
   status: number;
   functionName: string;
+  /** True when a 401 means "sign in to continue" (anonymous quota reached). */
+  gate?: boolean;
 }
 
 function functionsBaseUrl(): string {
@@ -36,6 +29,14 @@ export async function invokeEdgeJson<T>(
   let lastStatus = 0;
   let lastError = 'Edge function request failed';
   let lastName = functionName;
+
+  // Paid AI work must run on the verified Vercel API only. A legacy paid Edge
+  // Function is refused before any network call, as primary or as a fallback.
+  const blocked = names.find(isLegacyPaidEdgeFunction);
+  if (blocked) {
+    console.error(`[SOVEREIGN_ERR] edge:${blocked} is a legacy paid AI function and is blocked on the client.`);
+    return { data: null, error: PAID_OPERATION_MESSAGES.disabled, status: 0, functionName: blocked };
+  }
 
   for (const name of names) {
     lastName = name;
@@ -109,7 +110,11 @@ export async function invokeEdgeJson<T>(
   return { data: null, error: lastError, status: lastStatus, functionName: lastName };
 }
 
-/** CV generation: live Vercel `/api/generate-cv` first, then Supabase edge fallbacks. */
+/**
+ * CV generation and optimisation: the verified Vercel `/api/generate-cv` only.
+ * One request. On any failure the operation stops; there is no Edge Function
+ * fallback, no browser-side OpenAI call and no retry with a new request id.
+ */
 export async function invokeCvFunction<T>(body: {
   mode: string;
   targetRole?: string;
@@ -130,13 +135,19 @@ export async function invokeCvFunction<T>(body: {
     };
   }
 
-  const edge = await invokeEdgeJson<T>(EDGE_FUNCTIONS.cv, body, [EDGE_FUNCTIONS.cvFallback]);
-  if (!edge.error && edge.data) return edge;
-
+  if (live.ok) {
+    return { data: null, error: PAID_OPERATION_MESSAGES.empty, status: live.status, functionName: 'api/generate-cv' };
+  }
+  const failure = paidOperationError(
+    live.status,
+    live.error,
+    live.data as { error?: unknown; message?: unknown; gate?: unknown } | null,
+  );
   return {
     data: null,
-    error: live.error || edge.error || 'CV generation failed',
-    status: live.status || edge.status,
-    functionName: live.status ? 'api/generate-cv' : edge.functionName,
+    error: failure.message,
+    status: live.status,
+    functionName: 'api/generate-cv',
+    gate: failure.gate,
   };
 }

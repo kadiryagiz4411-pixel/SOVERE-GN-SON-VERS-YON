@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   assertActionCredits,
@@ -57,6 +58,8 @@ function extractInjectedKeywords(original: string, optimized: string): string[] 
 // ── Main handler ─────────────────────────────────────────────────────────────
 
 Deno.serve(async (req) => {
+  // Closed: see _shared/legacyDisabled.ts
+  return legacyAiRouteDisabled(req, "optimize-cv");
   if (req.method === "OPTIONS") {
     return corsPreflight();
   }

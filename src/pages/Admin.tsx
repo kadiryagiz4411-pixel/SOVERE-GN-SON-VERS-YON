@@ -85,30 +85,18 @@ const Admin = () => {
       detail: apiKey ? `Configured (…${apiKey.slice(-4)})` : 'Not set. Edge functions use server-side key',
     });
 
-    // 3. Edge Function ping (generate-proposal OPTIONS)
+    // 3. AI API liveness (verified Vercel /api/proposal, GET: no generation, no credits).
+    // The legacy generate-proposal Edge Function is no longer contacted from the client.
     try {
-      const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token ?? '';
-      const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
-      const res = await fetch(`${base}/functions/v1/generate-proposal`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: anonKey,
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ _healthCheck: true }),
-      });
-      // 400 / 422 means the function is alive (just rejecting bad payload)
-      const alive = res.status < 500 || res.status === 405;
+      const res = await fetch('/api/proposal', { method: 'GET', cache: 'no-store' });
+      const alive = res.ok;
       results.push({
-        label: 'Edge Function',
+        label: 'AI API',
         status: alive ? 'ok' : 'error',
-        detail: alive ? `HTTP ${res.status}. Function reachable` : `HTTP ${res.status}. Function may be down`,
+        detail: alive ? `HTTP ${res.status}. API reachable` : `HTTP ${res.status}. API may be down`,
       });
     } catch (e: any) {
-      results.push({ label: 'Edge Function', status: 'error', detail: e?.message ?? 'Network error' });
+      results.push({ label: 'AI API', status: 'error', detail: e?.message ?? 'Network error' });
     }
 
     setHealth(results);
