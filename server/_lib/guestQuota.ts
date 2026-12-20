@@ -1,27 +1,49 @@
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
-import { env, firstEnv } from './env.js';
+import { env } from './env.js';
 
 export const GUEST_ACTION_LIMIT = 2;
 const COOKIE = 'sovereign_guest';
 
+export const GUEST_QUOTA_SECRET_MIN_LENGTH = 32;
+
+export type GuestSecretStatus = 'ok' | 'missing' | 'too_short' | 'reused_credential';
+
 /**
- * Signing secret for guest quota cookies. There is deliberately no public
- * fallback value: with no secret configured the signature would be forgeable, so
- * guest quota fails closed instead (see inspectGuestQuota).
+ * State of the dedicated guest-quota signing secret. Only GUEST_QUOTA_SECRET is
+ * ever used: no other credential (service role key, OpenAI key) is a fallback,
+ * because a signing key must not double as a privileged secret. A missing, short
+ * or reused value fails guest quota closed (see inspectGuestQuota). Never returns the value.
  */
+export function guestSecretStatus(): GuestSecretStatus {
+  const value = env('GUEST_QUOTA_SECRET');
+  if (!value) return 'missing';
+  if (value.length < GUEST_QUOTA_SECRET_MIN_LENGTH) return 'too_short';
+  const reused = ['SUPABASE_SERVICE_ROLE_KEY', 'OPENAI_API_KEY', 'PADDLE_API_KEY', 'PADDLE_WEBHOOK_SECRET']
+    .some((name) => env(name) === value);
+  return reused ? 'reused_credential' : 'ok';
+}
+
 function secret(): string {
-  return firstEnv('GUEST_QUOTA_SECRET', 'SUPABASE_SERVICE_ROLE_KEY') || env('OPENAI_API_KEY') || '';
+  return guestSecretStatus() === 'ok' ? env('GUEST_QUOTA_SECRET') : '';
 }
 
 function sign(id: string, used: number): string {
-  return createHmac('sha256', secret()).update(`${id}.${used}`).digest('hex').slice(0, 32);
+  const key = secret();
+  if (!key) throw new Error('GUEST_QUOTA_SECRET is not configured');
+  return createHmac('sha256', key).update(`${id}.${used}`).digest('hex').slice(0, 32);
 }
 
 function parseCookie(req: Request): { id: string; used: number } | null {
   const raw = req.headers.get('cookie') || '';
   const match = raw.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${COOKIE}=`));
   if (!match) return null;
-  const value = decodeURIComponent(match.slice(COOKIE.length + 1));
+  let value: string;
+  try {
+    value = decodeURIComponent(match.slice(COOKIE.length + 1));
+  } catch {
+    // A malformed cookie is treated as no cookie, never as a server error.
+    return null;
+  }
   const [id, usedStr, sig] = value.split('.');
   if (!id || !usedStr || !sig) return null;
   const used = Number(usedStr);
@@ -88,12 +110,14 @@ export function inspectGuestQuota(req: Request, authenticated = false): {
   used: number;
   remaining: number;
   misconfigured?: boolean;
+  secretStatus?: GuestSecretStatus;
 } {
   if (authenticated) {
     return { authed: true, allowed: true, id: '', used: 0, remaining: GUEST_ACTION_LIMIT };
   }
-  if (!secret()) {
-    return { authed: false, allowed: false, id: '', used: 0, remaining: 0, misconfigured: true };
+  const secretStatus = guestSecretStatus();
+  if (secretStatus !== 'ok') {
+    return { authed: false, allowed: false, id: '', used: 0, remaining: 0, misconfigured: true, secretStatus };
   }
   const existing = parseCookie(req);
   const header = parseGuestHeader(req.headers.get('x-sovereign-guest') || '');

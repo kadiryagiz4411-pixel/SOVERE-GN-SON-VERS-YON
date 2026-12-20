@@ -5,11 +5,10 @@ import { fetchProfileByAuthId } from '@/lib/profileQuery';
 import { useSession } from '@/contexts/SessionContext';
 import { useHardLoadingTimeout } from '@/hooks/useHardLoadingTimeout';
 import { usePlan } from '@/contexts/PlanContext';
+import { isOwnerEmail } from '@/lib/superadmin';
 import {
-  type AppsumoPlanEnum,
   type B2BSubscriptionStatus,
   type TrialProfileSlice,
-  APPSUMO_UPSELL_DISMISS_KEY,
   resolveB2BAccess,
 } from '@/lib/b2bTrial';
 
@@ -19,14 +18,6 @@ export function useB2BTrial() {
   const [profile, setProfile] = useState<TrialProfileSlice | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(() => {
-    try {
-      const until = Number(localStorage.getItem(APPSUMO_UPSELL_DISMISS_KEY) ?? 0);
-      return until > Date.now();
-    } catch {
-      return false;
-    }
-  });
   useHardLoadingTimeout(setLoading);
 
   const load = useCallback(async () => {
@@ -47,7 +38,7 @@ export function useB2BTrial() {
         data.trial_ends_at &&
         Date.now() > new Date(data.trial_ends_at).getTime() &&
         data.b2b_subscription_status !== 'active' &&
-        user.email !== 'kadiryagiz4411@gmail.com'
+        !isOwnerEmail(user.email)
       ) {
         await supabase.rpc('expire_stale_b2b_trials');
         await supabase
@@ -130,29 +121,13 @@ export function useB2BTrial() {
     }
   }, [user?.id, access.hasUsedTrial, access.isSuperAdmin, load, refresh, refreshCredits]);
 
-  const dismissBanner24h = useCallback(() => {
-    try {
-      localStorage.setItem(APPSUMO_UPSELL_DISMISS_KEY, String(Date.now() + 86_400_000));
-    } catch { /* ignore */ }
-    setBannerDismissed(true);
-  }, []);
-
-  // AppSumo product discontinued — upsell surfaces stay off.
-  const showUpsellBanner = false;
-  const showSidebarUpsellBadge = false;
-
   return {
     loading,
     starting,
     profile,
     ...access,
-    appsumoPlan: access.appsumoPlan as AppsumoPlanEnum,
     b2bStatus: access.b2bStatus as B2BSubscriptionStatus,
     startTrial,
     reload: load,
-    dismissBanner24h,
-    showUpsellBanner,
-    showSidebarUpsellBadge,
-    bannerDismissed,
   };
 }

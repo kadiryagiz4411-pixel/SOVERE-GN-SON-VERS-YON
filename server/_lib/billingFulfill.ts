@@ -264,7 +264,7 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 /**
- * past_due / paused / canceled. Plan is kept; AppSumo lifetime accounts are never touched.
+ * past_due / paused / canceled. The plan name is kept.
  * The database only accepts the state for the subscription the profile currently runs on and only if
  * it is not older than the stored version.
  */
@@ -452,6 +452,8 @@ export async function grantSinglePassOnce(opts: {
   transactionId: string;
   userId: string | null;
   email: string;
+  /** Kept on a queued guest purchase so the claim can link the Paddle customer (portal access). */
+  customerId?: string | null;
 }): Promise<'granted' | 'already_granted' | 'queued'> {
   const email = cleanEmail(opts.email);
   if (!email) throw new BillingWriteError('single pass needs a buyer email');
@@ -465,7 +467,7 @@ export async function grantSinglePassOnce(opts: {
   if (!insert.ok && insert.status !== 409) throw new BillingWriteError('pending_pass_grants insert failed', insert.status);
 
   if (!opts.userId) {
-    await queuePendingUpgrade({ email, plan: 'single_pass', saleId: opts.transactionId, provider: opts.provider });
+    await queuePendingUpgrade({ email, plan: 'single_pass', saleId: opts.transactionId, provider: opts.provider, customerId: opts.customerId || null });
     return 'queued';
   }
 

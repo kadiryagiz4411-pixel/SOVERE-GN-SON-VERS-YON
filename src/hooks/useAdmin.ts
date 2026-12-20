@@ -1,17 +1,9 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { User } from '@supabase/supabase-js';
-import { isSuperAdminUser, resolveAuthEmail } from '@/lib/superadmin';
+import { isSuperAdminUser } from '@/lib/superadmin';
 import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
 
-function adminEmails(): string[] {
-  const fromEnv = String(
-    import.meta.env.NEXT_PUBLIC_ADMIN_EMAIL || import.meta.env.VITE_ADMIN_EMAIL || '',
-  )
-    .trim()
-    .toLowerCase();
-  return Array.from(new Set(['kadiryagiz4411@gmail.com', fromEnv].filter(Boolean)));
-}
 
 export const useAdmin = (user: User | null) => {
   const [isAdmin, setIsAdmin] = useState(false);
@@ -24,8 +16,7 @@ export const useAdmin = (user: User | null) => {
       return;
     }
 
-    const emailMatch = adminEmails().includes(resolveAuthEmail(user));
-    if (isSuperAdminUser(user) || emailMatch) {
+    if (isSuperAdminUser(user)) {
       setIsAdmin(true);
       setLoading(false);
       return;

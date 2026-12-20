@@ -87,7 +87,7 @@ function parseHtml(html: string): CandidateProfile[] {
   const hrs = doc.querySelectorAll('hr');
   if (hrs.length > 0) {
     const sections: string[] = [];
-    let cursor = doc.body as Element;
+    const cursor = doc.body as Element;
     let current = '';
     cursor.childNodes.forEach((node) => {
       if ((node as Element).tagName === 'HR') {

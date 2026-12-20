@@ -6,6 +6,7 @@ import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { completeChat } from './_lib/complete.js';
+import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { CV_SECTION_FORMAT, CV_WRITER_RULES, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { matchBand, scoreOpportunity } from './_lib/matchScore.js';
@@ -112,7 +113,7 @@ async function handleRequest(req: Request): Promise<Response> {
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) {
     console.error('CRITICAL ERROR: OPENAI_API_KEY is missing in Vercel environment!');
-    return jsonNoStore({ error: 'AI service not configured on server' }, 500);
+    return aiNotConfiguredResponse();
   }
 
   try {
@@ -218,7 +219,7 @@ ${CV_SECTION_FORMAT}`;
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
     console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
-    return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
+    return aiFailureResponse(error);
   }
   });
 }

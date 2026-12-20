@@ -41,6 +41,8 @@ export type AiPolicy = {
   requiresB2B: boolean;
   maxBodyBytes: number;
   userRate: RateLimitRule;
+  /** Daily per-address ceiling for anonymous callers on operations that do not use the guest quota but still cost model calls. */
+  guestFreeDaily?: RateLimitRule;
 };
 
 const MINUTE = 60_000;
@@ -65,6 +67,7 @@ export const AI_POLICIES: Record<AiOperation, AiPolicy> = {
     operation: 'smart_match', credits: 0, freeAllowanceKind: null,
     guestAllowed: true, guestCounts: false, requiresB2B: false,
     maxBodyBytes: 64 * 1024, userRate: { limit: 30, windowMs: MINUTE },
+    guestFreeDaily: { limit: 40, windowMs: 24 * 60 * MINUTE },
   },
   followup: {
     operation: 'followup', credits: 0, freeAllowanceKind: null,

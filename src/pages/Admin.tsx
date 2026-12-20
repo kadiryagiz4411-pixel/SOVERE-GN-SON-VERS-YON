@@ -358,7 +358,7 @@ const Admin = () => {
             </div>
           </div>
           <Badge className="self-start sm:self-center bg-primary/20 text-primary border-primary/30">
-            Tier {OWNER_PRIVILEGES.appsumo_tier} · B2B_ENTERPRISE
+            Tier {OWNER_PRIVILEGES.plan_rank} · B2B_ENTERPRISE
           </Badge>
         </div>
 
@@ -573,7 +573,7 @@ const Admin = () => {
                             className="flex items-center gap-1 w-fit"
                           >
                             {getPlanIcon(profile.subscription_plan)}
-                            {resolveDisplayTier({ subscriptionPlan: profile?.subscription_plan }).label || 'Standart'}
+                            {resolveDisplayTier({ subscriptionPlan: profile?.subscription_plan }).label || 'Free'}
                           </Badge>
                         </TableCell>
                         <TableCell>

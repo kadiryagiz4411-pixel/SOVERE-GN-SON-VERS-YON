@@ -32,27 +32,9 @@ export function firstPaidPlanLabel(...values: Array<unknown>): string {
   return paid ?? 'free';
 }
 
-/** AppSumo product discontinued — never treat rows as an active AppSumo license. */
-export function hasActiveAppSumoLicense(_input?: {
-  isAppsumo?: boolean | null;
-  appsumoLicenseKey?: string | null;
-  appsumoCodesCount?: number | null;
-  appsumoPlan?: string | null;
-  planType?: string | null;
-  subscriptionPlan?: string | null;
-  subscriptionTier?: string | null;
-}): boolean {
-  return false;
-}
-
 export function resolveDisplayTier(input: {
   isSuperAdmin?: boolean;
   hasB2BAccess?: boolean;
-  appsumoPlan?: string | null;
-  appsumoTier?: number | null;
-  appsumoCodesCount?: number | null;
-  appsumoLicenseKey?: string | null;
-  isAppsumo?: boolean | null;
   planType?: string | null;
   subscriptionPlan?: string | null;
   subscriptionTier?: string | null;
@@ -71,27 +53,22 @@ export function resolveDisplayTier(input: {
     input.subscriptionTier,
   );
 
+  // Discontinued AppSumo labels (appsumo_b2b contains 'b2b') are never a paid Sovereign tier.
+  if (raw.includes('appsumo')) {
+    return { id: 'free', label: 'Free', className: FREE, isPaid: false };
+  }
+
   if (raw.includes('enterprise') || raw.includes('b2b') || raw.includes('agency')) {
     return { id: 'enterprise', label: 'Enterprise B2B', className: TIER3, isPaid: true };
-  }
-  // Legacy AppSumo plan_type values still display as Sovereign tiers (no active product).
-  if (raw.includes('appsumo') && (raw.includes('tier3') || raw.includes('tier_3') || raw.includes('b2b'))) {
-    return { id: 'enterprise', label: 'Enterprise', className: TIER3, isPaid: true };
   }
   if (raw.includes('elite')) {
     return { id: 'elite', label: 'Elite', className: TIER3, isPaid: true };
   }
-  if (raw.includes('appsumo') && (raw.includes('tier2') || raw.includes('tier_2'))) {
-    return { id: 'pro', label: 'Pro Plan', className: TIER2, isPaid: true };
-  }
   if (raw === 'pro' || raw.includes('pro')) {
     return { id: 'pro', label: 'Pro Plan', className: TIER2, isPaid: true };
   }
-  if (raw.includes('appsumo') && (raw.includes('tier1') || raw.includes('tier_1'))) {
-    return { id: 'standard', label: 'Standart', className: TIER1, isPaid: true };
-  }
   if (raw === 'standard' || raw.includes('standard') || raw.includes('single_pass')) {
-    return { id: 'standard', label: 'Standart', className: TIER1, isPaid: true };
+    return { id: 'standard', label: 'Standard', className: TIER1, isPaid: true };
   }
   if (raw === 'tier_3' || raw === 'tier3') {
     return { id: 'elite', label: 'Elite', className: TIER3, isPaid: true };
@@ -100,8 +77,8 @@ export function resolveDisplayTier(input: {
     return { id: 'pro', label: 'Pro Plan', className: TIER2, isPaid: true };
   }
   if (raw === 'tier_1' || raw === 'tier1') {
-    return { id: 'standard', label: 'Standart', className: TIER1, isPaid: true };
+    return { id: 'standard', label: 'Standard', className: TIER1, isPaid: true };
   }
 
-  return { id: 'free', label: 'Standart', className: FREE, isPaid: false };
+  return { id: 'free', label: 'Free', className: FREE, isPaid: false };
 }

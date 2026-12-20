@@ -35,7 +35,7 @@ export interface SubscriptionState {
 
 const PAID_PLANS = new Set([
   "standard", "pro", "elite", "enterprise", "B2B_ENTERPRISE",
-  "pro_monthly", "appsumo_tier1", "appsumo_tier2", "appsumo_b2b",
+  "pro_monthly",
 ]);
 
 function isB2BPlan(planType: string): boolean {

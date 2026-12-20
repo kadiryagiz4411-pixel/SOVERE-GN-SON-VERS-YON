@@ -3,7 +3,7 @@
  * ──────────────────────────────────────────────────────────────────────────────
  * Canonical superadmin organization override.
  *
- * kadiryagiz4411@gmail.com always gets:
+ * the configured owner (VITE_OWNER_EMAILS) always gets:
  *   • role = 'owner'
  *   • plan = 'B2B_ENTERPRISE'
  *   • All org permission flags = true

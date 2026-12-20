@@ -7,6 +7,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { asRecord, fetchPaddleTransaction } from '../_lib/paddle.js';
 import { readEntitlements } from '../_lib/billingFulfill.js';
+import { isLapsedStatus } from '../_lib/subscriptionPolicy.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -85,12 +86,14 @@ async function handleRequest(req: Request): Promise<Response> {
     const pass = entitlements?.singlePassCredits ?? 0;
     const remaining = entitlements?.remainingCredits ?? 0;
     const plan = String(entitlements?.planType || 'free').toLowerCase();
-    const paid = plan !== 'free' && plan !== '' && plan !== 'none' && plan !== 'trial';
-    const ready = pass > 0 || remaining > 0 || paid;
+    const lapsed = isLapsedStatus(entitlements?.subscriptionStatus);
+    const paid = plan !== 'free' && plan !== '' && plan !== 'none' && plan !== 'trial' && !lapsed;
+    // A canceled / past_due subscription must not look like an active plan just because credits remain.
+    const ready = pass > 0 || (!lapsed && (remaining > 0 || paid));
     const transactionPaid = paidStatus(transactionStatus);
 
     return json({
-      activating: !ready,
+      activating: !ready && !lapsed,
       ready,
       signedIn: true,
       planType: entitlements?.planType || 'free',
@@ -99,7 +102,7 @@ async function handleRequest(req: Request): Promise<Response> {
       subscriptionStatus: entitlements?.subscriptionStatus || 'active',
       transactionStatus: transactionStatus || null,
       transactionPaid,
-      message: ready ? 'Your plan is active.' : 'Activating your plan...',
+      message: ready ? 'Your plan is active.' : lapsed ? 'Your subscription is not active.' : 'Activating your plan...',
     });
   } catch (err) {
     console.error('[billing/status]', err);

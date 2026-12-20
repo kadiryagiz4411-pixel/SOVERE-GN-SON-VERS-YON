@@ -8,7 +8,12 @@
     "prebuild": "node scripts/buildExtensionZip.mjs",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "lint": "eslint .",
+    "lint": "eslint src server api scripts tests supabase/functions",
+    "test": "node --import ./tests/register-ts-loader.mjs --test tests/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.api.json --noEmit",
+    "check:prod-env": "node scripts/checkProductionEnv.mjs",
+    "check:legal": "node scripts/checkLegalReadiness.mjs",
+    "build:migration-bundle": "node scripts/buildProductionMigrationBundle.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

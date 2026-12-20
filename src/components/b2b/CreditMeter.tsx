@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
-  CreditLedger, CreditPackage, CreditTransaction,
-  fetchCreditBalance, fetchCreditPackages, fetchCreditTransactions,
+  CreditLedger, CreditTransaction,
+  fetchCreditBalance, fetchCreditTransactions,
   getCreditStatusColor, getCreditStatusLabel, formatCredits,
   estimateEvaluationsRemaining, CREDIT_COSTS,
 } from "@/services/b2b/creditSystem";
@@ -21,7 +21,6 @@ interface Props {
 
 export default function CreditMeter({ orgId, compact = false }: Props) {
   const [ledger, setLedger] = useState<CreditLedger | null>(null);
-  const [packages, setPackages] = useState<CreditPackage[]>([]);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showPanel, setShowPanel] = useState(false);
@@ -35,12 +34,8 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [bal, pkgs] = await Promise.all([
-        fetchCreditBalance(orgId),
-        fetchCreditPackages(),
-      ]);
+      const bal = await fetchCreditBalance(orgId);
       setLedger(bal);
-      setPackages(pkgs);
     } catch (err) {
       console.error("CreditMeter load error:", err);
     } finally {
@@ -83,7 +78,6 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
           <CreditPanel
             orgId={orgId}
             ledger={ledger}
-            packages={packages}
             transactions={transactions}
             activeTab={activeTab}
             onTabChange={t => { setActiveTab(t); if (t === "history") loadHistory(); }}
@@ -136,8 +130,8 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
             onClick={() => setShowPanel(true)}
             className="w-full bg-violet-600 hover:bg-violet-500 text-white gap-2"
           >
-            <ShoppingCart className="w-3.5 h-3.5" />
-            Top Up Credits
+            <Info className="w-3.5 h-3.5" />
+            About credits
           </Button>
         </>
       )}
@@ -146,7 +140,6 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
         <CreditPanel
           orgId={orgId}
           ledger={ledger}
-          packages={packages}
           transactions={transactions}
           activeTab={activeTab}
           onTabChange={t => { setActiveTab(t); if (t === "history") loadHistory(); }}
@@ -161,11 +154,10 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
 // ─── Credit Purchase Panel ────────────────────────────────────────────────
 
 function CreditPanel({
-  orgId, ledger, packages, transactions, activeTab, onTabChange, onClose, onRefresh,
+  orgId, ledger, transactions, activeTab, onTabChange, onClose, onRefresh,
 }: {
   orgId: string;
   ledger: CreditLedger | null;
-  packages: CreditPackage[];
   transactions: CreditTransaction[];
   activeTab: "packages" | "history";
   onTabChange: (t: "packages" | "history") => void;
@@ -183,7 +175,7 @@ function CreditPanel({
           <div>
             <h3 className="text-base font-semibold text-slate-100 flex items-center gap-2">
               <Zap className="w-4 h-4 text-violet-400" />
-              AI Credits — Pay As You Go
+              AI Credits
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Current balance: <span className={cn("font-bold", getCreditStatusColor(balance))}>{formatCredits(balance)}</span> credits
@@ -200,7 +192,7 @@ function CreditPanel({
             <Info className="w-4 h-4 text-violet-400 flex-shrink-0 mt-0.5" />
             <div className="text-xs text-slate-300 space-y-0.5">
               <p><span className="text-violet-300 font-medium">{CREDIT_COSTS.cv_evaluation} credits</span> per CV evaluation · <span className="text-violet-300 font-medium">{CREDIT_COSTS.talent_search} credits</span> per talent search</p>
-              <p className="text-slate-500">Credits never expire. Unused balance rolls over indefinitely.</p>
+              <p className="text-slate-500">Credits come with your plan. Monthly credits refresh each month; unused monthly credits do not carry over.</p>
             </div>
           </div>
         </div>
@@ -218,7 +210,7 @@ function CreditPanel({
                   : "border-transparent text-slate-500 hover:text-slate-300"
               )}
             >
-              {t === "packages" ? "Top Up" : "History"}
+              {t === "packages" ? "About" : "History"}
             </button>
           ))}
         </div>
@@ -226,10 +218,9 @@ function CreditPanel({
         {/* Tab content */}
         <div className="p-5 max-h-80 overflow-y-auto">
           {activeTab === "packages" ? (
-            <div className="space-y-2.5">
-              {packages.map(pkg => (
-                <PackageCard key={pkg.id} pkg={pkg} />
-              ))}
+            <div className="space-y-2 text-sm text-slate-400">
+              <p>Credit top-ups are not sold separately. B2B credits are part of your Enterprise plan.</p>
+              <p>Need more credits? Contact support and we will help you choose a plan.</p>
             </div>
           ) : (
             <div className="space-y-2">
@@ -243,40 +234,6 @@ function CreditPanel({
             </div>
           )}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function PackageCard({ pkg }: { pkg: CreditPackage }) {
-  const isPopular = pkg.name.includes("Growth") || pkg.name.includes("Agency");
-  const totalCredits = pkg.credits + pkg.bonus_credits;
-  const ppu = (pkg.price_usd / totalCredits).toFixed(2);
-
-  return (
-    <div className={cn(
-      "flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer hover:border-violet-500/60 hover:bg-violet-500/5",
-      isPopular ? "border-violet-500/40 bg-violet-500/10" : "border-slate-700"
-    )}>
-      <div>
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold text-slate-200">{pkg.name}</p>
-          {isPopular && <Badge className="bg-violet-600/30 text-violet-300 border-violet-500/40 text-xs px-1.5 py-0">Popular</Badge>}
-        </div>
-        <p className="text-xs text-slate-400 mt-0.5">
-          {pkg.credits.toLocaleString()} credits
-          {pkg.bonus_credits > 0 && (
-            <span className="text-emerald-400 ml-1">+{pkg.bonus_credits} bonus</span>
-          )}
-        </p>
-        <p className="text-xs text-slate-600 mt-0.5">${ppu}/credit · ≈ {Math.floor(totalCredits / CREDIT_COSTS.cv_evaluation)} evaluations</p>
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="text-lg font-bold text-slate-100">${pkg.price_usd.toFixed(0)}</span>
-        <Button size="sm" className="bg-violet-600 hover:bg-violet-500 text-white gap-1.5 h-8">
-          <ShoppingCart className="w-3.5 h-3.5" />
-          Buy
-        </Button>
       </div>
     </div>
   );

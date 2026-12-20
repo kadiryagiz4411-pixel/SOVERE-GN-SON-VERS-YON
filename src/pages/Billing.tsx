@@ -92,12 +92,12 @@ export default function Billing() {
 
   const currentPlan = billing ? getTierByPlanType(billing.planType) : undefined;
   const planKey = String(billing?.planType || "").toLowerCase();
-  const onTopTier = ["b2b_enterprise", "enterprise", "agency", "appsumo_b2b"].includes(planKey);
+  const onTopTier = ["b2b_enterprise", "enterprise", "agency"].includes(planKey);
   const lapsed = ["canceled", "cancelled", "expired", "past_due", "unpaid", "paused"].includes(String(subscription.status || "").toLowerCase());
-  const showRenew = lapsed && !planKey.includes("appsumo");
+  const showRenew = lapsed;
   const planLabel = billing
-    ? (resolveDisplayTier({ planType: billing.planType, subscriptionPlan: billing.planType }).label || "Standart")
-    : "Standart";
+    ? (resolveDisplayTier({ planType: billing.planType, subscriptionPlan: billing.planType }).label || "Free")
+    : "Free";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">

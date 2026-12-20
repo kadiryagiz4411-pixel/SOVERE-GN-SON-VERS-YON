@@ -318,7 +318,7 @@ function skillListFromSettings(settings) {
 
 function settingsAllowDeep(settings) {
   const email = String(settings?.accountEmail || '').trim().toLowerCase();
-  const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : ['kadiryagiz4411@gmail.com'];
+  const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : [];
   if (settings?.isAdmin === true || allow.includes(email)) return true;
   const planRank = Number(settings?.plan_rank || settings?.planRank || 0);
   if (planRank >= 2) return true;
@@ -453,7 +453,7 @@ function persistPlanFromMe(data, fallbackEmail) {
   chrome.storage.local.get('sovereign.settings.v1', (bag) => {
     const prev = bag['sovereign.settings.v1'] || {};
     const email = String(data.email || fallbackEmail || prev.accountEmail || '').trim().toLowerCase();
-    const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : ['kadiryagiz4411@gmail.com'];
+    const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : [];
     const admin = Boolean(data.is_admin || data.isAdmin)
       || allow.includes(email)
       || ['admin', 'superadmin'].includes(String(data.role || '').toLowerCase());
@@ -467,8 +467,6 @@ function persistPlanFromMe(data, fallbackEmail) {
         role: admin ? 'admin' : (data.role || prev.role || ''),
         isAdmin: admin,
         b2bAccess: granted,
-        isAppsumoUser: false,
-        appsumoTier: 0,
         plan_rank: Number(data.plan_rank ?? data.planRank ?? 0),
         remainingCredits: Number(data.remainingCredits ?? prev.remainingCredits ?? 0),
         singlePassCredits: Number(data.singlePassCredits ?? prev.singlePassCredits ?? 0),

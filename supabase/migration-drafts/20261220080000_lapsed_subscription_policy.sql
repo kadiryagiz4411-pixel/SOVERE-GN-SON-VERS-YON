@@ -6,7 +6,7 @@
 --   lapsed = canceled | cancelled | past_due | unpaid | expired
 -- A lapsed subscription is not refilled with monthly credits and its monthly credits are not
 -- spendable (enforced in ai_action_reserve). Nothing is deleted: the balance, the free allowance,
--- Single Pass credits and AppSumo lifetime accounts are unaffected.
+-- and Single Pass credits are unaffected. (AppSumo lifetime accounts get no exemption: see 20261220130000.)
 --
 -- NEEDS OWNER DECISION: past_due has no grace period. To add one, remove 'past_due' from this
 -- function AND from the TypeScript copies; tests/subscription-policy.test.mjs enforces that they match.

@@ -42,12 +42,13 @@ const translations = {
     roleLevel: 'Role Level',
     workType: 'Work Type',
     salary: 'Est. Salary',
-    platformAcceptance: 'Platform Acceptance Rates',
+    platformAcceptance: 'Estimated Platform Fit',
+    estimateNote: 'Estimates based on the skills and job text you provided. They are not a prediction of interviews, offers or hiring outcomes.',
     upwork: 'Upwork',
     fiverr: 'Fiverr',
     linkedin: 'LinkedIn',
     corporate: 'Corporate',
-    sampleJobs: 'Similar Job Listings',
+    sampleJobs: 'Example Roles (AI-generated, not real listings)',
     budget: 'Budget',
     freeTrial: '1 Free Analysis',
     freeTrialDesc: 'Try Smart Match once for free!',
@@ -85,12 +86,13 @@ const translations = {
     roleLevel: 'Pozisyon Seviyesi',
     workType: 'Çalışma Tipi',
     salary: 'Tahmini Maaş',
-    platformAcceptance: 'Platform Kabul Oranları',
+    platformAcceptance: 'Tahmini Platform Uyumu',
+    estimateNote: 'Verdiğiniz beceri ve ilan metnine dayalı tahminlerdir. Mülakat, teklif veya işe alım sonucu öngörmez.',
     upwork: 'Upwork',
     fiverr: 'Fiverr',
     linkedin: 'LinkedIn',
     corporate: 'Kurumsal',
-    sampleJobs: 'Benzer İş İlanları',
+    sampleJobs: 'Örnek Roller (yapay zeka üretimi, gerçek ilan değildir)',
     budget: 'Bütçe',
     freeTrial: '1 Ücretsiz Analiz',
     freeTrialDesc: 'Smart Match\'i bir kez ücretsiz deneyin!',
@@ -128,12 +130,13 @@ const translations = {
     roleLevel: 'Stellenebene',
     workType: 'Arbeitstyp',
     salary: 'Geschätztes Gehalt',
-    platformAcceptance: 'Plattform-Akzeptanzraten',
+    platformAcceptance: 'Geschätzte Plattform-Passung',
+    estimateNote: 'Schätzungen auf Basis der angegebenen Skills und des Jobtexts. Sie sagen keine Interviews, Angebote oder Einstellungen voraus.',
     upwork: 'Upwork',
     fiverr: 'Fiverr',
     linkedin: 'LinkedIn',
     corporate: 'Unternehmen',
-    sampleJobs: 'Ähnliche Stellenangebote',
+    sampleJobs: 'Beispielrollen (KI-generiert, keine echten Anzeigen)',
     budget: 'Budget',
     freeTrial: '1 Kostenlose Analyse',
     freeTrialDesc: 'Testen Sie Smart Match einmal kostenlos!',
@@ -171,12 +174,13 @@ const translations = {
     roleLevel: 'Niveau du poste',
     workType: 'Type de travail',
     salary: 'Salaire estimé',
-    platformAcceptance: 'Taux d\'acceptation par plateforme',
+    platformAcceptance: 'Adéquation estimée par plateforme',
+    estimateNote: 'Estimations basées sur les compétences et le texte de l\'offre fournis. Elles ne prédisent ni entretiens, ni offres, ni recrutement.',
     upwork: 'Upwork',
     fiverr: 'Fiverr',
     linkedin: 'LinkedIn',
     corporate: 'Entreprise',
-    sampleJobs: 'Offres d\'emploi similaires',
+    sampleJobs: 'Exemples de postes (générés par IA, pas de vraies offres)',
     budget: 'Budget',
     freeTrial: '1 Analyse gratuite',
     freeTrialDesc: 'Essayez Smart Match une fois gratuitement !',
@@ -208,9 +212,6 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
   // Also fall through for any plan string that could be a superadmin/enterprise override.
   const isPaid =
     isPaidPlan(plan) ||
-    plan === 'appsumo_tier2' ||
-    plan === 'appsumo_tier3' ||
-    plan === 'appsumo_b2b' ||
     plan === 'enterprise' ||
     plan === 'enterprise_b2b' ||
     plan === 'unlimited';
@@ -318,6 +319,10 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
                 {result.matchScore}%
               </span>
             </div>
+            <p className="mb-3 text-[10px] text-muted-foreground">{t.estimateNote}</p>
+            {result.aiGenerated === false && result.notice ? (
+              <p role="status" className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-foreground">{result.notice}</p>
+            ) : null}
             <div className="grid grid-cols-2 gap-2">
               {[
                 { label: t.skillsMatch, value: result.matchBreakdown?.skillsMatch ?? 0 },

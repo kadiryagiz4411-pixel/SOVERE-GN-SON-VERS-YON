@@ -144,16 +144,19 @@ export function openGuestGate(detail?: { kind?: GuestActionKind }): void {
 
 const OAUTH_NEXT_KEY = 'sovereign_oauth_next';
 
-/** One stable callback. Extra paths and query strings fail Supabase's allow list. */
+/**
+ * One stable callback on the origin the visitor is already on. Extra paths and query strings fail
+ * Supabase's allow list, so none are added. Staying on the same origin keeps the stored session and
+ * the remembered post-login path (both are per origin) usable after the redirect, so a visitor on the
+ * apex domain is not bounced to www (or the reverse) with an empty session.
+ * Every origin that signs in (apex, www, each Preview) must be in Supabase Auth -> URL Configuration.
+ */
 export function oauthRedirectUrl(): string {
-  const origin = window.location.origin.includes('sovereignapp.pro')
-    ? 'https://www.sovereignapp.pro'
-    : window.location.origin;
-  return `${origin}/auth`;
+  return `${window.location.origin}/auth`;
 }
 
 export function rememberOauthNext(path: string) {
-  const safe = path.startsWith('/') && !path.startsWith('//') && !path.includes('://')
+  const safe = path.startsWith('/') && !path.startsWith('//') && !path.includes('://') && !path.includes('\\')
     ? path
     : '/dashboard';
   try { sessionStorage.setItem(OAUTH_NEXT_KEY, safe); } catch { /* private mode */ }
@@ -163,7 +166,7 @@ export function consumeOauthNext(): string | null {
   try {
     const value = sessionStorage.getItem(OAUTH_NEXT_KEY);
     sessionStorage.removeItem(OAUTH_NEXT_KEY);
-    if (value && value.startsWith('/') && !value.startsWith('//') && !value.includes('://')) return value;
+    if (value && value.startsWith('/') && !value.startsWith('//') && !value.includes('://') && !value.includes('\\')) return value;
   } catch { /* ignore */ }
   return null;
 }

@@ -151,7 +151,7 @@ export function planFromMetadata(raw: string): { tier: PlanTier; period: Billing
 }
 
 /**
- * Paddle signs ${ts}: with HMAC-SHA256 using the notification secret; the header carries 	s= and
+ * Paddle signs "<ts>:<rawBody>" with HMAC-SHA256 using the notification secret; the header carries "ts=" and
  * one h1= per active secret (two while a secret is being rotated). Paddle's SDK rejects timestamps older
  * than 5 seconds; this keeps a 300 second tolerance so retried deliveries and clock drift on serverless
  * hosts still verify. Replay is harmless: every event is idempotent (billing_events, fulfillment keys,
@@ -272,6 +272,15 @@ export function fetchPaddleSubscription(subscriptionId: string): Promise<Record<
   return fetchPaddleEntity('subscriptions', subscriptionId);
 }
 
+/** Adjustments (refunds, chargebacks, reversals) recorded by Paddle for one transaction. */
+export async function fetchPaddleAdjustments(transactionId: string): Promise<Array<Record<string, unknown>>> {
+  if (!transactionId) return [];
+  if (!paddleConfigured()) throw new PaddleApiError('Paddle is not configured', 0);
+  const result = await paddleFetch(`/adjustments?transaction_id=${encodeURIComponent(transactionId)}&per_page=50`, { method: 'GET' });
+  if (!result.ok) throw new PaddleApiError('Paddle adjustments lookup failed', result.status);
+  const list = result.data.data;
+  return Array.isArray(list) ? list.map((item) => asRecord(item)) : [];
+}
 export function fetchPaddleCustomer(customerId: string): Promise<Record<string, unknown> | null> {
   return fetchPaddleEntity('customers', customerId);
 }

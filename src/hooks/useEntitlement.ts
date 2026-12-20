@@ -34,7 +34,7 @@ export interface EntitlementResult {
 
 export function useEntitlement(featureKey: FeatureKey): EntitlementResult {
   const { tier, isLoading, planType } = usePlan();
-  const { user, appsumoTier, subscriptionTier, isAppsumoUser } = useSession();
+  const { user, featureRank, subscriptionTier } = useSession();
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   const gate = getGate(featureKey);
@@ -44,8 +44,7 @@ export function useEntitlement(featureKey: FeatureKey): EntitlementResult {
     user,
     planTier: planType,
     planType,
-    appsumoTier,
-    appsumoLicensed: isAppsumoUser,
+    featureRank,
     subscriptionTier,
   }) || (!isLoading && canAccess(tier, featureKey));
 
@@ -75,7 +74,7 @@ export function useEntitlement(featureKey: FeatureKey): EntitlementResult {
  */
 export function useEntitlements(featureKeys: FeatureKey[]): Record<FeatureKey, boolean> {
   const { tier, isLoading, planType } = usePlan();
-  const { user, appsumoTier, isAppsumoUser } = useSession();
+  const { user, featureRank } = useSession();
   const result = {} as Record<FeatureKey, boolean>;
   for (const key of featureKeys) {
     result[key] = canAccessFeatureKey(key, {
@@ -83,8 +82,7 @@ export function useEntitlements(featureKeys: FeatureKey[]): Record<FeatureKey, b
       user,
       planTier: planType,
       planType,
-      appsumoTier,
-      appsumoLicensed: isAppsumoUser,
+      featureRank,
     }) || (!isLoading && canAccess(tier, key));
   }
   return result;

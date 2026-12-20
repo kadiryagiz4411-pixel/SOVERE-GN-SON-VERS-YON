@@ -1,7 +1,7 @@
 /**
  * Canonical monthly credit accounting.
  *
- * remaining_credits is the spendable monthly/AppSumo balance.
+ * remaining_credits is the spendable monthly balance.
  * credits_remaining and credits_balance are aliases of that same number.
  * single_pass_credits is a separate one-time balance and is never folded in.
  */

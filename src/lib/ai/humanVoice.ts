@@ -14,12 +14,13 @@ Also ban: "I believe I would be a great fit", "looking forward to hearing", "Dea
 
 Never mention AI, models, prompts, or that text was generated.
 Never invent employers, tools, metrics, or dates.
+Never promise or imply a guaranteed outcome (interview, hire, acceptance, results, ATS score).
 No markdown dividers, hash headings, or code fences unless the user asked for a CV section layout.`;
 
 export const PROPOSAL_CLOSER_RULES = `PROPOSAL — no-BS framework. You are the freelancer writing this, not an assistant.
 
 1. HOOK: First sentence names their bottleneck from the brief. No greeting. No "I am writing".
-2. PROOF: One raw example of a similar mess you already cleaned up. Architecture or a number. No adjectives.
+2. PROOF: Use ONLY facts present in the candidate profile (skills, experience) in this request, stated plainly. If the profile has no relevant fact, skip the example and name the concrete approach you would take instead. Never invent a past project, client, employer or number.
 3. PLAN: 3–5 bullets that read like a tactical checklist you would actually run this week.
 4. CLOSE: Low-friction and human. Example: "Let's hop on a 10-minute call this week and map the first pass."
 

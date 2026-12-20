@@ -342,7 +342,12 @@ const ResetPassword = () => {
     }
   };
 
-  const goBack = () => navigate('/auth');
+  const goBack = () => {
+    // Leaving without finishing must end the recovery: otherwise PasswordRecoveryBridge sends the user straight back here.
+    clearPasswordRecoveryState();
+    void Promise.resolve(supabase.auth.signOut()).catch(() => undefined);
+    navigate('/auth');
+  };
 
   // ── Spinner while verifying token ────────────────────────────────────────────
 

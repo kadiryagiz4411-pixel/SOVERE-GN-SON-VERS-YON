@@ -8,7 +8,8 @@ const draft = path.join(REPO, 'supabase', 'migration-drafts', '20261220090000_ai
 const draftTest = path.join(REPO, 'supabase', 'migration-drafts', 'tests', '20261220090000_ai_action_credit_ledger.test.sql');
 
 const db = await newDb();
-const applied = await applyAll(db, { extra: [draft] });
+const lapsedDraft = path.join(REPO, 'supabase', 'migration-drafts', '20261220080000_lapsed_subscription_policy.sql');
+const applied = await applyAll(db, { extra: [lapsedDraft, draft] }); // the ledger depends on billing_subscription_is_lapsed()
 const last = applied.at(-1);
 console.log('draft applied:', last.ok ? 'OK' : 'FAILED ' + last.error);
 if (!last.ok) process.exit(2);

@@ -1,11 +1,12 @@
 const API_BASE_URL = 'https://www.sovereignapp.pro';
-const BUILD_AT = '2026-12-17T01:54:44.886Z'; // auto-injected by buildExtensionZip.mjs
+const BUILD_AT = '2026-12-20T18:48:34.210Z'; // auto-injected by buildExtensionZip.mjs
 const PARSE_DOM_PATH = '/api/extension/parse-dom';
 const GENERATE_CV_PATH = '/api/generate-cv';
 const SMART_MATCH_PATH = '/api/smart-match';
 const EXTENSION_ME_PATH = '/api/extension/me';
-const EXTENSION_VERSION = '1.7.26';
-const ADMIN_EMAILS = ['kadiryagiz4411@gmail.com'];
+const EXTENSION_VERSION = '1.8.0';
+// Admin status comes only from the server (/api/extension/me). No address is hard-coded in the extension.
+const ADMIN_EMAILS = [];
 
 function canonicalizeApiBase(raw) {
   // Prefer www while apex DNS is misconfigured away from Vercel.

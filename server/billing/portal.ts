@@ -5,7 +5,7 @@
 import { preflight, json } from '../_lib/cors.js';
 import { SUPPORT_EMAIL } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
-import { firstEnv } from '../_lib/env.js';
+import { firstEnv, missingNames } from '../_lib/env.js';
 import { createPaddlePortalUrl, paddleConfigured } from '../_lib/paddle.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
@@ -44,10 +44,35 @@ async function profileBillingIds(userId: string): Promise<{ customerId: string; 
   };
 }
 
+/** Names (never values) of the server configuration the portal needs and does not have. */
+function missingPortalConfig(): string[] {
+  return missingNames([
+    ['SUPABASE_URL', firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL')],
+    ['SUPABASE_ANON_KEY', firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY')],
+    ['SUPABASE_SERVICE_ROLE_KEY', firstEnv('SUPABASE_SERVICE_ROLE_KEY')],
+  ]);
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
+  // A missing server setting is a 503 that names the setting, not a misleading 401 or "no customer" 409.
+  const missing = missingPortalConfig();
+  if (missing.length > 0) {
+    console.error('[portal] server configuration missing:', missing.join(', '));
+    return json({ error: 'Billing portal is not configured on the server.', code: 'server_not_configured', missing, supportEmail: SUPPORT_EMAIL }, 503);
+  }
+
+  try {
+    return await openPortal(req);
+  } catch (err) {
+    console.error('[portal] upstream failure', err instanceof Error ? err.message : err);
+    return json({ error: 'Could not open the billing portal. Email ' + SUPPORT_EMAIL + ' and we will send a management link.', supportEmail: SUPPORT_EMAIL }, 502);
+  }
+}
+
+async function openPortal(req: Request): Promise<Response> {
   const user = await caller(req);
   if (!user) return json({ error: 'Sign in to manage billing.' }, 401);
   if (!paddleConfigured()) {

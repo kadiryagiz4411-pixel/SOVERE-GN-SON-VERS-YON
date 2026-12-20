@@ -21,7 +21,7 @@ export function profileByAuthId<T>(query: T, userId: string): T {
  * Listing explicit column names alongside '*' causes a 400 Bad Request if any
  * named column doesn't exist on the live Supabase instance (PostgREST validates
  * all named columns, even when '*' is present). Using plain '*' is robust
- * against future schema gaps and still returns appsumo_tier, trial_ends_at, etc.
+ * against future schema gaps and still returns trial_ends_at, etc.
  */
 export const PROFILE_SELECT_WITH_TIER = '*';
 
@@ -60,10 +60,6 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
   try {
     const first = await withTimeout(lookup(select), STARTUP_TIMEOUT_MS, { data: null, error: null });
     if (first.data) return first;
-    if (select.includes('appsumo_tier')) {
-      const fallback = await withTimeout(lookup('*'), STARTUP_TIMEOUT_MS, { data: null, error: null });
-      if (fallback.data) return fallback;
-    }
     if (first.error) {
       console.error(LOG, 'profiles lookup failed', first.error.message);
     }
@@ -78,10 +74,11 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
 export async function resetMonthlyCreditsIfDue(userId: string): Promise<void> {
   if (!userId) return;
   try {
-    const first = await supabase.rpc('reset_monthly_credits_if_due', { user_id: userId });
+    const first = await supabase.rpc('reset_monthly_credits_if_due', { user_id_input: userId });
     if (!first.error) return;
 
-    const second = await supabase.rpc('reset_monthly_credits_if_due', { user_id_input: userId });
+    // Older databases named the argument user_id.
+    const second = await supabase.rpc('reset_monthly_credits_if_due', { user_id: userId });
     if (second.error) {
       console.error(LOG, 'reset_monthly_credits_if_due skipped', second.error.message);
     }

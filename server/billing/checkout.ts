@@ -7,7 +7,8 @@ import { preflight, json } from '../_lib/cors.js';
 import { SUPPORT_EMAIL } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
-import { createPaddleCheckout, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
+import { createPaddleCheckout, paddleApiKey, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
+import { paddleEnvironmentProblem } from '../_lib/paddleEnv.js';
 import { SINGLE_PASS_USD, planAmountCents } from '../_lib/money.js';
 import { validateCheckoutRequest } from '../_lib/checkoutRequest.js';
 
@@ -90,7 +91,12 @@ async function handleRequest(req: Request): Promise<Response> {
     const priceId = paddlePriceId(planId, billingCycle);
 
     if (!paddleConfigured()) {
+      // Fixed reason strings only (never a value): tells the operator what to fix.
+      const reason = paddleEnvironmentProblem() || (!paddleApiKey() ? 'PADDLE_API_KEY is not set' : 'Paddle is not configured');
+      console.error('[checkout] Paddle not configured:', reason);
       return json({
+        code: 'paddle_not_configured',
+        reason,
         error: 'Checkout is not configured yet. Add the Paddle API key and price IDs, or request a manual invoice from support.',
         fallbackUrl: `${origin}/pricing`,
         supportEmail: SUPPORT_EMAIL,

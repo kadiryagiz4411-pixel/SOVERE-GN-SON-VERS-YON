@@ -28,7 +28,8 @@ for (const key of Object.keys(process.env)) {
 process.env.SUPABASE_URL = SUPA;
 process.env.SUPABASE_ANON_KEY = ANON;
 process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE;
-process.env.GUEST_QUOTA_SECRET = 'guest-fixture-secret';
+process.env.GUEST_QUOTA_SECRET = 'guest-fixture-secret-0123456789-abcdefghij';
+process.env.OWNER_EMAILS = 'owner@sovereign-fixture.test';
 process.env.OPENAI_API_KEY = PLATFORM_KEY;
 
 const proposalApi = (await import('../server/proposal.ts')).default;
@@ -432,6 +433,71 @@ describe('2. server-side credit enforcement', () => {
     assert.equal((await proposal({ token, headers: key })).status, 409);
     assert.equal(be.openaiCalls.length, 1);
   }));
+  test('the same request id sent in parallel runs the model once and charges once', async () => {
+    const token = be.addUser(USER_A);
+    const key = { 'Idempotency-Key': reqId(30) };
+    const results = await Promise.all(Array.from({ length: 6 }, (_, i) => proposal({ token, headers: key, ip: `198.51.100.${i + 1}` })));
+    const statuses = results.map((r) => r.status).sort();
+    assert.deepEqual(statuses, [200, 409, 409, 409, 409, 409]);
+    assert.equal(be.openaiCalls.length, 1, 'exactly one model call');
+    assert.equal(be.balance(USER_A), 80, 'exactly one charge');
+  });
+
+  test('parallel failed AI operations all refund: no credit is lost and none is kept', silence(async () => {
+    const token = be.addUser(USER_A, { profile: { remaining_credits: 100 } });
+    be.openaiMode = 'fail';
+    const results = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+      proposal({ token, headers: { 'Idempotency-Key': reqId(40 + i) }, ip: `198.51.100.${i + 20}` })));
+    for (const res of results) assert.ok([500, 503, 504].includes(res.status), `status ${res.status}`);
+    assert.equal(be.balance(USER_A), 100, 'every failed reservation was refunded');
+    assert.ok(be.ledger.size > 0);
+    for (const row of be.ledger.values()) assert.equal(row.status, 'refunded');
+  }));
+
+  test('a caller can only ever spend their own credits, whatever ids the body claims', async () => {
+    const tokenA = be.addUser(USER_A, { profile: { remaining_credits: 100 } });
+    const tokenB = be.addUser(USER_B, { profile: { remaining_credits: 100 } });
+    await proposal({ token: tokenB }, { ...PROPOSAL, userId: USER_A, user_id: USER_A, id: USER_A, profileId: USER_A });
+    assert.equal(be.balance(USER_A), 100, "another user's body ids never touch this balance");
+    assert.equal(be.balance(USER_B), 80, 'the verified caller is the one charged');
+    // Interleaved spending by two users stays separate.
+    await Promise.all([
+      proposal({ token: tokenA, headers: { 'Idempotency-Key': reqId(50) }, ip: '198.51.100.60' }),
+      proposal({ token: tokenB, headers: { 'Idempotency-Key': reqId(51) }, ip: '198.51.100.61' }),
+    ]);
+    assert.equal(be.balance(USER_A), 80);
+    assert.equal(be.balance(USER_B), 60);
+  });
+
+  test('a missing platform OpenAI key is a transparent 503 configuration error and is never charged', silence(async () => {
+    const saved = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const token = be.addUser(USER_A, { profile: { free_proposals_left: 1 } });
+      const res = await proposal({ token });
+      assert.equal(res.status, 503);
+      const body = await res.json();
+      assert.equal(body.code, 'ai_not_configured');
+      assert.equal(body.retryable, false);
+      assert.ok(!/sk-|OPENAI/i.test(JSON.stringify(body)), 'no secret name or value is exposed');
+      assert.equal(be.balance(USER_A), 100, 'credits restored');
+      assert.equal(be.profiles.get(USER_A).free_proposals_left, 1, 'free allowance restored');
+      assert.equal(be.openaiCalls.length, 0);
+      for (const row of be.ledger.values()) assert.equal(row.status, 'refunded');
+    } finally {
+      process.env.OPENAI_API_KEY = saved;
+    }
+  }));
+  test('a request id used by one user is not a replay for another user', async () => {
+    const tokenA = be.addUser(USER_A);
+    const tokenB = be.addUser(USER_B);
+    const key = { 'Idempotency-Key': reqId(60) };
+    assert.equal((await proposal({ token: tokenA, headers: key })).status, 200);
+    const other = await proposal({ token: tokenB, headers: key, ip: '198.51.100.70' });
+    assert.equal(other.status, 200, 'the ledger is keyed by user and request id');
+    assert.equal(be.balance(USER_A), 80);
+    assert.equal(be.balance(USER_B), 80);
+  });
 
   test('the client cannot decide that an operation is free or change plan, credits or key', async () => {
     const token = be.addUser(USER_A);
@@ -471,17 +537,17 @@ describe('2. server-side credit enforcement', () => {
   });
 
   test('owner exemption needs a confirmed owner email from the verified token', async () => {
-    const owner = be.addUser(OWNER, { email: 'kadiryagiz4411@gmail.com', confirmed: true });
+    const owner = be.addUser(OWNER, { email: 'owner@sovereign-fixture.test', confirmed: true });
     assert.equal((await proposal({ token: owner })).status, 200);
     assert.equal(be.balance(OWNER), 100);
     assert.equal(be.reserveCalls, 0);
 
-    const spoof = be.addUser(USER_A, { email: 'kadiryagiz4411@gmail.com', confirmed: false });
+    const spoof = be.addUser(USER_A, { email: 'owner@sovereign-fixture.test', confirmed: false });
     assert.equal((await proposal({ token: spoof })).status, 200);
     assert.equal(be.balance(USER_A), 80, 'an unconfirmed address is charged like anyone else');
 
     const other = be.addUser(USER_B);
-    await proposal({ token: other }, { ...PROPOSAL, email: 'kadiryagiz4411@gmail.com', userEmail: 'kadiryagiz4411@gmail.com' });
+    await proposal({ token: other }, { ...PROPOSAL, email: 'owner@sovereign-fixture.test', userEmail: 'owner@sovereign-fixture.test' });
     assert.equal(be.balance(USER_B), 80, 'an email in the body grants nothing');
   });
 
@@ -552,12 +618,20 @@ describe('3. guests keep a separate, bounded quota', () => {
     assert.equal(blocked, 3);
   });
 
-  test('guest access fails closed when no signing secret is configured', async () => {
+  test('guest access fails closed when no signing secret is configured, and no other credential is a fallback', async () => {
     const saved = { g: process.env.GUEST_QUOTA_SECRET, s: process.env.SUPABASE_SERVICE_ROLE_KEY, o: process.env.OPENAI_API_KEY };
-    delete process.env.GUEST_QUOTA_SECRET; delete process.env.SUPABASE_SERVICE_ROLE_KEY; delete process.env.OPENAI_API_KEY;
+    // The service role key and the OpenAI key are present and long: they must not be used as the signing key.
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-fixture-0123456789-abcdefghijklmnop';
+    process.env.OPENAI_API_KEY = 'sk-fixture-0123456789-abcdefghijklmnopqrstuvwx';
+    delete process.env.GUEST_QUOTA_SECRET;
     try {
       const res = await proposal({});
       assert.equal(res.status, 503);
+      const body = await res.json();
+      assert.equal(body.code, 'guest_quota_not_configured');
+      assert.equal(body.reason, 'missing');
+      assert.ok(!JSON.stringify(body).includes('service-role-fixture'));
+      assert.ok(!res.headers.get('set-cookie'), 'no guest cookie is signed without a dedicated secret');
     } finally {
       process.env.GUEST_QUOTA_SECRET = saved.g; process.env.SUPABASE_SERVICE_ROLE_KEY = saved.s; process.env.OPENAI_API_KEY = saved.o;
     }

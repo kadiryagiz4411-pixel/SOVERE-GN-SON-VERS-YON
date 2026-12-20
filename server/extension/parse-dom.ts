@@ -4,6 +4,7 @@ import { runWithGate } from '../_lib/aiGate.js';
 import { AI_RESULT_META, templateFallbackMeta } from '../_lib/fallbackMeta.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
+import { aiFailureResponse, aiNotConfiguredResponse } from '../_lib/aiFailure.js';
 import { matchBand, scoreOpportunity } from '../_lib/matchScore.js';
 import { sanitizeAiText } from '../_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, SCREEN_ANALYST_RULES, PROPOSAL_CLOSER_RULES } from '../_lib/tone.js';
@@ -354,7 +355,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const apiKey = getOpenAIApiKey();
     if (!apiKey) {
       console.error('CRITICAL ERROR: OPENAI_API_KEY is missing in Vercel environment!');
-      return jsonNoStore({ error: 'AI service not configured on server' }, 500);
+      return aiNotConfiguredResponse();
     }
 
     if (detectedMode === 'JOB_PROPOSAL') {
@@ -510,7 +511,7 @@ async function handleRequest(req: Request): Promise<Response> {
   } catch (error: unknown) {
     const details = openaiErrorDetails(error);
     console.error('API route caught error:', details.message, details.responseData);
-    return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
+    return aiFailureResponse(error);
   }
   });
 }

@@ -5,13 +5,17 @@
  * Any failure answers 5xx so Paddle retries; the event is recorded in
  * billing_events only after it was fully applied, and every step is safe to
  * repeat. Subscription events re-read the subscription from Paddle, so the
- * order in which notifications arrive does not matter. The database additionally refuses a subscription\n * snapshot older than the one it holds (Paddle updated_at, checked under the profile row lock), so\n * out-of-order or simultaneous deliveries cannot overwrite newer state.\n */
+ * order in which notifications arrive does not matter. The database additionally refuses a subscription
+ * snapshot older than the one it holds (Paddle updated_at, checked under the profile row lock), so
+ * out-of-order or simultaneous deliveries cannot overwrite newer state.
+ */
 import { json, preflight } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import type { BillingPeriod, PlanTier } from '../_lib/billingTypes.js';
 import {
   asRecord,
   fetchPaddleCustomer,
+  fetchPaddleAdjustments,
   fetchPaddleCustomerEmail,
   fetchPaddleSubscription,
   fetchPaddleTransaction,
@@ -213,8 +217,9 @@ async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcom
 
   const transactionId = String(data.id || '');
   if (!transactionId) throw new FulfillmentError('transaction id missing');
-  const buyer = await resolveBuyer({ custom, customerId: String(data.customer_id || '') || null });
-  const result = await grantSinglePassOnce({ provider: PROVIDER, transactionId, ...buyer });
+  const passCustomerId = String(data.customer_id || '') || null;
+  const buyer = await resolveBuyer({ custom, customerId: passCustomerId });
+  const result = await grantSinglePassOnce({ provider: PROVIDER, transactionId, customerId: passCustomerId, ...buyer });
   return { action: `single_pass_${result}`, transactionId, ...buyer };
 }
 
@@ -249,6 +254,13 @@ async function handleAdjustment(data: Record<string, unknown>): Promise<Outcome>
 
   const txn = await fetchPaddleTransaction(transactionId);
   if (!txn) throw new FulfillmentError('adjusted transaction could not be read from Paddle');
+  if (action === 'chargeback') {
+    // Events can arrive out of order: a chargeback that Paddle has meanwhile reversed must not take access away.
+    const history = await fetchPaddleAdjustments(transactionId);
+    const reversed = history.some((item) => String(item.action || '').toLowerCase() === 'chargeback_reverse'
+      && String(item.status || '').toLowerCase() === 'approved');
+    if (reversed) return { ignored: 'chargeback_already_reversed', transactionId };
+  }
   const subscriptionId = String(txn.subscription_id || data.subscription_id || '');
   const customerId = String(txn.customer_id || data.customer_id || '') || null;
 

@@ -223,6 +223,8 @@ export const getPlanLimits = (plan: string): PlanLimits => {
 export const isPaidPlan = (plan: string): boolean => {
   const p = String(plan ?? '').toLowerCase();
   if (!p || p === 'free' || p === 'basic' || p === 'none') return false;
+  // Discontinued programs (AppSumo labels such as appsumo_b2b) are never a paid Sovereign plan.
+  if (p.includes('appsumo')) return false;
   return (
     p === 'standard' ||
     p === 'pro' ||
@@ -230,7 +232,6 @@ export const isPaidPlan = (plan: string): boolean => {
     p === 'b2b_enterprise' ||
     p.includes('enterprise') ||
     p.includes('b2b') ||
-    p.includes('appsumo') ||
     p.includes('tier_1') ||
     p.includes('tier_2') ||
     p.includes('tier_3') ||

@@ -1,1633 +1,198 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Sovereign Side Panel</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sovereign</title>
     <style>
       :root {
-        color-scheme: dark;
-        --bg: #09090B;
-        --card: rgba(20, 20, 22, 0.7);
-        --line: rgba(212, 175, 55, 0.2);
-        --gold: #D4AF37;
-        --gold-2: #E6C657;
-        --muted: #a8a29e;
+        --bg: #09090b;
+        --panel: #111113;
+        --line: rgba(255, 255, 255, 0.08);
+        --line-gold: rgba(212, 175, 55, 0.35);
         --text: #f5f5f4;
-        --danger: #fca5a5;
-        --ok: #6ee7b7;
+        --muted: #a1a1aa;
+        --gold: #d4af37;
+        --gold-2: #e6c657;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --err: #f87171;
       }
       * { box-sizing: border-box; }
-      html, body {
-        width: 100%;
-        max-width: 400px;
-        height: 100%;
-        overflow-x: hidden;
-        box-sizing: border-box;
-      }
-      .legacy-hide { display: none !important; }
-      #simpleApp {
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+      body {
+        font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
+        padding: 18px 16px 22px;
         display: flex;
         flex-direction: column;
-        min-height: 100%;
-        padding: 22px 18px 18px;
         gap: 18px;
       }
-      #simpleApp .mark { display: flex; align-items: center; gap: 10px; }
-      #simpleApp .mark img { width: 28px; height: 28px; border-radius: 8px; }
-      #simpleApp h1 { margin: 0; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-2); }
-      #simpleApp .lead { margin: 14px 0 0; font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -0.02em; }
-      #simpleApp .line { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
-      #simpleApp .score-line { margin: 0; font-size: 32px; font-weight: 700; color: var(--gold-2); letter-spacing: -0.03em; }
-      #simpleApp .score-line small { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
-      #simpleApp .score-line .pending { font-size: 16px; font-weight: 600; color: var(--text); }
-      #simpleApp .primary { margin-top: 4px; height: 48px; font-size: 15px; }
-      #homeResult, #view-history { display: none; }
-      #homeResult.on, #view-history.on { display: block; }
-      #view-home.off { display: none; }
-      #homeProposal {
-        margin: 12px 0;
-        white-space: pre-wrap;
-        font: inherit;
-        font-size: 14px;
-        line-height: 1.55;
-        color: var(--text);
-        max-height: 240px;
-        overflow: auto;
-      }
-      .quiet {
-        display: block;
-        background: transparent;
-        color: var(--muted);
-        padding: 8px 0;
-        font-weight: 600;
-        font-size: 13px;
-        text-align: left;
-      }
-      .history-row { padding: 12px 0; border-top: 1px solid rgba(255,255,255,.08); }
-      .history-row strong { display: block; font-size: 14px; }
-      .history-row span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
-      .history-row .acts { display: flex; gap: 12px; margin-top: 8px; }
-      .history-row button { padding: 0; background: none; color: var(--gold-2); font-size: 12px; }
-      body {
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        overflow-x: hidden;
-        font-family: "Plus Jakarta Sans", Inter, "Segoe UI", system-ui, sans-serif;
-        font-size: 16px;
-        line-height: 1.65;
-        background: radial-gradient(1100px 380px at 50% -90px, rgba(212, 175, 55, 0.14), transparent 55%), var(--bg);
-        color: var(--text);
-      }
-      body[data-theme="oled"] {
-        --bg: #000000;
-        --card: #050505;
-        background: #000000;
-      }
-      .header {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-        padding: 10px 14px 10px;
-        background: #09090B;
-        border-bottom: 1px solid var(--line);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 0 24px rgba(212, 175, 55, 0.08);
-        flex-shrink: 0;
-      }
-      .header-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        min-width: 0;
-        overflow: hidden;
-      }
-      .header-meta {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
-        max-width: 42%;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-width: 0;
-        flex: 1 1 140px;
-      }
-      .brand > div { min-width: 0; overflow: visible; flex: 1 1 auto; }
-      .brand h1, .brand p {
-        overflow: visible;
-        text-overflow: unset;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-      body[data-theme="oled"] .header { background: #000; }
-      .logo {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        object-fit: cover;
-        background: #000;
-        border: 1px solid rgba(212, 175, 55, 0.4);
-        box-shadow: 0 0 18px rgba(212, 175, 55, 0.45);
-      }
-      .header h1 {
-        margin: 0;
-        font-size: 14px;
-        letter-spacing: .06em;
-        text-transform: uppercase;
-        color: var(--gold-2);
-        text-shadow: 0 0 18px rgba(212, 175, 55, 0.35);
-      }
-      .header p {
-        margin: 2px 0 0;
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .api-badge {
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        border-radius: 8px;
-        padding: 5px 8px;
-        border: 1px solid var(--line);
-        color: var(--muted);
-        white-space: nowrap;
-      }
-      .api-badge.live { color: var(--ok); border-color: rgba(16, 185, 129, 0.4); background: rgba(6, 78, 59, 0.4); }
-      .api-badge.down { color: var(--danger); border-color: rgba(239, 68, 68, 0.4); background: rgba(127, 29, 29, 0.35); }
-      .error-badge {
-        margin: 10px 16px 0;
-        padding: 10px 12px;
-        border-radius: 10px;
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: var(--danger);
-        font-size: 12px;
-        line-height: 1.45;
-      }
-      main {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-x: hidden;
-        overflow-y: auto;
-        padding: 14px 16px 16px;
-      }
-      .tab-view { display: none; }
-      .tab-view.on { display: block; animation: tab-in 220ms ease; }
-      @keyframes tab-in {
-        from { opacity: 0; transform: translateY(6px); }
-        to { opacity: 1; transform: none; }
-      }
-      button, select, input, textarea {
-        font-family: inherit;
-      }
-      button {
-        border: 0;
-        border-radius: 10px;
-        padding: 11px 12px;
-        font-weight: 700;
-        cursor: pointer;
-        font-size: 13px;
-      }
+      button { font: inherit; cursor: pointer; border: 0; }
+      button:disabled { opacity: .5; cursor: default; }
+      [hidden] { display: none !important; }
+
+      header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .brand img { width: 28px; height: 28px; border-radius: 8px; }
+      .brand h1 { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); }
+      .brand p { margin: 1px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      .switch { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+      .switch button { padding: 6px 12px; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+      .switch button.on { background: var(--gold); color: #111; }
+
+      .status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; flex-shrink: 0; }
+      .status.ok .dot { background: var(--ok); }
+      .status.busy .dot { background: var(--warn); animation: pulse 1s infinite ease-in-out; }
+      .status.err .dot { background: var(--err); }
+      @keyframes pulse { 50% { opacity: .35; } }
+
+      .lead { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
+      .sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
       .primary {
         width: 100%;
+        height: 48px;
+        border-radius: 12px;
         background: linear-gradient(90deg, var(--gold), #b8860b);
         color: #111;
-        box-shadow: 0 0 18px rgba(212, 175, 55, 0.22);
-      }
-      .primary:disabled, .ghost:disabled, .fill:disabled, .cv:disabled, .b2b:disabled { opacity: .5; cursor: default; }
-      a.fill, a.ghost {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        text-decoration: none;
-        text-align: center;
-        border-radius: 10px;
-        padding: 11px 12px;
         font-weight: 700;
-        font-size: 13px;
-      }
-      .row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-        margin-top: 12px;
-      }
-      .row.single { grid-template-columns: 1fr; }
-      .ghost {
-        background: transparent;
-        color: var(--gold-2);
-        border: 1px solid var(--line);
-      }
-      .fill {
-        background: #064e3b;
-        color: #6ee7b7;
-        border: 1px solid rgba(16, 185, 129, 0.35);
-      }
-      .cv {
-        background: #1e3a5f;
-        color: #93c5fd;
-        border: 1px solid rgba(59, 130, 246, 0.35);
-      }
-      .b2b {
-        background: #3f2a0a;
-        color: #f5d76e;
-        border: 1px solid rgba(212, 175, 55, 0.35);
-      }
-      .danger {
-        background: transparent;
-        color: var(--danger);
-        border: 1px solid rgba(239, 68, 68, 0.3);
-      }
-      #status { font-size: 12px; color: var(--muted); min-height: 18px; margin: 12px 0; }
-      .spinner {
-        display: none;
-        width: 22px; height: 22px;
-        border: 2px solid #27272a;
-        border-top-color: var(--gold);
-        border-radius: 50%;
-        animation: spin .8s linear infinite;
-        margin: 8px auto;
-      }
-      .spinner.on { display: block; }
-      @keyframes spin { to { transform: rotate(360deg); } }
-      .card {
-        display: none;
-        border: 1px solid var(--line);
-        background: var(--card);
-        backdrop-filter: blur(16px);
-        border-radius: 14px;
-        padding: 20px;
-        box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.04), 0 18px 40px rgba(0, 0, 0, 0.35);
-      }
-      .card.on { display: block; }
-      .mode-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: .04em;
-        color: #09090B;
-        background: linear-gradient(90deg, var(--gold-2), var(--gold));
-        border-radius: 999px;
-        padding: 5px 10px;
-        margin-bottom: 12px;
-      }
-      .score-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; min-width: 0; }
-      .score-row > div:last-child { min-width: 0; flex: 1 1 auto; }
-      .score {
-        width: 58px;
-        height: 58px;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        background: conic-gradient(var(--gold) calc(var(--p, 0) * 1%), #27272a 0);
-      }
-      .score span {
-        width: 46px;
-        height: 46px;
-        border-radius: 50%;
-        background: var(--bg);
-        display: grid;
-        place-items: center;
-        font-size: 12px;
-        font-weight: 800;
-        color: var(--gold-2);
-      }
-      .title { font-size: 14px; font-weight: 700; margin: 0 0 4px; min-width: 0; overflow-wrap: anywhere; }
-      .meta { font-size: 11px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
-      .k {
-        font-size: 10px;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-        color: var(--gold);
-        margin: 14px 0 6px;
-      }
-      .pain, .proposal {
         font-size: 15px;
-        line-height: 1.6;
-        color: #e7e5e4;
-        white-space: pre-wrap;
-        margin: 0;
       }
-      .proposal {
-        padding: 10px;
-        border-radius: 10px;
-        background: #09090B;
-        border: 1px solid #27272a;
-        max-height: 220px;
-        overflow: auto;
-      }
-      .err { color: var(--danger); }
-      .hidden { display: none !important; }
-      .empty {
-        font-size: 12px;
-        color: var(--muted);
-        border: 1px dashed var(--line);
-        border-radius: 12px;
-        padding: 18px 14px;
-        text-align: center;
-      }
-      .list-item {
-        border: 1px solid var(--line);
-        background: var(--card);
-        border-radius: 12px;
-        padding: 12px;
-        margin-bottom: 10px;
-      }
-      .list-item h3 {
-        margin: 0 0 4px;
-        font-size: 13px;
-        min-width: 0;
-        overflow: visible;
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-      .list-item .when {
-        font-size: 10px;
-        color: var(--muted);
-        margin-bottom: 8px;
-        overflow-wrap: anywhere;
-      }
-      .list-item .row { min-width: 0; }
-      .list-item p {
-        margin: 0 0 10px;
-        font-size: 12px;
-        color: #e7e5e4;
-        white-space: pre-wrap;
-        max-height: 72px;
-        overflow: hidden;
-      }
-      .field { margin-bottom: 12px; }
-      .field label {
-        display: block;
-        font-size: 10px;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-        color: var(--gold);
-        margin-bottom: 6px;
-      }
-      .field input, .field select, .field textarea,
-      .instant-box textarea, .input-shell textarea {
+      .secondary {
         width: 100%;
+        height: 42px;
         border-radius: 12px;
-        border: 1px solid rgba(245, 158, 11, 0.3);
-        background: #000;
-        color: var(--text);
-        padding: 10px 12px;
-        font-size: 13px;
-      }
-      .field input:focus, .field select:focus, .field textarea:focus,
-      .instant-box textarea:focus, .input-shell textarea:focus {
-        outline: none;
-        border-color: rgba(245, 158, 11, 0.55);
-        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
-      }
-      .field textarea { min-height: 72px; resize: vertical; }
-      .hint { font-size: 12px; line-height: 1.45; color: var(--muted); margin: 0 0 8px; }
-      .hint:empty { display: none; }
-      .b2b-drawer {
-        position: fixed;
-        top: 0;
-        right: 0;
-        z-index: 40;
-        width: min(100%, 360px);
-        height: 100%;
-        background: #111113;
-        border-left: 1px solid var(--line);
-        box-shadow: -18px 0 40px rgba(0, 0, 0, 0.45);
-        transform: translateX(100%);
-        transition: transform 220ms ease;
-        display: flex;
-        flex-direction: column;
-        padding: 16px;
-        overflow: auto;
-      }
-      .context-toggle {
-        position: static;
-        flex: 0 0 auto;
-        align-self: flex-end;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        height: 22px;
-        width: auto;
-        max-width: none;
-        margin: 0;
-        padding: 0 8px;
-        border: 1px solid rgba(212, 175, 55, 0.35);
-        border-radius: 999px;
-        background: #111113;
-        color: var(--gold-2);
-        font-size: 10px;
-        font-weight: 700;
-        line-height: 1;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        word-break: keep-all;
-        overflow-wrap: normal;
-        writing-mode: horizontal-tb;
-        text-orientation: mixed;
-        cursor: pointer;
-      }
-      .context-toggle.on {
-        background: rgba(212, 175, 55, 0.16);
-        border-color: var(--gold);
-      }
-      .context-drawer {
-        position: fixed;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        z-index: 40;
-        width: min(320px, 88vw);
-        background: #09090b;
-        color: var(--text);
-        border-right: 1px solid var(--line);
-        transform: translateX(-105%);
-        transition: transform .2s ease;
-        padding: 16px;
-        overflow: auto;
-        box-shadow: 12px 0 40px rgba(0, 0, 0, .45);
-      }
-      .context-drawer.open { transform: translateX(0); }
-      .context-drawer h2 { margin: 0; font-size: 16px; color: var(--gold-2); }
-      .context-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-      .context-drop {
-        margin-top: 12px;
-        border: 1px dashed rgba(212, 175, 55, .45);
-        border-radius: 14px;
-        min-height: 140px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        text-align: center;
-        padding: 16px;
-        color: var(--muted);
-        background: #111113;
-        cursor: pointer;
-      }
-      .context-drop.over { border-color: var(--gold); color: var(--text); background: rgba(212, 175, 55, .08); }
-      .b2b-drawer.open { transform: translateX(0); }
-      .b2b-drawer h2 { margin: 0; font-size: 16px; color: var(--gold-2); }
-      .drawer-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 30;
-        background: rgba(0, 0, 0, 0.45);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 220ms ease;
-      }
-      .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
-      .theme-row, .plan-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .choice {
-        border: 1px solid var(--line);
         background: transparent;
-        color: var(--text);
-        text-align: left;
-      }
-      .choice.on {
-        border-color: var(--gold);
-        box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35);
+        border: 1px solid var(--line-gold);
         color: var(--gold-2);
-      }
-      .choice small { display: block; color: var(--muted); font-weight: 500; margin-top: 4px; }
-      .nav {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        overflow-x: hidden;
-        gap: 0;
-        border-bottom: 1px solid var(--line);
-        background: #09090B;
-        flex-shrink: 0;
-        width: 100%;
-        max-width: 400px;
-      }
-      #navB2b {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
-      body[data-theme="oled"] .nav { background: #000; }
-      .nav button {
-        flex: 1 1 0;
-        border-radius: 0;
-        background: transparent;
-        color: var(--muted);
-        font-size: 11px;
-        transition: color 180ms ease, border-color 180ms ease;
-        letter-spacing: 0;
-        padding: 8px 2px 10px;
-        border-bottom: 2px solid transparent;
-        min-width: 0;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-      }
-      .nav button[data-tab="settings"] span { font-size: 14px; margin: 0; }
-      #navB2b button { font-size: 10px; padding: 8px 1px 10px; }
-      .instant-box, .share-card, .score-pair div, .list-item {
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: rgba(20, 20, 22, 0.7);
-        backdrop-filter: blur(16px);
-        padding: 16px;
-      }
-      .instant-box label {
-        display: block;
-        margin-top: 10px;
-        font-size: 11px;
-        letter-spacing: .12em;
-        text-transform: uppercase;
-        color: var(--gold-2);
-      }
-      .instant-box label:first-of-type { margin-top: 0; }
-      .box-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 10px;
-        min-width: 0;
-      }
-      .box-head:first-of-type { margin-top: 0; }
-      .box-head label { margin: 0; }
-      .mini {
-        flex-shrink: 0;
-        padding: 5px 8px;
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        background: transparent;
-        color: var(--gold-2);
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        white-space: nowrap;
-      }
-      .auto-hint {
-        margin: 4px 0 0;
-        font-size: 11px;
-        color: var(--ok);
-      }
-      .toggle-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 8px;
-        font-size: 12px;
-        color: var(--muted);
-        cursor: pointer;
-      }
-      .toggle-row input { width: 14px; height: 14px; accent-color: var(--gold); }
-      .instant-box textarea {
-        min-height: 96px;
-        resize: vertical;
-        margin: 0;
-        line-height: 1.55;
-        font-size: 14px;
-        padding: 12px 14px;
-      }
-      .input-shell {
-        margin-top: 6px;
-        border-radius: 12px;
-        border: 1px solid rgba(245, 158, 11, 0.3);
-        background: #000;
-        padding: 0;
-      }
-      .input-shell textarea {
-        border: 0;
-        background: transparent;
-        border-radius: 12px;
-      }
-      .input-shell.over, textarea.over {
-        border-color: rgba(245, 158, 11, 0.7);
-        background: rgba(245, 158, 11, 0.06);
-      }
-      .score-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
-      .score-pair div { text-align: center; }
-      .score-pair strong { display: block; font-size: 28px; color: var(--gold-2); line-height: 1.2; }
-      .score-pair span { font-size: 10px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
-      .share-card { margin-top: 10px; }
-      .share-card p { margin: 6px 0; font-size: 12px; }
-      .watermark { color: var(--gold-2); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
-      .rate-modal {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 40;
-        background: rgba(0, 0, 0, 0.72);
-        align-items: center;
-        justify-content: center;
-        padding: 16px;
-      }
-      .rate-modal.on { display: flex; }
-      .rate-card {
-        width: min(100%, 320px);
-        background: #111113;
-        border: 1px solid rgba(212, 175, 55, 0.4);
-        border-radius: 16px;
-        padding: 16px;
-      }
-      .rate-stars { display: flex; gap: 6px; margin: 10px 0; }
-      .rate-stars button { padding: 6px 8px; background: transparent; color: var(--gold-2); font-size: 20px; }
-      .nav button.on {
-        color: var(--gold-2);
-        border-bottom-color: var(--gold);
-        text-shadow: 0 0 12px rgba(212, 175, 55, 0.35);
-      }
-      .nav span { display: block; font-size: 14px; margin-bottom: 2px; }
-      .match-banner {
-        display: none;
-        margin: 10px 16px 0;
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        background: var(--card);
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        min-width: 0;
-      }
-      .match-banner.on { display: flex; }
-      .match-banner strong { color: var(--gold-2); font-size: 13px; line-height: 1.35; flex-shrink: 0; }
-      .match-banner span { font-size: 13px; line-height: 1.4; color: var(--muted); min-width: 0; flex: 1 1 140px; overflow-wrap: anywhere; }
-      .poach-banner {
-        display: none;
-        margin: 10px 16px 0;
-        padding: 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(245, 158, 11, 0.4);
-        background: #09090b;
-        animation: poachGlow 1.8s ease-in-out infinite;
-      }
-      .poach-banner.on { display: block; }
-      .poach-banner p { margin: 0; font-size: 13px; font-weight: 700; color: #fde68a; line-height: 1.4; }
-      .poach-banner small { display: block; margin-top: 6px; color: #d6d3d1; font-size: 11px; }
-      .poach-banner button { margin-top: 10px; width: 100%; }
-      @keyframes poachGlow {
-        0%, 100% { box-shadow: 0 0 12px rgba(245, 158, 11, 0.12); }
-        50% { box-shadow: 0 0 28px rgba(245, 158, 11, 0.32); }
-      }
-      .monster-card {
-        display: none;
-        margin-top: 12px;
-        padding: 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(245, 158, 11, 0.4);
-        background: #09090b;
-      }
-      .monster-card.on { display: block; }
-      .monster-card button { width: 100%; margin-top: 10px; }
-      .armor-card { display: none; margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid rgba(245, 158, 11, 0.4); background: #09090b; }
-      .armor-card.on { display: block; }
-      .armor-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-      .armor-tabs button { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; background: transparent; color: var(--muted); border: 1px solid rgba(245, 158, 11, 0.25); }
-      .armor-tabs button.on { background: var(--gold); color: #111; }
-      .armor-card pre { max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px; color: #e7e5e4; margin: 0; }
-      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-      .chip {
-        font-size: 11px;
-        padding: 4px 8px;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        color: #e7e5e4;
-      }
-      .chip.gap { border-color: rgba(239, 68, 68, 0.35); color: var(--danger); }
-      .chip.ok { border-color: rgba(16, 185, 129, 0.35); color: var(--ok); }
-      .cv-preview {
-        background: #0B0F17;
-        border: 1px solid #1e293b;
-        border-radius: 12px;
-        padding: 16px;
-        max-height: 360px;
-        overflow: auto;
-        font-size: 12px;
-        line-height: 1.55;
-        color: #E2E8F0;
-        white-space: pre-wrap;
-      }
-      .cv-preview h3 {
-        margin: 14px 0 6px;
-        font-size: 11px;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-        color: #F59E0B;
-      }
-      .cv-preview h3:first-child { margin-top: 0; }
-      .cv-preview .name { color: #fff; font-size: 16px; font-weight: 800; margin: 0 0 8px; letter-spacing: .04em; }
-      .scan-actions {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 8px;
-        width: 100%;
-      }
-      .mode-slider {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        width: 100%;
-        margin: 0;
-        padding: 8px;
-        gap: 6px;
-        box-sizing: border-box;
-        background: #09090b;
-        border: 1px solid rgba(245, 158, 11, 0.4);
-        border-radius: 8px;
-        overflow: hidden;
-        touch-action: manipulation;
-        user-select: none;
-        position: relative;
-        z-index: 6;
-        pointer-events: auto;
-      }
-      .mode-slider button {
-        width: 100%;
-        margin: 0;
-        border-radius: 6px;
-        background: transparent;
-        color: var(--muted);
-        border: 1px solid transparent;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: .08em;
-        text-transform: uppercase;
-        padding: 10px 8px;
-        cursor: pointer;
-        pointer-events: auto;
-      }
-      .mode-slider button.on {
-        color: #111;
-        background: linear-gradient(90deg, var(--gold), #b8860b);
-        border-color: rgba(212, 175, 55, 0.55);
-        box-shadow: 0 0 12px rgba(212, 175, 55, 0.22);
-      }
-      .scan-actions .rescan,
-      .scan-actions .upload-btn {
-        display: block;
-        width: 100%;
-        margin: 0;
-        box-sizing: border-box;
-        font-size: 12px;
-        line-height: 1.2;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        font-weight: 800;
-        text-align: center;
-        padding: 11px 10px;
-        border-radius: 8px;
-        white-space: normal;
-      }
-      .scan-actions .rescan {
-        background: linear-gradient(90deg, var(--gold), #b8860b);
-        color: #111;
-        border: 1px solid rgba(212, 175, 55, 0.45);
-        box-shadow: 0 0 10px rgba(212, 175, 55, 0.22);
-      }
-      .scan-actions .upload-btn {
-        background: #09090b;
-        color: var(--gold-2);
-        border: 1px solid rgba(245, 158, 11, 0.4);
-      }
-      .target-badge {
-        display: none;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 16px;
-        font-size: 12px;
-        line-height: 1.35;
-        overflow-wrap: anywhere;
-        color: #fde68a;
-        background: rgba(120, 53, 15, 0.35);
-        border-bottom: 1px solid var(--line);
-      }
-      .target-badge.live,
-      .target-badge.scanning { display: flex; }
-      .target-badge.live {
-        color: #bbf7d0;
-        background: rgba(6, 78, 59, 0.35);
-      }
-      .target-badge .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: #fbbf24;
-        box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
-        flex-shrink: 0;
-      }
-      .target-badge.live .dot {
-        background: #34d399;
-        box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
-      }
-      .target-badge strong { font-weight: 700; }
-      .nav.hidden { display: none !important; }
-      .credit-badge {
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: .02em;
-        border-radius: 999px;
-        padding: 4px 10px;
-        border: 1px solid var(--line);
-        color: var(--ok);
-        background: rgba(6, 78, 59, 0.4);
-        white-space: nowrap;
-        line-height: 1.2;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 100%;
-      }
-      .credit-badge.empty { color: var(--danger); border-color: rgba(239, 68, 68, 0.4); background: rgba(127, 29, 29, 0.35); }
-      .credit-badge.pro { color: var(--gold-2); border-color: rgba(212, 175, 55, 0.45); background: rgba(61, 48, 10, 0.55); }
-      .channels {
-        display: none;
-      }
-      .channels button {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        color: var(--muted);
-        background: transparent;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 6px 8px;
-        line-height: 1;
-      }
-      .channels button [data-live] {
-        font-style: normal;
-        letter-spacing: 0;
-        text-transform: none;
-        font-weight: 700;
-        color: var(--gold-2);
-      }
-      .channels button.on {
-        color: #111;
-        background: linear-gradient(90deg, var(--gold), #b8860b);
-        border-color: transparent;
-      }
-      .channels button.on [data-live] { color: #111; }
-      #profileStatus.err { color: var(--danger); }
-      .credit-reset {
-        display: none;
-        margin: 0 16px 10px;
-        padding: 8px 12px;
-        border-radius: 10px;
-        border: 1px solid rgba(245, 158, 11, 0.45);
-        background: rgba(120, 53, 15, 0.38);
-        color: #fbbf24;
-        font-size: 13px;
-        line-height: 1.45;
-        overflow-wrap: anywhere;
-      }
-      .credit-reset.on { display: block; }
-      .paywall {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 50;
-        align-items: center;
-        justify-content: center;
-        padding: 18px;
-        background: rgba(0, 0, 0, 0.8);
-        backdrop-filter: blur(12px);
-      }
-      .paywall.on { display: flex; }
-      .paywall-card {
-        width: 100%;
-        max-width: 320px;
-        border: 1px solid var(--line);
-        background: #111113;
-        border-radius: 16px;
-        padding: 18px;
-        text-align: center;
-      }
-      .paywall-card h2 { margin: 0 0 8px; font-size: 16px; color: var(--gold-2); }
-      .paywall-card p { margin: 0 0 14px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-      .paywall-card a {
-        display: inline-flex;
-        justify-content: center;
-        width: 100%;
-        background: linear-gradient(90deg, var(--gold), #b8860b);
-        color: #111;
-        text-decoration: none;
-        border-radius: 10px;
-        padding: 10px 12px;
-        font-weight: 800;
-        font-size: 13px;
-      }
-      #guestGoogle { background: #fff; color: #111; }
-      #guestLinkedin { background: #0A66C2; color: #fff; margin-top: 8px; }
-      .paywall-card button {
-        margin-top: 8px;
-        width: 100%;
-        background: transparent;
-        color: var(--muted);
-        border: 1px solid var(--line);
-      }
-      .panel-footer {
-        display: flex;
-        flex-wrap: nowrap;
-        gap: 8px;
-        align-items: center;
-        justify-content: center;
-        padding: 10px 12px 12px;
-        border-top: 1px solid rgba(212, 175, 55, 0.2);
-        background: rgba(20, 20, 22, 0.7);
-        flex-shrink: 0;
-        width: 100%;
-        max-width: 400px;
-        overflow: hidden;
-        white-space: nowrap;
-      }
-      .panel-footer a {
-        color: #E6C657;
-        font-size: 11px;
-        line-height: 1.4;
-        text-decoration: none;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-      }
-      .panel-footer .sep { color: #52525b; font-size: 11px; }
-      .panel-footer a:hover { text-decoration: underline; }
-      .guide-chip {
-        flex-shrink: 0;
-        background: rgba(212, 175, 55, 0.12);
-        color: var(--gold-2);
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 5px 8px;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        line-height: 1.2;
-      }
-      .guide-banner {
-        display: none;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        width: 100%;
-        margin: 0;
-        padding: 7px 10px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: rgba(212, 175, 55, 0.08);
-        color: var(--text);
-        text-align: left;
-      }
-      .guide-banner strong {
-        display: block;
-        font-size: 12px;
-        letter-spacing: .04em;
-        text-transform: uppercase;
-        color: var(--gold-2);
-      }
-      .guide-banner span {
-        display: block;
-        margin-top: 2px;
-        font-size: 12px;
         font-weight: 600;
-        color: var(--muted);
-        line-height: 1.35;
-        overflow-wrap: anywhere;
       }
-      .guide-modal {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 70;
-        align-items: center;
-        justify-content: center;
-        padding: 18px;
-        background: rgba(0, 0, 0, 0.72);
-      }
-      .guide-modal.on { display: flex; }
-      .guide-sheet {
-        position: relative;
-        width: min(380px, 100%);
-        max-height: min(560px, 90vh);
-        overflow: auto;
-        border: 1px solid var(--line);
-        background: #111113;
-        border-radius: 16px;
-        padding: 18px 16px 16px;
-      }
-      .guide-sheet .x {
-        position: absolute;
-        top: 10px;
-        right: 10px;
-        width: 32px;
-        height: 32px;
-        padding: 0;
-        background: transparent;
-        color: var(--muted);
-        border: 1px solid var(--line);
-      }
-      .guide-sheet h2 { margin: 0 18px 8px 0; font-size: 16px; color: var(--gold-2); }
-      .guide-item {
-        display: block;
-        width: 100%;
-        margin: 0 0 10px;
-        padding: 10px 12px;
-        border: 1px solid var(--line);
+      .link { background: none; color: var(--gold-2); padding: 0; font-size: 13px; font-weight: 600; }
+      .link.muted { color: var(--muted); }
+
+      .steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+      .steps li { display: flex; gap: 8px; align-items: center; }
+      .steps li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #3f3f46; }
+      .steps li.done { color: var(--text); }
+      .steps li.done::before { background: var(--ok); }
+      .steps li.active { color: var(--gold-2); }
+      .steps li.active::before { background: var(--gold); }
+
+      section.block { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+      .label { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+      .title { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+      .meta { margin: 0; font-size: 13px; color: var(--muted); }
+      .excerpt { margin: 0; font-size: 13px; color: #d4d4d8; max-height: 84px; overflow: hidden; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chips span { padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgba(212,175,55,.1); color: var(--gold-2); }
+
+      .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+      .checks li { color: var(--muted); }
+      .checks li.ok { color: var(--text); }
+      .checks li::before { content: "– "; color: #52525b; }
+      .checks li.ok::before { content: "✓ "; color: var(--ok); }
+
+      .rows { display: grid; gap: 0; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+      .row:first-child { border-top: 0; }
+      .row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .row small { display: block; color: var(--muted); font-size: 12px; }
+      .row button { background: none; color: var(--muted); font-size: 12px; padding: 0; }
+
+      .drop {
+        display: grid;
+        place-items: center;
+        gap: 2px;
+        padding: 16px;
+        border: 1px dashed var(--line-gold);
         border-radius: 12px;
-        background: rgba(20, 20, 22, 0.7);
-      }
-      .guide-item strong {
-        display: block;
-        font-size: 13px;
-        color: var(--gold-2);
-        margin-bottom: 4px;
-      }
-      .guide-item p {
-        margin: 0;
-        font-size: 13px;
-        line-height: 1.45;
-        color: #e7e5e4;
-      }
-      .cv-dropzone {
-        margin-top: 8px;
-        border: 1px dashed rgba(212, 175, 55, .45);
-        border-radius: 14px;
-        min-height: 118px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
         text-align: center;
-        padding: 18px 14px;
         color: var(--muted);
-        background: #111113;
+        font-size: 13px;
         cursor: pointer;
       }
-      .cv-dropzone.over { border-color: var(--gold); color: var(--text); background: rgba(212, 175, 55, .08); }
-      .cv-dropzone strong { font-size: 14px; color: var(--gold-2); }
-      .cv-dropzone span { font-size: 12px; line-height: 1.4; }
-      .cv-batch-list { margin-top: 10px; display: grid; gap: 8px; }
-      .cv-batch-row {
-        display: grid;
-        grid-template-columns: 1fr auto auto;
-        gap: 8px;
-        align-items: center;
-        padding: 10px 12px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: rgba(20, 20, 22, 0.7);
-      }
-      .cv-batch-row b { font-size: 13px; overflow-wrap: anywhere; }
-      .cv-batch-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
-      .rank-drawer {
-        position: fixed;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        z-index: 45;
-        width: min(360px, 92vw);
-        background: #09090b;
-        color: var(--text);
-        border-right: 1px solid var(--line);
-        transform: translateX(-105%);
-        transition: transform .2s ease, visibility .2s ease;
-        padding: 16px;
-        overflow: auto;
-        box-shadow: 12px 0 40px rgba(0, 0, 0, .45);
-        visibility: hidden;
-        pointer-events: none;
-      }
-      .rank-drawer.open {
-        transform: translateX(0);
-        visibility: visible;
-        pointer-events: auto;
-      }
-      .rank-drawer h2 { margin: 0; font-size: 16px; color: var(--gold-2); }
-      .rank-row {
-        margin: 0 0 10px;
-        padding: 12px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: rgba(20, 20, 22, 0.7);
-      }
-      .rank-row .score { width: 48px; height: 48px; flex-shrink: 0; }
-      .rank-row .score span { width: 38px; height: 38px; font-size: 12px; }
-      .rank-row p { margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: #e7e5e4; }
+      .drop strong { color: var(--text); font-weight: 600; }
+      .drop.over { border-color: var(--gold); background: rgba(212,175,55,.06); }
+
+      .msg { margin: 0; font-size: 13px; color: var(--muted); }
+      .msg.ok { color: var(--ok); }
+      .msg.err { color: var(--err); }
+
+      footer { margin-top: auto; display: flex; gap: 14px; font-size: 12px; }
+      footer a { color: var(--muted); text-decoration: none; }
+      footer a:hover { color: var(--gold-2); }
     </style>
   </head>
-  <body data-theme="obsidian">
-    <div id="simpleApp">
-      <div class="mark">
+  <body>
+    <header>
+      <div class="brand">
         <img src="assets/logo.png" alt="" />
-        <h1>Sovereign</h1>
-      </div>
-      <section id="view-home">
-        <p class="lead">Write the proposal. You send it.</p>
-        <p id="homeJob" class="line">Open an Upwork job page.</p>
-        <p id="homeCv" class="line">No CV saved yet.</p>
-        <button id="homeUpload" class="quiet" type="button">Upload CV</button>
-        <p id="homeScore" class="score-line"><span class="pending">No estimate yet</span><small>Estimated fit. Not a hiring decision.</small></p>
-        <button id="homeGenerate" class="primary" type="button">Generate my proposal</button>
-        <p id="homeStatus" class="line"></p>
-        <div id="homeResult">
-          <pre id="homeProposal"></pre>
-          <button id="homeCopy" class="primary" type="button">Copy proposal</button>
-        </div>
-        <button id="homeHistoryBtn" class="quiet" type="button">Saved proposals</button>
-        <button id="homeAccount" class="quiet" type="button">Account</button>
-      </section>
-      <section id="view-history">
-        <button id="homeBack" class="quiet" type="button">Back</button>
-        <div id="homeHistoryList"></div>
-      </section>
-    </div>
-    <aside id="contextDrawer" class="context-drawer" aria-hidden="true">
-      <div class="context-head">
-        <h2>Files</h2>
-        <button id="contextDrawerClose" class="ghost" type="button">Close</button>
-      </div>
-      <p id="contextModeLabel" class="hint"></p>
-      <div id="contextDrop" class="context-drop">Drop PDF, DOCX, TXT, or HTML</div>
-      <input id="contextFile" type="file" accept=".pdf,.docx,.txt,.html,.htm,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/html" hidden />
-      <p id="contextFileName" class="hint">No file in this block.</p>
-      <p id="contextStatus" class="hint"></p>
-      <button id="contextClear" class="ghost" type="button">Clear this block</button>
-    </aside>
-    <header class="header legacy-hide">
-      <div class="header-top">
-        <div class="brand">
-          <img class="logo" src="assets/logo.png" alt="Sovereign" />
-          <div>
-            <h1>Sovereign</h1>
-            <p>Personal and agency workspace</p>
-          </div>
-        </div>
-        <div class="header-meta">
-          <div id="creditBadge" class="credit-badge hidden">1 Pass Remaining</div>
-          <div id="apiBadge" class="api-badge hidden">API…</div>
+        <div>
+          <h1>Sovereign</h1>
+          <p id="account">Not signed in</p>
         </div>
       </div>
-      <div id="adminSlider" class="mode-slider" role="tablist" aria-label="Workspace mode" data-mode="b2c">
-        <button id="modeB2c" type="button" role="tab" data-mode="b2c" class="on" aria-selected="true">B2C Personal</button>
-        <button id="modeB2b" type="button" role="tab" data-mode="b2b" aria-selected="false">B2B Agency</button>
+      <div class="switch" id="workspaceSwitch" role="tablist" aria-label="Workspace">
+        <button type="button" role="tab" data-mode="b2c" class="on">Personal</button>
+        <button type="button" role="tab" data-mode="b2b" hidden>Agency</button>
       </div>
-      <div class="scan-actions">
-        <button id="rescan" class="rescan" type="button">Scan Active Screen</button>
-        <button id="headerUpload" class="upload-btn hidden" type="button">Upload</button>
-      </div>
-      <button class="guide-banner" id="guideBanner" type="button" hidden>
-        <span>
-          <strong>Quick Guide</strong>
-          <span id="guideBannerCopy">Instant, Proposal, CV, Match, Settings. Tap to see what each action does.</span>
-        </span>
-      </button>
     </header>
-    <div id="targetBadge" class="target-badge legacy-hide" role="status">
+
+    <div>
+      <p class="lead" id="lead">Scan an Upwork job.</p>
+      <p class="sub" id="leadSub">Sovereign reads the page. You write the proposal in your workspace.</p>
+    </div>
+
+    <div class="status" id="status" role="status">
       <span class="dot" aria-hidden="true"></span>
-      <span id="targetBadgeText">Open a job post, then scan.</span>
+      <span id="statusText">Checking the open tab…</span>
     </div>
-    <div class="channels legacy-hide" aria-label="Connect a job board">
-      <button type="button" data-channel="linkedin" data-open="https://www.linkedin.com/jobs/">LinkedIn <span data-live>Connect</span></button>
-      <button type="button" data-channel="upwork" data-open="https://www.upwork.com/nx/find-work/">Upwork <span data-live>Connect</span></button>
-      <button type="button" data-channel="indeed" data-open="https://www.indeed.com/">Indeed <span data-live>Connect</span></button>
-      <button type="button" data-channel="glassdoor" data-open="https://www.glassdoor.com/Job/index.htm">Glassdoor <span data-live>Connect</span></button>
-    </div>
-    <div id="creditResetBanner" class="credit-reset legacy-hide" role="status">
-      Monthly credits reached. Credits refresh next month. Your workspace stays open.
-    </div>
-    <div id="guestGate" class="paywall" role="dialog" aria-modal="true">
-      <div class="paywall-card">
-        <h2>Sovereign Gate</h2>
-        <p>You used your 2 free generations. Sign in to keep going. Your draft stays on this device.</p>
-        <a id="guestGoogle" href="https://www.sovereignapp.pro/auth?provider=google" target="_blank" rel="noopener noreferrer">Continue with Google</a>
-        <a id="guestLinkedin" href="https://www.sovereignapp.pro/auth?provider=linkedin" target="_blank" rel="noopener noreferrer">Continue with LinkedIn</a>
-        <button id="guestGateDismiss" type="button">Keep reading this draft</button>
+
+    <button id="scan" class="primary" type="button">Scan active screen</button>
+
+    <ul class="steps" id="steps" hidden>
+      <li data-step="read">Reading the page</li>
+      <li data-step="extract">Extracting fields</li>
+      <li data-step="check">Checking what was found</li>
+    </ul>
+
+    <section class="block" id="jobResult" hidden>
+      <p class="label">Scanned job</p>
+      <p class="title" id="jobTitle"></p>
+      <p class="meta" id="jobMeta"></p>
+      <div class="chips" id="jobSkills"></div>
+      <p class="excerpt" id="jobExcerpt"></p>
+      <ul class="checks" id="jobChecks"></ul>
+      <button id="openJob" class="primary" type="button">Write the proposal in Sovereign</button>
+    </section>
+
+    <section class="block" id="cvResult" hidden>
+      <p class="label">CVs on this screen</p>
+      <div class="rows" id="cvRows"></div>
+      <button id="openCvs" class="primary" type="button">Review CVs in Sovereign</button>
+    </section>
+
+    <section class="block" id="uploadBlock">
+      <p class="label" id="uploadLabel">Your CV</p>
+      <div class="rows" id="uploadRows"></div>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload a CV">
+        <strong id="dropTitle">Upload your CV</strong>
+        <span>PDF or DOCX</span>
       </div>
-    </div>
-    <div id="paywall" class="paywall" role="dialog" aria-modal="true">
-      <div class="paywall-card">
-        <h2 id="paywallTitle">Upgrade Account</h2>
-        <p id="paywallBody">Renew or upgrade to keep generating CVs, proposals, and scrapes.</p>
-        <a id="paywallCta" href="https://www.sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Upgrade Account</a>
-        <button id="paywallDismiss" type="button">Not now</button>
-      </div>
-    </div>
-    <nav class="nav legacy-hide" id="navB2c">
-      <button type="button" data-tab="instant" class="on"><span>⚡</span>Instant</button>
-      <button type="button" data-tab="proposal"><span>✎</span>Proposal</button>
-      <button type="button" data-tab="cv"><span>📄</span>CV</button>
-      <button type="button" data-tab="match"><span>◎</span>Match</button>
-      <button type="button" data-tab="settings" title="Settings" aria-label="Settings"><span>⚙️</span></button>
-    </nav>
-    <nav class="nav hidden" id="navB2b">
-      <button type="button" data-tab="candidate" class="on"><span>◎</span>Candidate</button>
-      <button type="button" data-tab="b2b-proposal"><span>⚡</span>Proposal</button>
-      <button type="button" data-tab="lead"><span>◎</span>Leads</button>
-      <button type="button" data-tab="dispatch"><span>⚡</span>Dispatch</button>
-      <button type="button" data-tab="team"><span>🏢</span>Team</button>
-      <button type="button" data-tab="settings" title="Settings" aria-label="Settings"><span>⚙️</span></button>
-    </nav>
-    <div id="matchBanner" class="match-banner legacy-hide">
-      <strong id="matchBannerScore">—</strong>
-      <span id="matchBannerLabel">Analyze the open job to score fit.</span>
-    </div>
-    <div id="poachBanner" class="poach-banner legacy-hide" role="status">
-      <p>Instant Poach. This client is hiring on the open page.</p>
-      <small id="poachMeta"></small>
-      <button id="poachDeploy" class="primary" type="button">Deploy custom proposal</button>
-    </div>
-    <main class="legacy-hide" id="legacyMain">
-      <section id="tab-instant" class="tab-view on">
-        <div class="instant-box">
-          <div class="box-head">
-            <label for="instantJob">Job or brief</label>
-          </div>
-          <p id="jobAutoFillHint" class="auto-hint hidden">Auto-filled from active tab</p>
-          <div id="jobDrop" class="input-shell" tabindex="0" role="group" aria-label="Job brief">
-            <textarea id="instantJob" placeholder="Opens from the job tab. Or drop a brief."></textarea>
-          </div>
-          <div class="box-head">
-            <label for="instantCv">Resume</label>
-            <button id="cvImportBtn" class="mini" type="button">Import PDF / DOCX</button>
-          </div>
-          <div id="cvDrop" class="input-shell" tabindex="0" role="group" aria-label="Resume">
-            <textarea id="instantCv" placeholder="Import once. We keep it as your default."></textarea>
-          </div>
-          <label class="toggle-row" for="saveDefaultCv">
-            <input id="saveDefaultCv" type="checkbox" />
-            Save as Default Profile
-          </label>
-          <input id="instantFile" type="file" accept=".pdf,.docx,.txt,.html,.htm,text/plain,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
-          <input id="jobFile" type="file" accept=".pdf,.docx,.txt,.html,.htm,text/plain,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
-          <input id="cvFile" type="file" accept=".pdf,.docx,.txt,.html,.htm,text/plain,text/html,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
-          <div class="row single" style="margin-top:10px">
-            <button id="instantRun" class="primary" type="button">Handle with Sovereign</button>
-          </div>
-        </div>
-        <div class="score-pair" aria-live="polite">
-          <div><strong id="instantMatch">—</strong><span>Fit</span></div>
-          <div><strong id="instantCvScore">—</strong><span>CV</span></div>
-        </div>
-        <div id="monsterCard" class="monster-card">
-          <div class="score-row">
-            <div id="monsterRing" class="score" style="--p:0"><span id="monsterBadge">—</span></div>
-            <div>
-              <p class="k" style="margin-top:0">Fit Score</p>
-              <p id="monsterLabel" class="meta">Scan a listing to lock the score.</p>
-            </div>
-          </div>
-          <button id="shareMonster" class="ghost" type="button">Share fit score</button>
-        </div>
-        <div id="armorCard" class="armor-card">
-          <div class="armor-tabs">
-            <button type="button" data-armor="original">Original Resume (Vulnerable to ATS)</button>
-            <button type="button" data-armor="armored" class="on">Sovereign Armored Resume (100% ATS Bypass Guaranteed)</button>
-          </div>
-          <pre id="armorOriginal" hidden></pre>
-          <pre id="armorArmed"></pre>
-        </div>
-        <p id="instantBreakdown" class="hint"></p>
-        <p id="instantStatus" class="hint"></p>
-        <div class="k">Proposal</div>
-        <p id="instantProposal" class="proposal"></p>
-        <div class="share-card" id="shareCard">
-          <p class="watermark">Sovereign | Secure Your Gig</p>
-          <p id="shareSummary">Score a brief to share a card.</p>
-          <p id="referralLine" class="hint"></p>
-          <div class="row">
-            <button id="copyShare" class="ghost" type="button">Copy card</button>
-            <button id="copyReferral" class="fill" type="button">Copy referral link</button>
-          </div>
-        </div>
-      </section>
+      <input id="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
+      <p class="msg" id="uploadMsg"></p>
+    </section>
 
-      <section id="tab-proposal" class="tab-view">
-        <div id="errorBadge" class="error-badge hidden"></div>
-        <button id="analyze" class="primary" type="button">Handle with Sovereign</button>
-        <div id="spinner" class="spinner"></div>
-        <p id="status"></p>
-        <div id="card" class="card">
-          <div id="modeBadge" class="mode-badge">⚡ Detected: Page</div>
-          <div class="score-row">
-            <div id="scoreRing" class="score" style="--p:0">
-              <span id="badge">—</span>
-            </div>
-            <div>
-              <p id="title" class="title"></p>
-              <p id="meta" class="meta"></p>
-            </div>
-          </div>
-          <div class="k" id="scoreHeading">Match score</div>
-          <p id="scoreLabel" class="pain"></p>
-          <div class="k" id="painHeading">Insight</div>
-          <p id="pain" class="pain"></p>
-          <div class="k" id="bodyHeading">Output</div>
-          <p id="proposal" class="proposal"></p>
-          <div id="actionsJob" class="row hidden">
-            <button id="copy" class="ghost" type="button">Copy Proposal</button>
-            <button id="autofill" class="fill" type="button">Auto-Fill</button>
-          </div>
-          <div id="actionsDeploy" class="row single hidden" style="margin-top:8px">
-            <button id="deploy" class="b2b" type="button">Deploy Proposal</button>
-          </div>
-          <div id="actionsJobLink" class="row single hidden" style="margin-top:8px">
-            <a id="viewJob" class="fill" target="_blank" rel="noopener noreferrer" href="https://sovereignapp.pro/apply-queue">View / Apply on Platform ↗</a>
-          </div>
-          <div id="actionsCv" class="row single hidden">
-            <button id="saveCandidate" class="cv" type="button">Save Candidate</button>
-          </div>
-          <div id="actionsB2b" class="row single hidden">
-            <button id="outreach" class="b2b" type="button">Copy Cold Outreach</button>
-          </div>
-        </div>
-        <div class="k">Saved proposals</div>
-        <div id="proposalList"></div>
-      </section>
-
-      <section id="tab-cv" class="tab-view">
-        <p id="cvJobMeta" class="meta" style="margin-bottom:10px">No job detected.</p>
-        <button id="generateCv" class="primary" type="button">Generate Tailored CV</button>
-        <div id="cvSpinner" class="spinner"></div>
-        <p id="cvStatus" class="hint"></p>
-        <div id="cvCard" class="card">
-          <div id="cvPreview" class="cv-preview"></div>
-          <div class="row" style="margin-top:12px">
-            <button id="copyCv" class="ghost" type="button">Copy Text</button>
-            <button id="downloadCv" class="cv" type="button">Download PDF</button>
-          </div>
-        </div>
-        <div class="k">Saved CVs</div>
-        <div id="cvList"></div>
-      </section>
-
-      <section id="tab-match" class="tab-view">
-        <div id="matchEmpty" class="empty">Scan a job to see strengths and gaps.</div>
-        <div id="matchCard" class="card">
-          <div class="score-row">
-            <div id="matchRing" class="score" style="--p:0"><span id="matchBadge">—</span></div>
-            <div>
-              <p id="matchTitle" class="title">Match analytics</p>
-              <p id="matchLabel" class="meta"></p>
-            </div>
-          </div>
-          <div class="k">Strengths</div>
-          <div id="matchStrengths" class="chips"></div>
-          <div class="k">Gaps</div>
-          <div id="matchGaps" class="chips"></div>
-          <p id="matchNote" class="hint"></p>
-        </div>
-      </section>
-
-      <section id="tab-candidate" class="tab-view">
-        <p class="k" style="margin-top:0">B2B · Candidate / CV</p>
-        <p class="hint">Drop one or many CVs. Sovereign scores each against the active job brief in the background.</p>
-        <div id="cvBatchDrop" class="cv-dropzone" tabindex="0" role="button" aria-label="Upload candidate CVs">
-          <input id="cvBatchFile" type="file" accept=".pdf,.doc,.docx,.txt,.html,.htm,application/pdf,text/plain,text/html,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
-          <strong>Drop CVs here</strong>
-          <span>PDF, DOCX, TXT, HTML · batch scoring vs the open job</span>
-        </div>
-        <div id="cvBatchList" class="cv-batch-list"></div>
-        <div class="row">
-          <button class="ghost" id="cvBatchClear" type="button">Clear queue</button>
-          <button class="primary" id="cvBatchAnalyze" type="button" disabled>Analyze CVs</button>
-        </div>
-        <div id="candidateBlockSpinner" class="spinner"></div>
-        <p id="candidateBlockStatus" class="hint">No CVs loaded yet.</p>
-        <div class="row single" style="margin-top:8px">
-          <button class="ghost" id="cvBatchOpenRanks" type="button">Open rankings panel</button>
-        </div>
-        <div class="card on">
-          <div class="k">Latest score</div>
-          <p id="candidateScore" class="title">—</p>
-          <div class="k">Summary</div>
-          <p id="candidateSummary" class="pain"></p>
-          <div class="k">Skill match</div>
-          <p id="candidateSkills" class="pain"></p>
-          <div class="k">Gaps</div>
-          <p id="candidateGaps" class="pain"></p>
-          <div class="k">Recommendations</div>
-          <p id="candidateTips" class="pain"></p>
-        </div>
-      </section>
-
-      <section id="tab-b2b-proposal" class="tab-view">
-        <div id="proposalBlockSpinner" class="spinner"></div>
-        <p id="proposalBlockStatus" class="hint"></p>
-        <div class="card on">
-          <div class="k">Opening hooks</div>
-          <p id="proposalHooks" class="pain"></p>
-          <div class="k">Cover letter</div>
-          <p id="proposalLetter" class="proposal"></p>
-        </div>
-      </section>
-
-      <section id="tab-lead" class="tab-view">
-        <button id="extractLead" class="b2b" type="button" style="width:100%">Extract Lead</button>
-        <p id="leadStatus" class="hint"></p>
-        <div id="leadCard" class="card">
-          <p id="leadTitle" class="title"></p>
-          <p id="leadMeta" class="meta"></p>
-          <div class="k">Client details</div>
-          <p id="leadClient" class="pain"></p>
-          <div class="k">Decision-makers</div>
-          <p id="leadMakers" class="pain"></p>
-          <div class="k">Outreach draft</div>
-          <p id="leadOutreach" class="proposal"></p>
-          <div class="row">
-            <button id="copyLead" class="ghost" type="button">Copy Outreach</button>
-            <a class="fill" id="openB2bLead" href="https://sovereignapp.pro/b2b" target="_blank" rel="noopener noreferrer">Open B2B Dashboard ↗</a>
-          </div>
-        </div>
-      </section>
-
-      <section id="tab-dispatch" class="tab-view">
-        <button id="dispatchProposal" class="primary" type="button">Draft Team Proposal</button>
-        <p id="dispatchStatus" class="hint"></p>
-        <p id="dispatchOutput" class="proposal hidden"></p>
-        <div id="dispatchActions" class="row hidden">
-          <button id="copyDispatch" class="ghost" type="button">Copy for team</button>
-          <button id="autofillDispatch" class="fill" type="button">Insert (never submit)</button>
-        </div>
-      </section>
-
-      <section id="tab-team" class="tab-view">
-        <div class="row single">
-          <a class="fill" href="https://sovereignapp.pro/b2b" target="_blank" rel="noopener noreferrer">Team client dashboard ↗</a>
-        </div>
-        <div class="row" style="margin-top:8px">
-          <a class="ghost" href="https://sovereignapp.pro/organization" target="_blank" rel="noopener noreferrer">Organization</a>
-          <a class="ghost" href="https://sovereignapp.pro/team" target="_blank" rel="noopener noreferrer">Team workspace</a>
-        </div>
-        <button id="openB2bPanel" class="ghost" type="button" style="width:100%;margin-top:8px">Client notes</button>
-        <div class="k">Captured this session</div>
-        <div id="teamLeadList"></div>
-      </section>
-
-      <section id="tab-settings" class="tab-view">
-        <div class="k">Profile</div>
-        <div class="field">
-          <label for="skills">Primary skills</label>
-          <textarea id="skills" placeholder="React, TypeScript, Supabase, Python"></textarea>
-        </div>
-        <div class="row">
-          <div class="field">
-            <label for="hourlyRate">Hourly rate (USD)</label>
-            <input id="hourlyRate" type="number" min="0" step="1" placeholder="45" />
-          </div>
-          <div class="field">
-            <label for="fixedRate">Target fixed rate</label>
-            <input id="fixedRate" type="number" min="0" step="1" placeholder="2500" />
-          </div>
-        </div>
-        <div class="field">
-          <label for="experience">Experience level</label>
-          <select id="experience">
-            <option value="junior">Junior</option>
-            <option value="mid" selected>Mid-level</option>
-            <option value="senior">Senior</option>
-            <option value="expert">Expert / Lead</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="accountEmail">Account email</label>
-          <input id="accountEmail" type="email" placeholder="you@example.com" autocomplete="email" />
-        </div>
-        <div class="field">
-          <label for="referralLink">Referral link</label>
-          <input id="referralLink" type="text" readonly placeholder="Sign in to generate your link" />
-        </div>
-        <div class="field">
-          <label for="outputLanguage">Output language</label>
-          <select id="outputLanguage">
-            <option value="en" selected>English</option>
-            <option value="auto">Match the job or file</option>
-            <option value="tr">Turkish</option>
-            <option value="de">German</option>
-            <option value="fr">French</option>
-            <option value="es">Spanish</option>
-            <option value="pt">Portuguese</option>
-            <option value="nl">Dutch</option>
-            <option value="it">Italian</option>
-            <option value="ru">Russian</option>
-            <option value="ar">Arabic</option>
-            <option value="zh">Chinese</option>
-            <option value="ja">Japanese</option>
-            <option value="ko">Korean</option>
-            <option value="pl">Polish</option>
-          </select>
-          <p class="hint" style="margin-top:2px">Follows the job or file. Never the browser language.</p>
-        </div>
-
-        <button id="saveProfile" class="primary" type="button">Save Profile</button>
-        <p id="profileStatus" class="hint"></p>
-
-        <div class="k">History</div>
-        <div id="settingsHistory"></div>
-
-        <div class="k">Appearance &amp; Theme</div>
-        <div class="theme-row">
-          <button id="themeOled" class="choice" type="button" data-theme="oled">Pure OLED Dark<small>#000000</small></button>
-          <button id="themeObsidian" class="choice on" type="button" data-theme="obsidian">Sovereign Obsidian<small>#09090B + gold</small></button>
-        </div>
-
-        <div class="k">Billing &amp; Subscription</div>
-        <p class="hint">Subscriptions are billed securely through the checkout linked to your account.</p>
-        <div class="plan-row">
-          <button id="planPro" class="choice" type="button" data-plan="pro">Pro<small>Active subscription</small></button>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <a class="ghost" id="pricingLink" data-upgrade href="https://sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Pricing</a>
-          <a class="fill" id="billingLink" href="https://sovereignapp.pro/settings/billing" target="_blank" rel="noopener noreferrer">Billing</a>
-        </div>
-        <div class="row" style="margin-top:8px">
-          <a class="ghost" href="https://sovereignapp.pro/proposals" target="_blank" rel="noopener noreferrer">My Proposals</a>
-          <a class="ghost" href="https://sovereignapp.pro/cv-builder" target="_blank" rel="noopener noreferrer">My CVs</a>
-        </div>
-        <p id="planStatus" class="hint">Membership: not set on this device.</p>
-        <p id="connectionStatus" class="hint">Checking connection…</p>
-
-        <div id="adminDiagnostics" class="hidden">
-          <div class="k">API Connection Status</div>
-          <p id="apiStatusDetail" class="hint">Admin diagnostics</p>
-          <p id="api-status" class="hint"></p>
-          <button id="pingApi" class="ghost" type="button">Ping API</button>
-        </div>
-      </section>
-    </main>
-    <footer class="panel-footer legacy-hide">
-      <a href="https://sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
-      <span class="sep" aria-hidden="true">·</span>
-      <a href="https://sovereignapp.pro/pricing" target="_blank" rel="noopener noreferrer">Pricing</a>
-      <span class="sep" aria-hidden="true">·</span>
-      <a href="https://sovereignapp.pro/terms" target="_blank" rel="noopener noreferrer">Legal</a>
+    <footer>
+      <a href="https://www.sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
+      <a href="https://www.sovereignapp.pro/settings/billing" target="_blank" rel="noopener noreferrer">Billing</a>
+      <a href="https://www.sovereignapp.pro/auth" target="_blank" rel="noopener noreferrer" id="signIn">Sign in</a>
     </footer>
-    <div id="b2bBackdrop" class="drawer-backdrop"></div>
-    <aside id="b2bDrawer" class="b2b-drawer" aria-hidden="true">
-      <div class="row" style="align-items:center;justify-content:space-between">
-        <h2>B2B clients</h2>
-        <button id="closeB2bPanel" class="ghost" type="button">Close</button>
-      </div>
-      <p class="hint">Notes stay on this device until you copy them.</p>
-      <div class="field">
-        <label for="b2bClient">Client</label>
-        <input id="b2bClient" type="text" placeholder="Client or company" />
-      </div>
-      <div class="field">
-        <label for="b2bPitch">Pitch</label>
-        <textarea id="b2bPitch" placeholder="Short pitch for this client"></textarea>
-      </div>
-      <div class="row">
-        <button id="saveB2bNote" class="primary" type="button">Save note</button>
-        <button id="copyB2bPitch" class="ghost" type="button">Copy pitch</button>
-      </div>
-      <p id="b2bDrawerStatus" class="hint"></p>
-      <div class="k">Saved clients</div>
-      <div id="b2bNoteList"></div>
-    </aside>
-    <div id="rankBackdrop" class="drawer-backdrop"></div>
-    <aside id="rankDrawer" class="rank-drawer" aria-hidden="true">
-      <div class="context-head">
-        <h2>Candidate rankings</h2>
-        <button id="rankDrawerClose" class="ghost" type="button" aria-label="Close rankings">✕</button>
-      </div>
-      <p id="rankDrawerMeta" class="hint">Scores vs the active job brief.</p>
-      <div id="rankDrawerList"></div>
-    </aside>
-    <div id="guideModal" class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
-      <div class="guide-sheet">
-        <button class="x" id="guideClose" type="button" aria-label="Close">✕</button>
-        <p class="k" style="margin-top:0">Quick Guide</p>
-        <h2 id="guideTitle">How this extension works</h2>
-        <div id="guideBody"></div>
-      </div>
-    </div>
-    <div id="rateModal" class="rate-modal" role="dialog" aria-modal="true" aria-labelledby="rateTitle">
-      <div class="rate-card">
-        <h2 id="rateTitle">How is Sovereign so far?</h2>
-        <p id="rateBody">A short review helps other freelancers find it.</p>
-        <div class="rate-stars" id="rateStars">
-          <button type="button" data-star="1" aria-label="1 star">★</button>
-          <button type="button" data-star="2" aria-label="2 stars">★</button>
-          <button type="button" data-star="3" aria-label="3 stars">★</button>
-          <button type="button" data-star="4" aria-label="4 stars">★</button>
-          <button type="button" data-star="5" aria-label="5 stars">★</button>
-        </div>
-        <a id="rateStore" class="fill" href="https://sovereignapp.pro/reviews" target="_blank" rel="noopener noreferrer">Rate on the Chrome Web Store</a>
-        <button id="rateLater" type="button" style="margin-top:8px;background:transparent;color:var(--muted)">Not now</button>
-      </div>
-    </div>
+
     <script src="config.js"></script>
+    <script src="filetext.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

@@ -31,7 +31,7 @@ export function CreditCounterWidget({
     remainingCredits,
     monthlyCreditLimit,
     refreshCredits,
-    appsumoTier,
+    featureRank,
     subscriptionTier,
   } = useSession();
   const [status, setStatus] = useState<CreditStatus | null>(null);
@@ -61,7 +61,7 @@ export function CreditCounterWidget({
   const unlimited = hasBYOKAccess || isByokUnlimited || Boolean(status?.isByokUnlimited);
 
   const tierName = status?.subscriptionTier || subscriptionTier || 'free';
-  const hasCreditPlan = appsumoTier >= 1 || (tierName !== 'free' && tierName !== '');
+  const hasCreditPlan = featureRank >= 1 || (tierName !== 'free' && tierName !== '');
   // Don't render for plans with no credit balance
   if (!unlimited && !hasCreditPlan && shownRemaining <= 0) {
     return null;

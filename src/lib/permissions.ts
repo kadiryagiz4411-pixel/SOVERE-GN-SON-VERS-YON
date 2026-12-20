@@ -1,8 +1,8 @@
 /**
  * Unified plan → feature-flag authorization.
- * Superadmin `kadiryagiz4411@gmail.com` receives every flag.
+ * Superadmin The configured owner (VITE_OWNER_EMAILS) receives every flag.
  */
-import { numericAppSumoTier } from '@/lib/appsumoGating';
+import { planFeatureRank } from '@/lib/planRank';
 import { isOwnerEmail, isSuperAdminUser, OWNER_EMAIL } from '@/lib/superadmin';
 import { planTypeToTier, TIER_RANK, type PlanTier, type FeatureKey, canAccess } from '@/lib/entitlements';
 
@@ -118,14 +118,13 @@ export function resolvePermissionTier(input: {
   email?: string | null;
   planType?: string | null;
   subscriptionTier?: string | null;
-  appsumoTier?: number | null;
-  appsumoLicensed?: boolean | null;
+  featureRank?: number | null;
   planTier?: string | null;
 }): PermissionTier | 'free' {
   if (isOwnerEmail(input.email)) return 'enterprise';
   const planRank = Math.max(
-    Number(input.appsumoTier ?? 0),
-    numericAppSumoTier({
+    Number(input.featureRank ?? 0),
+    planFeatureRank({
       plan_tier: input.planTier,
       plan_type: input.planType,
       subscription_tier: input.subscriptionTier,
@@ -158,7 +157,7 @@ export function flagsForTier(tier: PermissionTier | 'free', isSuperAdmin = false
     unlimitedCoverLetters: pro,
     interviewSimulator: elite,
     freelancePitch: elite,
-    priorityLlm: elite || appsumoRank >= 2,
+    priorityLlm: elite,
     portfolioBuilder: elite,
     batchCvUpload: enterprise,
     teamWorkspace: enterprise,
@@ -174,16 +173,15 @@ export function getFeatureFlags(input: {
   user?: { email?: string | null } | null;
   planType?: string | null;
   subscriptionTier?: string | null;
-  appsumoTier?: number | null;
-  appsumoLicensed?: boolean | null;
+  featureRank?: number | null;
   planTier?: string | null;
 }): FeatureFlags {
   const email = input.email ?? input.user?.email;
   const admin = isOwnerEmail(email) || isSuperAdminUser(input.user) || email === SUPERADMIN_EMAIL;
   const tier = resolvePermissionTier({ ...input, email });
   const planRank = Math.max(
-    Number(input.appsumoTier ?? 0),
-    numericAppSumoTier({
+    Number(input.featureRank ?? 0),
+    planFeatureRank({
       plan_tier: input.planTier,
       plan_type: input.planType,
       subscription_tier: input.subscriptionTier,
@@ -225,8 +223,7 @@ export function canAccessFeatureKey(
     email?: string | null;
     user?: { email?: string | null } | null;
     planTier?: PlanTier | string | null;
-    appsumoTier?: number | null;
-    appsumoLicensed?: boolean | null;
+    featureRank?: number | null;
     planType?: string | null;
     subscriptionTier?: string | null;
   },

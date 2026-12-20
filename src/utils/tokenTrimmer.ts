@@ -29,6 +29,7 @@ export function stripHtml(input: string): string {
 
 const BOILERPLATE_PATTERNS: RegExp[] = [
   // Company history / about us sections
+  // eslint-disable-next-line no-useless-escape -- pre-existing pattern; behaviour deliberately unchanged
   /(?:about us|about the company|who we are|our story|company overview)[^\n]*[\s\S]{0,800}?(?=\n{2,}|\z)/gi,
   // Generic EEO / legal disclaimers
   /(?:equal opportunity|eeo|affirmative action|diversity|we do not discriminate)[^\n]*/gi,

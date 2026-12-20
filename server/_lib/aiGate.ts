@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { jsonNoStore } from './cors.js';
-import { AI_BUSY_MESSAGE } from './openai.js';
+import { AI_BUSY_MESSAGE, isUsableCustomApiKey } from './openai.js';
 import { authenticateRequest } from './authUser.js';
 import {
   AI_POLICIES, GUEST_IP_DAILY, IP_RATE, SERVER_COST_PER_ACTION,
@@ -14,8 +14,9 @@ import {
   withGuestHeaders,
 } from './guestQuota.js';
 import {
-  isByokEligible, isB2BEntitled, isOwnerEmail, loadProfile, reserveAiAction, settleAiAction,
+  isByokEligible, isB2BEntitled, loadProfile, reserveAiAction, settleAiAction,
 } from './aiCredits.js';
+import { isVerifiedOwner } from './ownerIdentity.js';
 
 /**
  * One gate in front of every AI route. In this order it:
@@ -154,13 +155,17 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
     }
     const quota = inspectGuestQuota(req, false);
     if (quota.misconfigured) {
-      return { ok: false, response: jsonNoStore({ error: 'guest_unavailable', message: 'Guest access is unavailable right now. Please sign in.' }, 503) };
+      return { ok: false, response: jsonNoStore({ error: 'guest_unavailable', code: 'guest_quota_not_configured', reason: quota.secretStatus || 'missing', message: 'Guest access is unavailable because the server is not configured for it (GUEST_QUOTA_SECRET). Please sign in.' }, 503) };
     }
     if (countsGuest && !quota.allowed) {
       return { ok: false, response: jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota)) };
     }
     const rate = checkRateLimit(`guest-op:${operation}:${ip}`, policy.userRate);
     if (!rate.allowed) return { ok: false, response: deny(rate) };
+    if (!countsGuest && policy.guestFreeDaily) {
+      const freeDaily = checkRateLimit(`guest-free-day:${operation}:${ip}`, policy.guestFreeDaily);
+      if (!freeDaily.allowed) return { ok: false, response: deny(freeDaily) };
+    }
     if (countsGuest) {
       const daily = checkRateLimit(`guest-day:${ip}`, GUEST_IP_DAILY);
       if (!daily.allowed) {
@@ -186,8 +191,9 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   const rate = checkRateLimit(`user-op:${operation}:${userId}`, policy.userRate);
   if (!rate.allowed) return { ok: false, response: deny(rate) };
 
-  const owner = isOwnerEmail(email) && emailConfirmed;
-  const customKeyPresent = typeof body.customApiKey === 'string' && body.customApiKey.trim().length > 0;
+  const owner = isVerifiedOwner(email, emailConfirmed);
+  // Must mirror resolveRequestApiKey: a key the model client would ignore is not a BYOK key.
+  const customKeyPresent = isUsableCustomApiKey(body.customApiKey);
   const needsProfile = !owner && (policy.credits > 0 || policy.requiresB2B);
   const sanitized: Record<string, unknown> = { ...body };
   let byokExempt = false;
@@ -199,7 +205,7 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
         ? jsonNoStore({ error: 'profile_not_found', message: 'Your account profile could not be found.' }, 403)
         : jsonNoStore({ error: 'entitlement_unavailable', message: 'Your plan could not be verified right now. Please try again.' }, 503) };
     }
-    if (!isB2BEntitled(loaded.row, email)) {
+    if (!isB2BEntitled(loaded.row, email, emailConfirmed)) {
       return { ok: false, response: jsonNoStore({ error: 'b2b_required', message: 'This feature requires an Enterprise plan or an active trial.' }, 403) };
     }
   }

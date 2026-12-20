@@ -5,6 +5,7 @@
 import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
+import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
@@ -66,7 +67,7 @@ async function handleRequest(req: Request): Promise<Response> {
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) {
     console.error('CRITICAL ERROR: OPENAI_API_KEY is missing in Vercel environment!');
-    return jsonNoStore({ error: 'AI service not configured on server' }, 500);
+    return aiNotConfiguredResponse();
   }
 
   try {
@@ -109,9 +110,11 @@ ${jobDescription}`,
     });
 
     const parsed = parseJsonObject(raw);
-    const proposal = sanitizeAiText(
-      String(parsed.proposal || parsed.coverLetter || parsed.text || raw),
-    );
+    // A reply that looks like JSON but did not parse (truncated or malformed) must never be shown as the proposal.
+    const unparsedJson = Object.keys(parsed).length === 0 && /^\s*[{[]/.test(raw);
+    const proposal = unparsedJson
+      ? ''
+      : sanitizeAiText(String(parsed.proposal || parsed.coverLetter || parsed.text || raw));
     if (!proposal) {
       return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
     }
@@ -126,7 +129,7 @@ ${jobDescription}`,
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
     console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
-    return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
+    return aiFailureResponse(error);
   }
   });
 }

@@ -9,6 +9,7 @@ export type ArmorResult = {
 
 function cleanResume(raw: string): string {
   return String(raw || '')
+    // eslint-disable-next-line no-control-regex -- strips NUL bytes on purpose
     .replace(/\u0000/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

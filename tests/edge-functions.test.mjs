@@ -519,16 +519,87 @@ describe('notify-new-user is callable only by the signup trigger', () => {
       sent.push({ url, body: String(init.body || '') });
       return new Response('{}', { status: 200 });
     };
-    const res = await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: '<script>alert(1)</script>'.repeat(50) });
+    ENV.RESEND_API_KEY = 'resend-fixture-key';
+    ENV.OWNER_EMAILS = 'owner@sovereign-fixture.test';
+    let res;
+    try {
+      res = await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: '<script>alert(1)</script>'.repeat(50) });
+    } finally {
+      delete ENV.RESEND_API_KEY;
+      delete ENV.OWNER_EMAILS;
+    }
     assert.equal(res.status, 200);
+    assert.equal((await res.json()).notified, true);
     assert.equal(world.openaiCalls.length, 0, 'the platform OpenAI key is not used');
-    const html = sent.filter((s) => /resend-email/.test(s.url)).map((s) => s.body).join('\n');
+    const html = sent.filter((s) => s.url === 'https://api.resend.com/emails').map((s) => s.body).join('\n');
     assert.ok(html.length > 0, 'the HTML notification is sent');
     assert.doesNotMatch(html, /<script>/);
     assert.match(html, /&lt;script&gt;/);
-    assert.ok(!sent.some((s) => /auth\/v1\/admin\/users/.test(s.url)), 'no pointless user listing');
+    assert.ok(!sent.some((s) => /auth\/v1\/admin\/users|send-admin-email|resend-email/.test(s.url)), 'no calls to missing functions or user listing');
   }));
 
+  test('without an email provider key nothing is sent and the response says so', silence(async () => {
+    const sent = [];
+    globalThis.fetch = async (input) => { sent.push(String(input && input.url ? input.url : input)); return new Response('{}', { status: 200 }); };
+    const res = await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: 'A' });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.notified, false);
+    assert.equal(body.reason, 'email_provider_not_configured');
+    assert.equal(sent.length, 0, 'no outbound call without a provider key');
+  }));
+
+  test('a provider that rejects or fails never produces a false success (notified stays false)', silence(async () => {
+    ENV.RESEND_API_KEY = 'resend-fixture-key';
+    ENV.OWNER_EMAILS = 'owner@sovereign-fixture.test';
+    try {
+      globalThis.fetch = async () => new Response('{"message":"domain not verified"}', { status: 403 });
+      const rejected = await (await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: 'A' })).json();
+      assert.equal(rejected.notified, false);
+      assert.equal(rejected.reason, 'email_provider_rejected');
+      assert.ok(!JSON.stringify(rejected).includes('resend-fixture-key'), 'the key is never echoed');
+
+      globalThis.fetch = async () => { throw new Error('network down'); };
+      const unreachable = await (await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: 'A' })).json();
+      assert.equal(unreachable.notified, false);
+      assert.equal(unreachable.reason, 'email_provider_rejected');
+    } finally {
+      delete ENV.RESEND_API_KEY;
+      delete ENV.OWNER_EMAILS;
+    }
+  }));
+
+  test('with a provider key but no configured recipient nothing is sent and the reason says so', silence(async () => {
+    const sent = [];
+    globalThis.fetch = async (input) => { sent.push(String(input && input.url ? input.url : input)); return new Response('{}', { status: 200 }); };
+    ENV.RESEND_API_KEY = 'resend-fixture-key';
+    delete ENV.OWNER_EMAILS;
+    delete ENV.ADMIN_NOTIFY_EMAIL;
+    try {
+      const body = await (await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: 'A' })).json();
+      assert.equal(body.notified, false);
+      assert.equal(body.reason, 'admin_recipient_not_configured');
+      assert.equal(sent.length, 0);
+    } finally {
+      delete ENV.RESEND_API_KEY;
+    }
+  }));
+
+  test('ADMIN_NOTIFY_EMAIL takes precedence as the notification recipient', silence(async () => {
+    const bodies = [];
+    globalThis.fetch = async (input, init = {}) => { bodies.push(String(init.body || '')); return new Response('{}', { status: 200 }); };
+    ENV.RESEND_API_KEY = 'resend-fixture-key';
+    ENV.OWNER_EMAILS = 'owner@sovereign-fixture.test';
+    ENV.ADMIN_NOTIFY_EMAIL = 'alerts@sovereign-fixture.test';
+    try {
+      const body = await (await call(`Bearer ${SERVICE_SENTINEL}`, { email: 'a@b.co', full_name: 'A' })).json();
+      assert.equal(body.notified, true);
+      assert.match(bodies.join(''), /alerts@sovereign-fixture\.test/);
+      assert.doesNotMatch(bodies.join(''), /owner@sovereign-fixture\.test/);
+    } finally {
+      delete ENV.RESEND_API_KEY; delete ENV.OWNER_EMAILS; delete ENV.ADMIN_NOTIFY_EMAIL;
+    }
+  }));
   test('source: no OpenAI call and no client-supplied credentials', () => {
     const src = read('supabase/functions/notify-new-user/index.ts');
     assert.doesNotMatch(src, /api\.openai\.com|OPENAI_API_KEY/);
@@ -613,7 +684,11 @@ describe('public lead endpoints and abuse limits', () => {
       assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'canceled' }), false);
       assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'canceled', b2b_access: true }), false);
       assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'active' }), true);
-      assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'past_due' }), true, 'dunning grace is kept');
+      // No grace period is documented, so past_due follows the one lapsed-subscription policy (NEEDS OWNER DECISION).
+      assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'past_due' }), false, 'past_due is lapsed');
+      assert.equal(f({ plan_type: 'enterprise', subscription_status: 'past_due', b2b_subscription_status: 'active' }), false);
+      assert.equal(f({ plan_type: 'enterprise', subscription_status: 'paused', b2b_subscription_status: 'active' }), false, 'a paused account has no B2B access');
+      assert.equal(f({ plan_type: 'enterprise', subscription_status: 'active', b2b_subscription_status: 'active' }), true);
       assert.equal(f({ plan_type: 'enterprise', b2b_subscription_status: 'canceled', is_admin: true }), true, 'admins are unaffected');
     }
   });

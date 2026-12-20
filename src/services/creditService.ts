@@ -13,7 +13,7 @@
  *  - Out-of-credits state signalling
  */
 
-import { numericAppSumoTier } from '@/lib/appsumoGating';
+import { planFeatureRank } from '@/lib/planRank';
 import { supabase } from '@/integrations/supabase/client';
 import { COST_PER_ACTION, creditUsagePercentage, resolveRemainingCredits } from '@/lib/credits';
 import { fetchProfileByAuthId, resetMonthlyCreditsIfDue } from '@/lib/profileQuery';
@@ -36,7 +36,7 @@ export interface CreditStatus {
   usagePct: number;
   /** Visual colour token for UI indicators */
   colorClass: 'text-emerald-400' | 'text-amber-400' | 'text-red-400';
-  appsumoTier: number;
+  featureRank: number;
   isByokUnlimited: boolean;
 }
 
@@ -59,7 +59,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
         isExhausted: false,
         usagePct: 100,
         colorClass: 'text-emerald-400',
-        appsumoTier: OWNER_PRIVILEGES.appsumo_tier,
+        featureRank: OWNER_PRIVILEGES.plan_rank,
         isByokUnlimited: true,
       };
     }
@@ -74,13 +74,11 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
       credit_reset_date?: string | null;
       credits_reset_at?: string | null;
       subscription_tier?: string;
-      appsumo_tier?: number;
-      appsumo_codes_count?: number;
       byok_unlocked?: boolean;
       encrypted_openai_key?: string;
       custom_openai_key?: string;
       single_pass_credits?: number;
-    }>(userId, 'remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, appsumo_plan, appsumo_tier, appsumo_codes_count, is_appsumo, encrypted_openai_key, single_pass_credits');
+    }>(userId, 'remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, encrypted_openai_key, single_pass_credits');
 
     if (error || !data) return null;
 
@@ -89,9 +87,9 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
     const rawLimit = Number((data as any).credits_limit ?? (data as any).monthly_credit_limit);
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 0;
     const usagePct  = creditUsagePercentage(remaining, limit);
-    const appsumoTier = numericAppSumoTier(data as Record<string, unknown>);
+    const featureRank = planFeatureRank(data as Record<string, unknown>);
     const hasKey = Boolean(String((data as any).encrypted_openai_key ?? '').trim());
-    const isByokUnlimited = appsumoTier >= 3 && hasKey;
+    const isByokUnlimited = featureRank >= 3 && hasKey;
 
     return {
       remainingCredits: remaining,
@@ -106,7 +104,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
         remaining <= 0          ? 'text-red-400'
         : usagePct <= 20        ? 'text-amber-400'
         : 'text-emerald-400',
-      appsumoTier,
+      featureRank,
       isByokUnlimited,
     };
   } catch {
@@ -121,7 +119,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
  * Triggers a lazy reset before checking.
  *
  * Short-circuits to `true` for:
- *   • Owner email (kadiryagiz4411@gmail.com)
+ *   • Owner email (the configured owner (VITE_OWNER_EMAILS))
  *   • Users with a BYOK key stored in localStorage
  *   • Users whose fetchCreditStatus marks them as BYOK unlimited
  */
@@ -130,7 +128,7 @@ export async function hasEnoughCredits(userId: string, amount = COST_PER_ACTION)
   try {
     const { data: auth } = await supabase.auth.getUser();
     if (isOwnerEmail(auth.user?.email)) return true;
-  } catch {}
+  } catch { /* owner check is best-effort */ }
   // BYOK localStorage key → unlimited
   if (hasByokKey()) return true;
 
@@ -220,11 +218,11 @@ export async function resolveByokStatus(userId: string): Promise<ByokStatus> {
   try {
     const { data } = await fetchProfileByAuthId<Record<string, unknown>>(
       userId,
-      'encrypted_openai_key, plan_tier, appsumo_tier, appsumo_codes_count, is_appsumo, plan_type, subscription_tier',
+      'encrypted_openai_key, plan_tier, plan_type, subscription_tier',
     );
 
     const customKey = String(data?.encrypted_openai_key ?? '').trim();
-    const agency = numericAppSumoTier(data) >= 3;
+    const agency = planFeatureRank(data) >= 3;
 
     if (customKey && agency) {
       return { isByokActive: true, apiKey: resolveOpenAIKey(customKey), source: 'custom_key' };
@@ -268,19 +266,15 @@ export function daysUntilReset(resetDate: Date | null): string {
 export function tierLabel(tier: string): string {
   const map: Record<string, string> = {
     free:           'Free',
-    appsumo_tier1:  'Standard',
-    appsumo_tier2:  'Pro',
-    appsumo_b2b:    'Enterprise',
-    appsumo_tier3:  'Enterprise',
     pro_monthly:    'Pro Plan',
     enterprise:     'Enterprise',
-    standard:       'Standart',
+    standard:       'Standard',
     pro:            'Pro Plan',
     elite:          'Elite',
     B2B_ENTERPRISE: 'Enterprise B2B',
   };
-  if (tier === 'tier_1' || tier === 'tier1') return 'Standart';
+  if (tier === 'tier_1' || tier === 'tier1') return 'Standard';
   if (tier === 'tier_2' || tier === 'tier2') return 'Pro Plan';
   if (tier === 'tier_3' || tier === 'tier3') return 'Elite';
-  return map[tier] ?? 'Standart';
+  return map[tier] ?? 'Free';
 }

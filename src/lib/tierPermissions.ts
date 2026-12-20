@@ -4,9 +4,9 @@
  * SINGLE SOURCE OF TRUTH for all tier limits, feature gating, and bypass rules.
  *
  * Rule: a user has UNLIMITED ACCESS and MUST BYPASS ALL CREDIT CHECKS if ANY of:
- *   1. Email is kadiryagiz4411@gmail.com (owner / superadmin).
+ *   1. Email is the configured owner (VITE_OWNER_EMAILS) (owner / superadmin).
  *   2. profile.is_superadmin === true.
- *   3. profile.tier is 'unlimited' | 'superadmin' | 'enterprise' | 'appsumo_tier3' | 'B2B_ENTERPRISE'.
+ *   3. profile.tier is 'unlimited' | 'superadmin' | 'enterprise' | 'B2B_ENTERPRISE'.
  *   4. isBYOKActive === true (user is providing their own OpenAI API key).
  *   5. SessionContext reports isByokUnlimited or hasBYOKAccess (Enterprise).
  *
@@ -24,9 +24,7 @@ const UNLIMITED_TIERS: ReadonlySet<string> = new Set([
   'unlimited',
   'superadmin',
   'enterprise',
-  'appsumo_tier3',
   'b2b_enterprise',
-  'appsumo_b2b',
 ]);
 
 // ─── Core bypass predicate ────────────────────────────────────────────────────
@@ -46,7 +44,6 @@ export function isUnlimitedUser(
     subscription_plan?: string | null;
     subscription_tier?: string | null;
     plan_type?: string | null;
-    appsumo_tier?: number | null;
   } | null,
   sessionBypass = false,
 ): boolean {
@@ -62,7 +59,7 @@ export function isUnlimitedUser(
   if (!profile) return false;
 
   // 4. is_superadmin DB flag
-  if (Boolean(profile.is_superadmin)) return true;
+  if (profile.is_superadmin) return true;
 
   // 5. Unlimited tier strings (any plan/tier field)
   const tierFields = [
@@ -74,9 +71,6 @@ export function isUnlimitedUser(
   for (const field of tierFields) {
     if (field && UNLIMITED_TIERS.has(field.toLowerCase())) return true;
   }
-
-  // 6. Legacy lifetime Enterprise rank (numeric tier >= 3)
-  if (Number(profile.appsumo_tier ?? 0) >= 3) return true;
 
   return false;
 }

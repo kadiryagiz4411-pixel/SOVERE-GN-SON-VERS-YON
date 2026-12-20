@@ -2,7 +2,7 @@
  * Supabase Edge Function OpenAI key resolution.
  *
  * 1) Client-forwarded BYOK / Vercel VITE key (`customApiKey` in JSON body)
- * 2) Secrets: OPENAI_API_KEY, VITE_OPENAI_API_KEY, NEXT_PUBLIC_OPENAI_API_KEY
+ * 2) Secrets: OPENAI_API_KEY (server-only; VITE_* / NEXT_PUBLIC_* names are bundled into browsers and never read)
  * 3) Explicit JSON — never crash with an uncaught Deno exception
  */
 
@@ -15,8 +15,6 @@ export const AI_NOT_CONFIGURED_MESSAGE = AI_BUSY_MESSAGE;
 
 const KEY_ALIASES = [
   'OPENAI_API_KEY',
-  'NEXT_PUBLIC_OPENAI_API_KEY',
-  'VITE_OPENAI_API_KEY',
   'OPEN_AI_KEY',
   'OPEN_AI_API_KEY',
   'OPENAI_SECRET_KEY',

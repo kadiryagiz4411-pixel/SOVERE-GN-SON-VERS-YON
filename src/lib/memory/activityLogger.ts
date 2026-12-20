@@ -44,7 +44,7 @@ export interface CommandActivity {
 }
 
 export async function fetchActivities(userId: string, query = ''): Promise<CommandActivity[]> {
-  let q = supabase
+  const q = supabase
     .from('command_center_activities')
     .select('id, activity_type, entity_name, summary_snippet, metadata, created_at')
     .eq('user_id', userId)

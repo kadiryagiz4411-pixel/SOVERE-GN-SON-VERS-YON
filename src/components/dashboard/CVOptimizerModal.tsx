@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react';
+import { monthlyPriceLabel, singlePassLabel } from '@/config/money';
 import { SELLER_PROFILE } from '@/config/legal';
 import {
   Dialog,
@@ -241,8 +242,6 @@ export const CVOptimizerModal = ({
       const blocked = paywallFromSession({
         isOwner: isModalUnlimited,
         isUnlimited: isModalUnlimited,
-        appsumoTier: session.appsumoTier,
-        appsumoPlan: session.appsumoPlan,
         planType: session.planType,
         subscriptionTier: session.subscriptionTier,
         subscriptionStatus: session.subscriptionStatus,
@@ -516,7 +515,7 @@ export const CVOptimizerModal = ({
                 <div className="space-y-2">
                   <Button variant="gold" className="w-full" size="lg" onClick={() => { onOpenChange(false); window.location.href = '/pricing'; }}>
                     <Lock className="w-4 h-4 mr-2" />
-                    Unlock Full Optimization. $9 credit / $19 monthly
+                    Unlock Full Optimization. {singlePassLabel()} or from {monthlyPriceLabel('standard')}
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">20 credits per full CV rewrite • Included in your monthly credit allowance</p>
                 </div>

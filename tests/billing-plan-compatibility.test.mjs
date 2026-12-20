@@ -79,6 +79,7 @@ process.env.PADDLE_PRICE_ENTERPRISE_ANNUAL = PRICES.agency_annual;
 const paddle = await import('../server/_lib/paddle.ts');
 const fulfill = await import('../server/_lib/billingFulfill.ts');
 const credits = await import('../server/_lib/planCredits.ts');
+const { emulateApply, emulateSetState, emulateRevoke, emulateRestore } = await import('./helpers/paddleDbMock.mjs');
 const webhook = (await import('../server/billing/webhook.ts')).default;
 const checkout = (await import('../server/billing/checkout.ts')).default;
 const { CHECKOUT_CONSENT_VERSION } = await import('../server/_lib/checkoutRequest.ts');
@@ -258,7 +259,7 @@ async function mockFetch(input, init = {}) {
   if (url.origin === SUPABASE && url.pathname === '/rest/v1/pending_upgrades') {
     if (method === 'GET') {
       const saleId = eqParam(url, 'sale_id');
-      return jsonResponse(store.upgrades.filter((row) => row.sale_id === saleId).map((row) => ({ id: row.id })));
+      return jsonResponse(store.upgrades.filter((row) => row.sale_id === saleId && (url.searchParams.get('processed') !== 'eq.false' || !row.processed)).map((row) => ({ id: row.id, payment_data: row.payment_data })));
     }
     const body = JSON.parse(String(init.body || '{}'));
     if (method === 'PATCH') {
@@ -301,56 +302,29 @@ async function mockFetch(input, init = {}) {
     return jsonResponse(profile.single_pass_credits);
   }
 
-  if (url.origin === SUPABASE && url.pathname === '/rest/v1/rpc/apply_subscription_entitlements') {
+  if (url.origin === SUPABASE && url.pathname.startsWith('/rest/v1/rpc/')) {
+    const rpc = url.pathname.slice('/rest/v1/rpc/'.length);
     const body = JSON.parse(String(init.body || '{}'));
-    const profile = store.profiles.find((row) => row.user_id === body.user_id_input)
-      || store.profiles.find((row) => row.id === body.user_id_input);
-    if (!profile) return jsonResponse({ message: 'PROFILE_NOT_FOUND' }, 404);
-    if (body.status_input !== 'active' && body.status_input !== 'trialing') {
-      return jsonResponse({ message: 'INVALID_SUBSCRIPTION_STATUS' }, 400);
-    }
-    const grantKey = String(body.grant_key_input || '');
-    const locallyPaused = profile.subscription_status === 'paused' || profile.is_account_paused === true;
-    const already = Boolean(grantKey) && store.fulfillmentKeys.includes(grantKey);
-    if (grantKey && !already && !locallyPaused) store.fulfillmentKeys.push(grantKey);
-    const currentPlan = credits.isPaidSaasPlan(profile.plan_type)
-      ? profile.plan_type
-      : (credits.isPaidSaasPlan(profile.subscription_plan) ? profile.subscription_plan : profile.plan_type);
-    const allocated = credits.allocateSubscriptionCredits({
-      currentPlan,
-      currentLimit: Number(profile.monthly_credit_limit || 0),
-      currentRemaining: Number(profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0),
-      nextPlan: body.plan_input,
-      nextPeriod: body.period_input,
-      grantAlreadyApplied: already || locallyPaused,
-    });
-    const agency = body.plan_input === 'B2B_ENTERPRISE';
-    profile.plan_type = body.plan_input;
-    profile.subscription_plan = body.plan_input;
-    profile.subscription_tier = agency ? 'enterprise' : body.plan_input;
-    profile.subscription_status = locallyPaused ? 'paused' : body.status_input;
-    profile.billing_period = body.period_input === 'yearly' ? 'yearly' : 'monthly';
-    profile.monthly_credit_limit = allocated.monthlyCreditLimit;
-    const syncedRemaining = allocated.reason === 'duplicate'
-      ? Number(profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0)
-      : allocated.remainingCredits;
-    profile.remaining_credits = syncedRemaining;
-    profile.credits_remaining = syncedRemaining;
-    profile.credits_balance = syncedRemaining;
-    if (body.customer_id_input) profile.paddle_customer_id = body.customer_id_input;
-    if (body.subscription_id_input) profile.paddle_subscription_id = body.subscription_id_input;
-    if (agency) {
-      profile.b2b_access = true;
-      profile.b2b_subscription_status = 'active';
-    }
-    return jsonResponse({
-      reason: allocated.reason,
-      plan: body.plan_input,
-      monthly_credit_limit: allocated.monthlyCreditLimit,
-      remaining_credits: allocated.remainingCredits,
-    });
+    let out = null;
+    if (rpc === 'apply_subscription_entitlements') {
+      out = emulateApply(store, body, ({ profile, body: input, already, paused }) => {
+        const currentPlan = credits.isPaidSaasPlan(profile.plan_type)
+          ? profile.plan_type
+          : (credits.isPaidSaasPlan(profile.subscription_plan) ? profile.subscription_plan : profile.plan_type);
+        return credits.allocateSubscriptionCredits({
+          currentPlan,
+          currentLimit: Number(profile.monthly_credit_limit || 0),
+          currentRemaining: Number(profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0),
+          nextPlan: input.plan_input,
+          nextPeriod: input.period_input,
+          grantAlreadyApplied: already || paused,
+        });
+      });
+    } else if (rpc === 'set_subscription_state') out = emulateSetState(store, body);
+    else if (rpc === 'revoke_paddle_purchase') out = emulateRevoke(store, body);
+    else if (rpc === 'restore_paddle_purchase') out = emulateRestore(store, body);
+    if (out) return jsonResponse(out.json, out.status);
   }
-
   if (url.hostname === 'sandbox-api.paddle.com' && url.pathname.startsWith('/customers/')) {
     const id = decodeURIComponent(url.pathname.slice('/customers/'.length));
     const email = store.customers[id];
@@ -360,7 +334,7 @@ async function mockFetch(input, init = {}) {
   if (url.hostname === 'sandbox-api.paddle.com' && url.pathname.startsWith('/subscriptions/')) {
     const id = decodeURIComponent(url.pathname.slice('/subscriptions/'.length));
     const sub = store.subscriptions[id];
-    return sub ? jsonResponse({ data: sub }) : jsonResponse({ error: 'missing' }, 404);
+    return sub ? jsonResponse({ data: { updated_at: '2026-12-01T00:00:00.000000Z', ...sub } }) : jsonResponse({ error: 'missing' }, 404);
   }
 
   if (url.hostname === 'sandbox-api.paddle.com' && url.pathname === '/transactions' && method === 'POST') {
@@ -777,6 +751,7 @@ describe('failed payments, cancellation, and expiration', () => {
     store.profiles[0].subscription_plan = 'standard';
     store.profiles[0].subscription_tier = 'standard';
     store.profiles[0].billing_period = 'yearly';
+    store.profiles[0].paddle_subscription_id = 'sub_cancel';
     store.profiles[0].monthly_credit_limit = 500;
     store.profiles[0].remaining_credits = 240;
     store.profiles[0].credits_remaining = 240;
@@ -806,6 +781,7 @@ describe('failed payments, cancellation, and expiration', () => {
     store.profiles[0].subscription_tier = 'enterprise';
     store.profiles[0].b2b_access = true;
     store.profiles[0].b2b_subscription_status = 'active';
+    store.profiles[0].paddle_subscription_id = 'sub_agency_cancel';
     store.subscriptions.sub_agency_cancel = subscriptionRecord({
       id: 'sub_agency_cancel',
       priceId: PRICES.agency_monthly,
@@ -830,6 +806,7 @@ describe('failed payments, cancellation, and expiration', () => {
     store.profiles[0].subscription_tier = 'enterprise';
     store.profiles[0].b2b_access = true;
     store.profiles[0].b2b_subscription_status = 'active';
+    store.profiles[0].paddle_subscription_id = 'sub_agency_pause';
     store.subscriptions.sub_agency_pause = subscriptionRecord({
       id: 'sub_agency_pause',
       priceId: PRICES.agency_monthly,
@@ -844,7 +821,8 @@ describe('failed payments, cancellation, and expiration', () => {
     assert.equal(result.status, 200);
     assert.equal(store.profiles[0].subscription_status, 'paused');
     assert.equal(store.profiles[0].b2b_access, false);
-    assert.equal(store.profiles[0].b2b_subscription_status, 'paused');
+    // profiles_b2b_subscription_status_check has no 'paused' value; the pause lives in subscription_status.
+    assert.equal(store.profiles[0].b2b_subscription_status, 'active');
     assert.equal(store.profiles[0].plan_type, 'B2B_ENTERPRISE');
   });
 });

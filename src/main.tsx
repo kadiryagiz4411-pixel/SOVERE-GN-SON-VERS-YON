@@ -2,7 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { APP_VERSION, VERSION_STORAGE_KEY, PRESERVED_KEYS } from "./config/version.ts";
+import { APP_VERSION, VERSION_STORAGE_KEY, isPreservedKey } from "./config/version.ts";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { resetAppState } from "./lib/resetAppState.ts";
 
@@ -45,11 +45,11 @@ try {
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && !PRESERVED_KEYS.has(k) && k !== VERSION_STORAGE_KEY) {
+      if (k && !isPreservedKey(k) && k !== VERSION_STORAGE_KEY) {
         toRemove.push(k);
       }
     }
-    toRemove.forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+    toRemove.forEach((k) => { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } });
     localStorage.setItem(VERSION_STORAGE_KEY, APP_VERSION);
 
     // Only reload once — guard against infinite loops.

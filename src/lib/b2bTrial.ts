@@ -4,7 +4,6 @@ import { createCheckout } from '@/config/plans';
 import { sanitizeCheckoutUrl } from '@/lib/checkout';
 
 export type B2BSubscriptionStatus = 'none' | 'trialing' | 'active' | 'past_due' | 'canceled';
-export type AppsumoPlanEnum = 'none' | 'tier_1' | 'tier_2' | 'tier_3';
 
 export const B2B_ENTERPRISE_ROUTES = [
   '/batch-upload',
@@ -15,8 +14,6 @@ export const B2B_ENTERPRISE_ROUTES = [
   '/b2b/talent-pool',
 ] as const;
 
-export const APPSUMO_UPSELL_DISMISS_KEY = 'sovereign.appsumo.upsell.hiddenUntil';
-
 /** Enterprise upgrade prompts check out annually; any price shown next to them must be the annual total. */
 export const ENTERPRISE_CHECKOUT_CYCLE = 'yearly' as const;
 
@@ -24,32 +21,6 @@ export function enterpriseCheckoutUrl(): string {
   const yearly = createCheckout('enterprise', ENTERPRISE_CHECKOUT_CYCLE);
   if (yearly && yearly !== '#') return sanitizeCheckoutUrl(yearly);
   return sanitizeCheckoutUrl(createCheckout('enterprise', 'monthly'));
-}
-
-export function toAppsumoPlanEnum(
-  rawPlan: string | null | undefined,
-  numericTier: number | null | undefined,
-): AppsumoPlanEnum {
-  const label = (rawPlan ?? '').trim().toLowerCase().replace(/[\s-]/g, '_');
-  if (label === 'tier_3' || label.includes('appsumo_tier3') || label.includes('tier3') || label === 'elite') {
-    return 'tier_3';
-  }
-  if (label === 'tier_2' || label.includes('appsumo_tier2') || label.includes('tier2') || label === 'pro') {
-    return 'tier_2';
-  }
-  if (label === 'tier_1' || label.includes('appsumo_tier1') || label.includes('tier1') || label === 'standard') {
-    return 'tier_1';
-  }
-  const n = Number(numericTier ?? 0);
-  if (n >= 3) return 'tier_3';
-  if (n >= 2) return 'tier_2';
-  if (n >= 1) return 'tier_1';
-  return 'none';
-}
-
-/** AppSumo LTD product discontinued. */
-export function isAppsumoLtdUser(_plan?: AppsumoPlanEnum): boolean {
-  return false;
 }
 
 export function trialDaysRemaining(trialEndsAt: string | null | undefined): number {
@@ -75,15 +46,11 @@ export type TrialProfileSlice = {
   trial_claimed?: boolean | null;
   b2b_subscription_status?: string | null;
   subscription_status?: string | null;
-  appsumo_plan?: string | null;
-  appsumo_tier?: number | null;
   plan_type?: string | null;
   subscription_plan?: string | null;
   subscription_tier?: string | null;
   plan_tier?: string | null;
   tier?: string | null;
-  is_appsumo?: boolean | null;
-  appsumo_codes_count?: number | null;
   b2b_access?: boolean | null;
   apply_queue_access?: boolean | null;
   is_admin?: boolean | null;
@@ -101,7 +68,6 @@ export function resolveB2BAccess(input: {
 }): {
   isSuperAdmin: boolean;
   b2bStatus: B2BSubscriptionStatus;
-  appsumoPlan: AppsumoPlanEnum;
   isTrialActive: boolean;
   hasUsedTrial: boolean;
   daysRemaining: number;
@@ -126,7 +92,6 @@ export function resolveB2BAccess(input: {
       ? statusRaw
       : 'none';
 
-  const appsumoPlan: AppsumoPlanEnum = 'none';
   const liveTrial = isTrialWindowOpen(Boolean(input.profile?.is_trial_active), input.profile?.trial_ends_at);
   const paid = b2bStatus === 'active';
   const hasUsedTrial = Boolean(input.profile?.has_used_trial || input.profile?.trial_claimed);
@@ -147,7 +112,7 @@ export function resolveB2BAccess(input: {
   // Same rule as the server (server/_lib/subscriptionPolicy.ts). A scheduled cancellation is still active.
   const lapsed =
     !isSuperAdmin &&
-    (isLapsedStatus(statusRaw) || isLapsedStatus(input.profile?.subscription_status));
+    (isLapsedStatus(statusRaw) || isLapsedStatus(input.profile?.subscription_status) || String(input.profile?.subscription_status || '').toLowerCase() === 'paused');
   const hasEnterpriseAccess = isSuperAdmin || (!lapsed && (paid || liveTrial || planTypeIsEnterprise));
   const trialExpiredUnpaid =
     !isSuperAdmin &&
@@ -158,7 +123,6 @@ export function resolveB2BAccess(input: {
   return {
     isSuperAdmin,
     b2bStatus: isSuperAdmin ? 'active' : b2bStatus,
-    appsumoPlan,
     isTrialActive: isSuperAdmin ? true : liveTrial,
     hasUsedTrial: isSuperAdmin ? false : hasUsedTrial,
     daysRemaining,

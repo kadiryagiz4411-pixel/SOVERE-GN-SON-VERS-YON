@@ -39,7 +39,7 @@ export const UpgradeBanner = ({ currentPlan }: UpgradeBannerProps) => {
   const t = translations[language] || translations.en;
 
   const planKey = String(currentPlan || '').toLowerCase();
-  if (['elite', 'enterprise', 'b2b', 'b2b_enterprise', 'agency', 'appsumo_b2b', 'appsumo_tier3'].includes(planKey)) return null;
+  if (['elite', 'enterprise', 'b2b', 'b2b_enterprise', 'agency'].includes(planKey)) return null;
 
   const isFreePlan = currentPlan !== 'pro' && currentPlan !== 'elite';
 

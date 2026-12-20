@@ -18,14 +18,13 @@ interface FeatureGuardProps {
 }
 
 export function FeatureGuard({ feature, children, mode = 'render', lockedFallback }: FeatureGuardProps) {
-  const { user, planType, subscriptionTier, appsumoTier, isAppsumoUser } = useSession();
+  const { user, planType, subscriptionTier, featureRank } = useSession();
   const flags = getFeatureFlags({
     email: user?.email,
     user,
     planType,
     subscriptionTier,
-    appsumoTier,
-    appsumoLicensed: isAppsumoUser,
+    featureRank,
     planTier: planType,
   });
   const allowed = user?.email === SUPERADMIN_EMAIL || isSuperAdminUser(user) || canUseGuardFeature(feature, flags);

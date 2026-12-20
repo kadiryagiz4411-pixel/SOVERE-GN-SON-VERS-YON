@@ -106,13 +106,11 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
   const session = useSession();
   const {
     remainingCredits,
-    appsumoTier,
-    appsumoPlan,
+    featureRank,
     isByokUnlimited,
     hasB2BAccess: sessionB2B,
     hasBYOKAccess: sessionBYOK,
     planType,
-    isAppsumoUser,
     subscriptionStatus,
     isTrialActive,
     trialEndsAt,
@@ -140,15 +138,15 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
     user?.email === OWNER_EMAIL ||
     session.user?.email === OWNER_EMAIL;
   const hasB2BAccess = isSuperAdmin || sessionB2B || planState.hasEnterpriseAccess;
-  const hasBYOKAccess = isSuperAdmin || sessionBYOK || Number(appsumoTier) >= 3;
+  const hasBYOKAccess = isSuperAdmin || sessionBYOK || Number(featureRank) >= 3;
 
   useEffect(() => {
     console.log('[Sovereign Auth]', {
       email: user?.email ?? session.user?.email,
-      tier: isSuperAdmin ? 3 : appsumoTier,
+      tier: isSuperAdmin ? 3 : featureRank,
       hasB2B: hasB2BAccess,
     });
-  }, [user?.email, session.user?.email, appsumoTier, isSuperAdmin, hasB2BAccess]);
+  }, [user?.email, session.user?.email, featureRank, isSuperAdmin, hasB2BAccess]);
 
   const isElite = isSuperAdmin || plan === 'elite' || access.canAccess('elite');
   const isPro = isSuperAdmin || plan === 'pro' || plan === 'elite' || access.canAccess('pro');
@@ -160,7 +158,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
     planType === 'B2B_ENTERPRISE';
 
   const currentCredits = remainingCredits > 0 ? remainingCredits : (creditsBalance || remainingCredits || 0);
-  const showAgencyTools = isSuperAdmin || hasB2BAccess || Number(appsumoTier) >= 3;
+  const showAgencyTools = isSuperAdmin || hasB2BAccess || Number(featureRank) >= 3;
   const showByokSettings = isSuperAdmin || hasBYOKAccess || isByokUnlimited;
   const eliteNav = isSuperAdmin
     ? ELITE_NAV_ITEMS
@@ -274,8 +272,6 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
         const paywallInput = {
           isOwner: isSuperAdmin,
           isUnlimited: isSuperAdmin || isByokUnlimited || hasBYOKAccess,
-          appsumoTier,
-          appsumoPlan,
           planType,
           subscriptionTier: planType,
           subscriptionStatus,
@@ -283,7 +279,6 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           remainingCredits: currentCredits,
           isTrialActive,
           trialEndsAt,
-          isAppsumoUser,
         };
         const resolved = resolvePaywall(paywallInput);
         if (!shouldAutoLockPaywall(paywallInput) || resolved.kind === 'none') return null;
@@ -291,7 +286,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           <PaywallModal
             open
             kind={resolved.kind}
-            dismissible={resolved.kind === 'lifetime_credits'}
+            dismissible={false}
           />
         );
       })()}
@@ -327,14 +322,6 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
         <div className="px-3 pt-2">
           <ExtensionReadyWidget />
         </div>
-        {b2bTrial.showSidebarUpsellBadge && (
-          <div className="px-3 pt-2">
-            <span className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10px] font-semibold text-amber-200">
-              <Rocket className="w-3 h-3" />
-              Unlock B2B Enterprise
-            </span>
-          </div>
-        )}
 
         {/* Nav */}
         <SidebarNav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">

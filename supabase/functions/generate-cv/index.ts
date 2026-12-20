@@ -7,6 +7,7 @@ import {
   deductActionCredits,
   insufficientCreditsBody,
 } from "../_shared/actionCredits.ts";
+import { verifiedEmail } from "../_shared/ownerIdentity.ts";
 
 import { corsHeaders, corsPreflight } from "../_shared/cors.ts";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
@@ -93,7 +94,7 @@ Deno.serve(async (req) => {
     const { data: profile } = await supabase
       .from("profiles").select("*").or(`user_id.eq.${user.id},id.eq.${user.id}`).maybeSingle();
 
-    const creditGate = await assertActionCredits(supabase, user.id, user.email, "cv_creation");
+    const creditGate = await assertActionCredits(supabase, user.id, verifiedEmail(user), "cv_creation");
     if (!creditGate.ok) {
       return new Response(
         JSON.stringify(insufficientCreditsBody(creditGate.balance)),
@@ -260,7 +261,7 @@ ${parts.join('\n\n')}`;
       }
     }
 
-    const charge = await deductActionCredits(supabase, user.id, "cv_creation", user.email);
+    const charge = await deductActionCredits(supabase, user.id, "cv_creation", verifiedEmail(user));
 
     return new Response(
       JSON.stringify({

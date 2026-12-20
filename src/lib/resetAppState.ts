@@ -1,4 +1,4 @@
-import { PRESERVED_KEYS } from '@/config/version';
+import { isPreservedKey } from '@/config/version';
 import { unlockBodyScroll } from '@/lib/unlockScroll';
 
 const BOOT_EVENT = 'sovereign:boot-timeout';
@@ -35,7 +35,7 @@ export function resetAppState(): void {
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
       if (!key) continue;
-      if (PRESERVED_KEYS.has(key) || key.startsWith('sb-')) continue;
+      if (isPreservedKey(key)) continue;
       toRemove.push(key);
     }
     toRemove.forEach((key) => {

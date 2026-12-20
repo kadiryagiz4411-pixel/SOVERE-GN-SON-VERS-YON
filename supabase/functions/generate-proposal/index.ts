@@ -6,6 +6,7 @@ import {
   deductActionCredits,
   insufficientCreditsBody,
 } from "../_shared/actionCredits.ts";
+import { verifiedEmail } from "../_shared/ownerIdentity.ts";
 
 import { corsHeaders, corsPreflight } from "../_shared/cors.ts";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
@@ -291,7 +292,7 @@ Deno.serve(async (req) => {
       console.error("[generate-proposal] profile fetch failed", profileError);
     }
 
-    const creditGate = await assertActionCredits(supabase, user.id, user.email, "proposal_generation");
+    const creditGate = await assertActionCredits(supabase, user.id, verifiedEmail(user), "proposal_generation");
     if (!creditGate.ok) {
       return new Response(
         JSON.stringify(insufficientCreditsBody(creditGate.balance)),
@@ -689,7 +690,7 @@ Write the application text now. No explanations — just the text I'll send.`;
         })
         .eq("user_id", user.id);
 
-      const charge = await deductActionCredits(supabase, user.id, "proposal_generation", user.email);
+      const charge = await deductActionCredits(supabase, user.id, "proposal_generation", verifiedEmail(user));
       const creditsRemaining = charge.remaining;
       const creditsCharged = charge.creditsCharged;
       const usedFreeAllowance = charge.usedFreeAllowance;
@@ -808,7 +809,7 @@ Write the application text now. No explanations — just the text I'll send.`;
               })
               .eq("user_id", user.id);
 
-            const charge = await deductActionCredits(supabase, user.id, "proposal_generation", user.email);
+            const charge = await deductActionCredits(supabase, user.id, "proposal_generation", verifiedEmail(user));
             const creditsRemaining = charge.remaining;
             const creditsCharged = charge.creditsCharged;
             const usedFreeAllowance = charge.usedFreeAllowance;
@@ -848,7 +849,7 @@ Write the application text now. No explanations — just the text I'll send.`;
       })
       .eq("user_id", user.id);
 
-    const charge = await deductActionCredits(supabase, user.id, "proposal_generation", user.email);
+    const charge = await deductActionCredits(supabase, user.id, "proposal_generation", verifiedEmail(user));
     const creditsRemaining = charge.remaining;
     const creditsCharged = charge.creditsCharged;
     const usedFreeAllowance = charge.usedFreeAllowance;

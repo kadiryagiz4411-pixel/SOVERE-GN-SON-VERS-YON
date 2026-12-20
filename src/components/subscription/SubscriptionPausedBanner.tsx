@@ -21,8 +21,9 @@ export function SubscriptionPausedBanner({
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-amber-200">Subscription Paused</p>
         <p className="text-xs text-amber-200/80">
-          Recurring billing is frozen
+          AI use is paused
           {until ? ` until ${until}` : ""}. Remaining credits ({remainingCredits ?? 0}) are retained.
+          Billing is unchanged; use the billing portal to pause or cancel charges.
         </p>
       </div>
       <Button

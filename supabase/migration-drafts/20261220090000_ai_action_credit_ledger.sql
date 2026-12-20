@@ -118,7 +118,8 @@ BEGIN
 
   -- A lapsed subscription (canceled, past_due, unpaid, expired; see billing_subscription_is_lapsed) cannot spend
   -- monthly credits. The free allowance and single-pass credits are not subscription benefits and stay usable.
-  -- AppSumo lifetime accounts are never lapsed. A paused account is refused earlier by the API gate.
+  -- No account is exempt (AppSumo is discontinued; is_appsumo_lifetime_profile is false after 20261220130000).
+  -- A paused account is refused earlier by the API gate.
   v_lapsed := public.billing_subscription_is_lapsed(v_row.subscription_status)
               AND NOT public.is_appsumo_lifetime_profile(v_row);
 

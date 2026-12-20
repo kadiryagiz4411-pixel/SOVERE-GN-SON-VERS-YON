@@ -172,8 +172,6 @@ const CVBuilder = () => {
           subscription_plan?: string;
           subscription_tier?: string;
           plan_type?: string;
-          appsumo_plan?: string;
-          appsumo_tier?: number;
           subscription_expires_at?: string | null;
           full_name?: string | null;
           credits_balance?: number;
@@ -244,8 +242,6 @@ const CVBuilder = () => {
       const blocked = paywallFromSession({
         isOwner: isCVSuperAdmin,
         isUnlimited: isCVSuperAdmin,
-        appsumoTier: appSession.appsumoTier,
-        appsumoPlan: appSession.appsumoPlan,
         planType: appSession.planType,
         subscriptionTier: appSession.subscriptionTier,
         subscriptionStatus: appSession.subscriptionStatus,
@@ -274,7 +270,7 @@ const CVBuilder = () => {
         // Pro user - offer an extra CV (sold as the one-time Single Pass)
         toast.error(
           language === 'tr' 
-            ? `Günlük CV hakkınız doldu! $${CV_EXTRA_PRICE} ile ek CV oluşturabilir veya Elite\'e yükselterek aylık 5.000 kredi alabilirsiniz.`
+            ? `Günlük CV hakkınız doldu! $${CV_EXTRA_PRICE} ile ek CV oluşturabilir veya Elite'e yükselterek aylık 5.000 kredi alabilirsiniz.`
             : `Daily CV limit reached! Get an extra CV for $${CV_EXTRA_PRICE} or upgrade to Elite for 5,000 credits per month.`,
           { duration: 8000 }
         );
@@ -387,7 +383,7 @@ const CVBuilder = () => {
         stashGuestDraft({ kind: 'cv', path: '/cv-builder', cvText });
       }
       // LocalStorage backup — user never loses content even if Supabase is down.
-      try { localStorage.setItem('sovereign_last_cv', cvText); } catch {}
+      try { localStorage.setItem('sovereign_last_cv', cvText); } catch { /* storage unavailable */ }
       if (result.acceptanceScore) setAcceptanceScore(result.acceptanceScore);
       const serverUsedFree = (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true;
       // The server ledger is the only place an allowance is spent; the client mirrors it.
@@ -568,7 +564,7 @@ const CVBuilder = () => {
                 : isPro ? 'bg-primary/20 text-primary'
                 : 'bg-muted text-muted-foreground'
               }`}>
-                {appSession.displayTier?.label || 'Standart'}
+                {appSession.displayTier?.label || 'Free'}
               </span>
             </div>
           </div>

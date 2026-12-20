@@ -11,7 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileByAuthId, PROFILE_SELECT_WITH_TIER } from '@/lib/profileQuery';
 import { hasFullWorkspaceAccess, OWNER_PRIVILEGES, SUPERADMIN_PLAN_TYPE } from '@/lib/superadmin';
 import { isTrialWindowOpen, resolveB2BAccess, type TrialProfileSlice } from '@/lib/b2bTrial';
-import { numericAppSumoTier } from '@/lib/appsumoGating';
+import { planFeatureRank } from '@/lib/planRank';
 import { firstPaidPlanLabel, resolveDisplayTier, type DisplayTier } from '@/lib/displayTier';
 import { syncPreOnboardingMemory } from '@/utils/syncOnboardingMemory';
 import { COST_PER_ACTION, resolveRemainingCredits } from '@/lib/credits';
@@ -33,7 +33,7 @@ interface SessionState {
   subscriptionPlan: string;
   subscriptionTier: string;
   planType: string;
-  appsumoTier: number;
+  featureRank: number;
   isByokUnlimited: boolean;
   hasB2BAccess: boolean;
   hasApplyQueueAccess: boolean;
@@ -41,8 +41,6 @@ interface SessionState {
   isTrialActive: boolean;
   hasUsedTrial: boolean;
   b2bSubscriptionStatus: string;
-  appsumoPlan: string;
-  isAppsumoUser: boolean;
   subscriptionStatus: string;
   displayTier: DisplayTier;
   trialEndsAt: string | null;
@@ -75,7 +73,7 @@ const SessionContext = createContext<SessionState>({
   subscriptionPlan: 'free',
   subscriptionTier: 'free',
   planType: 'free',
-  appsumoTier: 0,
+  featureRank: 0,
   isByokUnlimited: false,
   hasB2BAccess: false,
   hasApplyQueueAccess: false,
@@ -83,8 +81,6 @@ const SessionContext = createContext<SessionState>({
   isTrialActive: false,
   hasUsedTrial: false,
   b2bSubscriptionStatus: 'none',
-  appsumoPlan: 'none',
-  isAppsumoUser: false,
   subscriptionStatus: 'active',
   displayTier: resolveDisplayTier({}),
   trialEndsAt: null,
@@ -105,13 +101,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [subscriptionPlan, setSubscriptionPlan] = useState('free');
   const [subscriptionTier, setSubscriptionTier] = useState('free');
   const [planType, setPlanType] = useState('free');
-  const [appsumoTier, setAppsumoTier] = useState(0);
+  const [featureRank, setFeatureRank] = useState(0);
   const [isByokUnlimited, setIsByokUnlimited] = useState(false);
   const [isTrialActive, setIsTrialActive] = useState(false);
   const [hasUsedTrial, setHasUsedTrial] = useState(false);
   const [b2bSubscriptionStatus, setB2bSubscriptionStatus] = useState('none');
-  const [appsumoPlan, setAppsumoPlan] = useState('none');
-  const [appsumoLicensed, setAppsumoLicensed] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState('active');
   const [b2bAccessFlag, setB2bAccessFlag] = useState(false);
   // Unknown until the first profile read, unless this browser already finished onboarding.
@@ -145,7 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (error) {
         console.error(LOG, 'session profile/credits query failed', error.message);
       }
-      const planRank = numericAppSumoTier(data ?? null);
+      const planRank = planFeatureRank(data ?? null);
       const remaining = resolveRemainingCredits(data);
       const passCredits = Number(data?.single_pass_credits ?? 0) || 0;
       const rawLimit = Number(data?.monthly_credit_limit);
@@ -159,13 +153,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSubscriptionPlan('enterprise');
         setSubscriptionTier('enterprise');
         setPlanType(SUPERADMIN_PLAN_TYPE);
-        setAppsumoTier(OWNER_PRIVILEGES.appsumo_tier);
+        setFeatureRank(OWNER_PRIVILEGES.plan_rank);
         setIsByokUnlimited(true);
         setIsTrialActive(true);
         setHasUsedTrial(false);
         setB2bSubscriptionStatus('active');
-        setAppsumoPlan('none');
-        setAppsumoLicensed(false);
         setSubscriptionStatus('active');
         setTrialEndsAt(null);
         setOnboardingCompleted(true);
@@ -185,13 +177,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSubscriptionPlan(paidLabel);
         setSubscriptionTier(paidLabel);
         setPlanType(access.hasEnterpriseAccess ? SUPERADMIN_PLAN_TYPE : paidLabel);
-        setAppsumoTier(planRank);
+        setFeatureRank(planRank);
         setIsByokUnlimited(planRank >= 3 && hasKey);
         setIsTrialActive(access.isTrialActive);
         setHasUsedTrial(access.hasUsedTrial);
         setB2bSubscriptionStatus(access.b2bStatus);
-        setAppsumoPlan('none');
-        setAppsumoLicensed(false);
         setSubscriptionStatus(String(data?.subscription_status || 'active'));
         setTrialEndsAt(slice?.trial_ends_at ?? null);
         setB2bAccessFlag(access.hasEnterpriseAccess);
@@ -214,29 +204,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setOnboardingResolved(true);
       }
 
-      const nextTier = superAdmin ? OWNER_PRIVILEGES.appsumo_tier : planRank;
-      const nextLimit = superAdmin ? OWNER_PRIVILEGES.monthly_credit_limit : (limit || remaining);
-      if (nextTier >= 1 || superAdmin) {
-        try {
-          const { data: authData } = await supabase.auth.getUser();
-          const meta = authData.user?.user_metadata || {};
-          if (
-            Number(meta.plan_rank || 0) !== nextTier
-            || Number(meta.monthly_credits || 0) !== nextLimit
-            || Number(meta.monthly_credit_limit || 0) !== nextLimit
-          ) {
-            await supabase.auth.updateUser({
-              data: {
-                plan_rank: nextTier,
-                monthly_credits: nextLimit,
-                monthly_credit_limit: nextLimit,
-              },
-            });
-          }
-        } catch {
-          /* session metadata is best-effort for extension inherit */
-        }
-      }
+      const nextTier = superAdmin ? OWNER_PRIVILEGES.plan_rank : planRank;
+      // Plan and credit state is never written to Auth user_metadata: users can edit it themselves, and the
+      // server (/api/extension/me) derives plan, credits and admin from the database profile instead.
 
       console.log('[Sovereign Auth]', {
         email: email ?? null,
@@ -249,10 +219,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setCreditsBalance(OWNER_PRIVILEGES.credits_remaining);
         setRemainingCredits(OWNER_PRIVILEGES.credits_remaining);
         setMonthlyCreditLimit(OWNER_PRIVILEGES.monthly_credit_limit);
-        setSubscriptionPlan('appsumo_tier3');
-        setSubscriptionTier('appsumo_tier3');
+        setSubscriptionPlan('enterprise');
+        setSubscriptionTier('enterprise');
         setPlanType(SUPERADMIN_PLAN_TYPE);
-        setAppsumoTier(OWNER_PRIVILEGES.appsumo_tier);
+        setFeatureRank(OWNER_PRIVILEGES.plan_rank);
         setIsByokUnlimited(true);
         setIsTrialActive(true);
         setB2bAccessFlag(true);
@@ -407,19 +377,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void loadProfileCreditsRef.current(next.user.id, next.user.email);
         void syncPreOnboardingMemory(next.user.id);
       } else {
+        if (event === 'SIGNED_OUT') {
+          // A personal OpenAI key must not outlive the session on a shared browser.
+          try { localStorage.removeItem('sovereign_byok_key'); } catch { /* storage unavailable */ }
+        }
         setCreditsBalance(0);
         setRemainingCredits(0);
         setMonthlyCreditLimit(0);
         setSubscriptionPlan('free');
         setSubscriptionTier('free');
         setPlanType('free');
-        setAppsumoTier(0);
+        setFeatureRank(0);
         setIsByokUnlimited(false);
         setIsTrialActive(false);
         setHasUsedTrial(false);
         setB2bSubscriptionStatus('none');
-        setAppsumoPlan('none');
-        setAppsumoLicensed(false);
         setTrialEndsAt(null);
         setB2bAccessFlag(false);
         setApplyQueueAccess(false);
@@ -478,9 +450,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const displayTier = resolveDisplayTier({
     isSuperAdmin: owner,
     hasB2BAccess: hasB2BAccessValue,
-    appsumoPlan: 'none',
-    appsumoTier: 0,
-    isAppsumo: false,
     planType: owner || paidB2B || liveTrial ? SUPERADMIN_PLAN_TYPE : planType,
     subscriptionPlan,
     subscriptionTier,
@@ -499,16 +468,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         subscriptionPlan: owner ? 'enterprise' : subscriptionPlan,
         subscriptionTier: owner ? 'enterprise' : subscriptionTier,
         planType: owner || paidB2B || liveTrial ? SUPERADMIN_PLAN_TYPE : planType,
-        appsumoTier: owner ? OWNER_PRIVILEGES.appsumo_tier : appsumoTier,
+        featureRank: owner ? OWNER_PRIVILEGES.plan_rank : featureRank,
         isByokUnlimited: owner || isByokUnlimited,
         hasB2BAccess: hasB2BAccessValue,
         hasApplyQueueAccess: owner || applyQueueAccess || paidB2B || liveTrial,
-        hasBYOKAccess: owner || isByokUnlimited || appsumoTier >= 3,
+        hasBYOKAccess: owner || isByokUnlimited || featureRank >= 3,
         isTrialActive: liveTrial,
         hasUsedTrial: owner ? false : hasUsedTrial,
         b2bSubscriptionStatus: owner ? 'active' : b2bSubscriptionStatus,
-        appsumoPlan: 'none',
-        isAppsumoUser: false,
         subscriptionStatus: owner ? 'active' : subscriptionStatus,
         displayTier,
         trialEndsAt,

@@ -39,3 +39,11 @@ export function firstEnv(...keys: string[]): string {
   }
   return '';
 }
+
+/**
+ * Names (never values) of the entries whose value is empty. Used to tell the
+ * operator exactly which configuration is missing without exposing secrets.
+ */
+export function missingNames(entries: Array<[name: string, value: unknown]>): string[] {
+  return entries.filter(([, value]) => !String(value ?? '').trim()).map(([name]) => name);
+}

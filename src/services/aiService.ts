@@ -87,7 +87,7 @@ async function callOpenAI(
   maxTokens = 800,
   sampling: { temperature?: number; top_p?: number } = { temperature: 0.3, top_p: 0.9 },
 ): Promise<string> {
-  let key = getActiveApiKey();
+  const key = getActiveApiKey();
   if (!key || key === 'dummy-key-to-prevent-crash') {
     toastOpenAIFailure();
     throw new Error(aiNotConfiguredMessage());

@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { ownerEmails } from "../_shared/ownerIdentity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,75 +50,59 @@ Deno.serve(async (req) => {
       });
     }
 
-    const ADMIN_EMAIL = "kadiryagiz4411@gmail.com";
+    // Recipient comes from configuration only: ADMIN_NOTIFY_EMAIL, else the first OWNER_EMAILS entry.
+    const ADMIN_EMAIL = (Deno.env.get("ADMIN_NOTIFY_EMAIL") ?? "").trim() || ownerEmails()[0] || "";
 
     console.log(`[NEW USER] Email: ${email}, Name: ${full_name || 'N/A'}`);
 
-    // Send admin notification email
-    // We use Supabase's built-in SMTP via the resend-compatible endpoint
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
+    // Admin notification email through Resend. It is optional: without RESEND_API_KEY the signup is
+    // only logged and the response says so (no fake success, no calls to functions that do not exist).
+    const resendKey = Deno.env.get("RESEND_API_KEY") ?? "";
     const now = new Date().toISOString();
-    const emailBody = `
-🆕 New Sovereign User Registered
+    let notified = false;
+    let reason: string | undefined;
 
-Email: ${email}
-Name: ${full_name || 'Not provided'}
-Time: ${now}
-
-→ Log in to Admin panel to see user details: https://sovereignapp.pro/admin
-    `.trim();
-
-    // Send via Supabase built-in email (uses project SMTP)
-    const emailRes = await fetch(`${supabaseUrl}/functions/v1/send-admin-email`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        to: ADMIN_EMAIL,
-        subject: `🆕 New Sovereign User: ${email}`,
-        body: emailBody,
-      }),
-    }).catch(() => null);
-
-    // Try sending via Resend-compatible SMTP using Supabase edge email
-    const emailSendRes = await fetch(`${supabaseUrl}/functions/v1/resend-email`, {
-      method: "POST", 
-      headers: {
-        "Authorization": `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: "Sovereign App <noreply@sovereignapp.pro>",
-        to: [ADMIN_EMAIL],
-        subject: `🆕 New Sovereign User: ${email}`,
-        html: `
+    if (!resendKey) {
+      reason = "email_provider_not_configured";
+      console.warn("[notify-new-user] RESEND_API_KEY is not set; admin email skipped");
+    } else if (!ADMIN_EMAIL) {
+      reason = "admin_recipient_not_configured";
+      console.warn("[notify-new-user] neither ADMIN_NOTIFY_EMAIL nor OWNER_EMAILS is set; admin email skipped");
+    } else {
+      const emailRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: "Sovereign App <noreply@sovereignapp.pro>",
+          to: [ADMIN_EMAIL],
+          subject: `New Sovereign user: ${email}`,
+          html: `
           <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; background: #1a1a1a; color: #fff; border-radius: 12px;">
-            <h2 style="color: #d4a537; margin-top: 0;">🆕 New User Registered</h2>
+            <h2 style="color: #d4a537; margin-top: 0;">New User Registered</h2>
             <table style="width: 100%; border-collapse: collapse;">
               <tr><td style="padding: 8px 0; color: #aaa;">Email:</td><td style="padding: 8px 0; font-weight: bold;">${escapeHtml(email)}</td></tr>
               <tr><td style="padding: 8px 0; color: #aaa;">Name:</td><td style="padding: 8px 0;">${escapeHtml(full_name || 'Not provided')}</td></tr>
               <tr><td style="padding: 8px 0; color: #aaa;">Time:</td><td style="padding: 8px 0;">${now}</td></tr>
             </table>
             <a href="https://sovereignapp.pro/admin" style="display: inline-block; margin-top: 16px; padding: 10px 20px; background: #d4a537; color: #000; border-radius: 8px; text-decoration: none; font-weight: bold;">
-              View in Admin Panel →
+              View in Admin Panel
             </a>
           </div>
         `,
-      }),
-    }).catch(() => null);
-
-    if (emailSendRes?.ok) {
-      console.log(`[EMAIL SENT] New user notification sent to ${ADMIN_EMAIL}`);
-    } else {
-      console.log(`[EMAIL FALLBACK] Could not send via resend, logged: ${email}`);
+        }),
+      }).catch(() => null);
+      notified = Boolean(emailRes?.ok);
+      if (!notified) {
+        reason = "email_provider_rejected";
+        console.error(`[notify-new-user] Resend did not accept the message (status ${emailRes?.status ?? "no response"})`);
+      }
     }
 
     return new Response(
-      JSON.stringify({ success: true, notified: ADMIN_EMAIL }),
+      JSON.stringify({ success: true, notified, ...(reason ? { reason } : {}) }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
 

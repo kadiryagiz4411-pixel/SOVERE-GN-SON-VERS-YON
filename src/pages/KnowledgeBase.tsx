@@ -14,7 +14,7 @@ import {
   type KnowledgeEntry,
 } from '@/services/knowledgeBaseService';
 import { fetchProfileByAuthId } from '@/lib/profileQuery';
-import { canUseFeature, numericAppSumoTier } from '@/lib/appsumoGating';
+import { canUseFeature, planFeatureRank } from '@/lib/planRank';
 import { isOwnerEmail } from '@/lib/superadmin';
 import { useHardLoadingTimeout } from '@/hooks/useHardLoadingTimeout';
 
@@ -43,8 +43,8 @@ export default function KnowledgeBase() {
     }
     (async () => {
       const owner = isOwnerEmail(user.email);
-      const { data } = await fetchProfileByAuthId(user.id, 'appsumo_tier, appsumo_codes_count, subscription_tier, plan_type');
-      const tier = numericAppSumoTier(data as Record<string, unknown>);
+      const { data } = await fetchProfileByAuthId(user.id, 'subscription_tier, plan_type');
+      const tier = planFeatureRank(data as Record<string, unknown>);
       const ok = owner || hasB2BAccess || canUseFeature(tier, 'agency_knowledge');
       setAllowed(ok);
       if (ok) {

@@ -1,5 +1,8 @@
 import { env, firstEnv } from './env.js';
-import { isLapsedStatus } from './subscriptionPolicy.js';
+import { isLapsedStatus, isPausedStatus } from './subscriptionPolicy.js';
+import { isAdminProfile, isOwnerEmail, isVerifiedOwner } from './ownerIdentity.js';
+
+export { isOwnerEmail };
 
 /**
  * Server-side credit enforcement for paid AI actions.
@@ -17,12 +20,7 @@ import { isLapsedStatus } from './subscriptionPolicy.js';
  * There is no second balance: the existing profile columns remain the single
  * source of truth.
  */
-export const OWNER_EMAIL = 'kadiryagiz4411@gmail.com';
 const RPC_TIMEOUT_MS = 8000;
-
-export function isOwnerEmail(email: string | null | undefined): boolean {
-  return (email ?? '').trim().toLowerCase() === OWNER_EMAIL;
-}
 
 function supabaseUrl(): string {
   return firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
@@ -77,18 +75,12 @@ function planBlob(row: ProfileRow): string {
     .toLowerCase().replace(/[\s-]/g, '_');
 }
 
-/** AppSumo lifetime accounts are never changed by the subscription webhook and are not "lapsed". */
-export function isAppsumoRow(row: ProfileRow): boolean {
-  if (Number(row.appsumo_tier || 0) >= 1 || Number(row.appsumo_codes_count || 0) >= 1) return true;
-  return `${row.appsumo_plan || ''} ${row.plan_type || ''} ${row.subscription_tier || ''}`.toLowerCase().includes('appsumo');
-}
-
 /**
  * True when the subscription is canceled, past_due, unpaid or expired (see subscriptionPolicy.ts).
- * The main status and the B2B status are both considered; AppSumo lifetime accounts are exempt.
+ * The main status and the B2B status are both considered. There is no exemption: AppSumo is
+ * discontinued and a legacy lifetime row gets no entitlement of its own.
  */
 export function isSubscriptionLapsed(row: ProfileRow): boolean {
-  if (isAppsumoRow(row)) return false;
   return isLapsedStatus(row.subscription_status) || isLapsedStatus(row.b2b_subscription_status);
 }
 
@@ -108,13 +100,14 @@ export function isByokEligible(row: ProfileRow): boolean {
 }
 
 /** Mirrors src/lib/b2bTrial.ts resolveB2BAccess, evaluated from database rows only. */
-export function isB2BEntitled(row: ProfileRow, email: string): boolean {
-  if (isOwnerEmail(email)) return true;
-  const role = String(row.role || '').toLowerCase();
-  if (row.is_admin === true || role === 'admin' || role === 'superadmin') return true;
+export function isB2BEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
+  // An owner address only counts once the Auth user's email is confirmed.
+  if (isVerifiedOwner(email, emailConfirmed)) return true;
+  if (isAdminProfile(row)) return true;
   // Canceled / past_due / unpaid / expired no longer entitle B2B actions even though the plan name
   // remains on the profile. A scheduled cancellation is still `active` until the period ends.
-  if (isSubscriptionLapsed(row)) return false;
+  // A paused account (app pause or Paddle pause) is refused by the AI gate; B2B actions follow.
+  if (isSubscriptionLapsed(row) || isPausedStatus(row.subscription_status)) return false;
   if (String(row.b2b_subscription_status || '').toLowerCase() === 'active') return true;
   const trialEnds = row.trial_ends_at ? new Date(String(row.trial_ends_at)).getTime() : 0;
   if (row.is_trial_active === true && trialEnds > Date.now()) return true;

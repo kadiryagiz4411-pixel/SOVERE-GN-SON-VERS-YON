@@ -4,12 +4,11 @@
  */
 import { preflight, jsonNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
-import { firstEnv } from '../_lib/env.js';
+import { firstEnv, missingNames } from '../_lib/env.js';
 import { isLapsedStatus } from '../_lib/subscriptionPolicy.js';
+import { isAdminAppMetadata, isAdminProfile, isVerifiedOwner } from '../_lib/ownerIdentity.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
-
-const OWNER_EMAIL = 'kadiryagiz4411@gmail.com';
 
 function bearerToken(req: Request): string {
   const header = req.headers.get('authorization') || req.headers.get('Authorization') || '';
@@ -24,13 +23,12 @@ function saasPlanRank(profile: Record<string, unknown>): number {
   const raw = String(profile.plan_type || profile.subscription_tier || profile.subscription_plan || '')
     .toLowerCase()
     .replace(/[\s-]/g, '_');
+  // Discontinued AppSumo labels (e.g. appsumo_b2b) grant nothing, even though they contain 'b2b'.
+  if (raw.includes('appsumo')) return profile.b2b_access === true ? 3 : 0;
   if (raw.includes('enterprise') || raw.includes('agency') || raw === 'elite' || raw.includes('b2b')) return 3;
   if (raw === 'pro') return 2;
   if (raw === 'standard' || raw === 'starter' || raw === 'single_pass') return 1;
-  // Legacy AppSumo plan_type labels still count for existing rows.
-  if (raw === 'appsumo_tier3' || raw === 'appsumo_b2b') return 3;
-  if (raw === 'appsumo_tier2') return 2;
-  if (raw === 'appsumo_tier1') return 1;
+
   if (profile.b2b_access === true) return 3;
   return 0;
 }
@@ -42,10 +40,10 @@ async function fetchProfile(
   userId: string,
 ): Promise<Record<string, unknown>> {
     const selects = [
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,appsumo_tier,appsumo_plan,appsumo_codes_count,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,appsumo_tier,remaining_credits,monthly_credit_limit,subscription_status',
-    'role,b2b_access,plan_type,org_role,b2b_subscription_status,appsumo_tier,subscription_status',
-    'b2b_access,plan_type,b2b_subscription_status,appsumo_tier',
+    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
+    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,monthly_credit_limit,subscription_status',
+    'role,b2b_access,plan_type,org_role,b2b_subscription_status,subscription_status',
+    'b2b_access,plan_type,b2b_subscription_status',
     'plan_type',
   ];
   for (const select of selects) {
@@ -103,7 +101,7 @@ async function handleRequest(req: Request): Promise<Response> {
   const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
   const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
   if (!supabaseUrl || !anon) {
-    return jsonNoStore({ error: 'Auth service not configured on server' }, 500);
+    return jsonNoStore({ error: 'Auth service not configured on server', code: 'server_not_configured', missing: missingNames([['SUPABASE_URL', supabaseUrl], ['SUPABASE_ANON_KEY', anon]]) }, 503);
   }
   if (!token) {
     return jsonNoStore({
@@ -115,7 +113,6 @@ async function handleRequest(req: Request): Promise<Response> {
       isAdmin: false,
       b2b_access: false,
       hasB2BAccess: false,
-      is_appsumo_user: false,
       remainingCredits: 0,
       monthlyCreditLimit: 0,
       workspace: 'b2c',
@@ -153,22 +150,16 @@ async function handleRequest(req: Request): Promise<Response> {
 
     const role = String(profile.role || '').toLowerCase();
     const appMeta = asRecord(user.app_metadata);
-    const userMeta = asRecord(user.user_metadata);
+    // SECURITY: user_metadata is writable by the signed-in user through
+    // supabase.auth.updateUser, so it must never grant roles, admin or plan
+    // state. Only app_metadata (service-role only) and the profile row count.
+    const emailConfirmed = Boolean(user.email_confirmed_at || user.confirmed_at);
     const flagTrue = (value: unknown) =>
       value === true || String(value || '').trim().toLowerCase() === 'true';
-    const metaRoles = `${appMeta.role || ''} ${userMeta.role || ''}`
-      .toLowerCase()
-      .split(/[\s,|]+/)
-      .filter(Boolean);
-    const isAdmin = email === OWNER_EMAIL
-      || role === 'admin'
-      || role === 'superadmin'
-      || metaRoles.includes('admin')
-      || metaRoles.includes('superadmin')
-      || flagTrue(appMeta.is_admin)
-      || flagTrue(userMeta.is_admin)
-      || flagTrue(profile.is_admin);
-    const planType = String(profile.plan_type || profile.subscription_plan || appMeta.plan || userMeta.plan || '').toLowerCase();
+    const isAdmin = isVerifiedOwner(email, emailConfirmed)
+      || isAdminProfile({ role, is_admin: flagTrue(profile.is_admin) })
+      || isAdminAppMetadata(appMeta);
+    const planType = String(profile.plan_type || profile.subscription_plan || appMeta.plan || '').toLowerCase();
     const b2bStatus = String(profile.b2b_subscription_status || '').toLowerCase();
     const planRank = saasPlanRank(profile);
     const remainingCredits = Number(
@@ -219,9 +210,6 @@ async function handleRequest(req: Request): Promise<Response> {
       b2bAccessState: hasB2BAccess ? 'granted' : 'locked',
       planType: planType || 'free',
       workspace,
-      is_appsumo_user: false,
-      isAppsumoUser: false,
-      appsumo_tier: 0,
       plan_rank: planRank,
       remainingCredits,
       singlePassCredits,

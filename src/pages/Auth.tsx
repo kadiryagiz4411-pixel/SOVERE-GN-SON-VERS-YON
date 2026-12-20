@@ -7,7 +7,8 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { Eye, EyeOff, ArrowLeft, Loader2, Mail, KeyRound, UserPlus, LogIn, RefreshCw } from 'lucide-react';
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, isMisconfigured, missingVars } from '@/integrations/supabase/client';
+import { describeAuthError, readAuthCallbackError, stripAuthCallbackError } from '@/lib/authErrors';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
 import { consumeOauthNext } from '@/lib/guestMode';
@@ -194,18 +195,11 @@ const Auth = () => {
   const getRecoveryRedirectPath = () => passwordRecoveryPath();
 
   /**
-   * Returns the absolute URL Supabase will redirect back to after the user
-   * clicks the reset-password email link.
-   *
-   * On sovereignapp.pro (production) → always use the canonical domain so
-   * Supabase's "Allowed Redirect URLs" list is satisfied.
-   * On any other origin (localhost, Vercel preview) → use the current origin
-   * so local testing continues to work without editing the allow-list.
+   * The absolute URL Supabase redirects to after the reset-password email link. It stays on the
+   * origin the visitor is on (the recovery session and its stored state are per origin). Every origin
+   * that can request a reset must be listed in Supabase Auth -> URL Configuration -> Redirect URLs.
    */
-  const getResetRedirectUrl = (): string =>
-    window.location.origin.includes('sovereignapp.pro')
-      ? 'https://www.sovereignapp.pro/reset-password'
-      : `${window.location.origin}/reset-password`;
+  const getResetRedirectUrl = (): string => `${window.location.origin}/reset-password`;
 
   const postAuthPath = () => {
     const raw = new URLSearchParams(window.location.search).get('redirect');
@@ -250,6 +244,15 @@ const Auth = () => {
       });
     }
   }, [searchParams]);
+
+  // A failed OAuth / email-link round trip returns here with ?error=... (query or hash). Show it once.
+  useEffect(() => {
+    const failure = readAuthCallbackError(window.location.search, window.location.hash);
+    if (!failure) return;
+    toast.error(failure.message, { duration: 10000 });
+    console.error('[auth] callback returned an error');
+    window.history.replaceState(null, '', stripAuthCallbackError(new URL(window.location.href)));
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -306,7 +309,7 @@ const Auth = () => {
       );
       if (error) {
         const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-        toast.error(`${error.message}${detail}`, { duration: 8000 });
+        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
       } else {
         toast.success('Password reset link sent! Check your inbox and spam folder.');
         setResendCooldown(60);
@@ -379,6 +382,11 @@ const Auth = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
+    if (isMisconfigured) {
+      console.error('[auth] Supabase is not configured in this build. Missing:', missingVars.join(', '));
+      toast.error('Sign-in is unavailable: this site build is missing its Supabase configuration.');
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -390,7 +398,7 @@ const Auth = () => {
         if (error) {
           // Show the exact Supabase error (rate limit, URL mismatch, etc.)
           const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-          toast.error(`${error.message}${detail}`, { duration: 8000 });
+          toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
           return;
         }
         setResetEmailSent(true);
@@ -413,7 +421,7 @@ const Auth = () => {
           } else if (error.message.includes('Email not confirmed')) {
             toast.error(em.notConfirmed);
           } else {
-            toast.error(error.message);
+            toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
           }
           return;
         }
@@ -439,7 +447,7 @@ const Auth = () => {
             const regMsgs: Record<string, string> = { en: 'This email is already registered. Please sign in.', tr: 'Bu e-posta zaten kayıtlı. Giriş yapın.', de: 'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.', fr: 'Cet email est déjà enregistré. Veuillez vous connecter.' };
             toast.error(regMsgs[language] || regMsgs.en);
           } else {
-            toast.error(error.message);
+            toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
           }
           return;
         }

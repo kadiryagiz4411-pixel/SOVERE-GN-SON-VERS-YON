@@ -11,7 +11,7 @@
  * access flag, or an admin) so the Vercel route and the Edge Functions agree.
  */
 import { corsHeaders } from "./cors.ts";
-import { isLapsedStatus } from "./subscriptionPolicy.ts";
+import { isLapsedStatus, isPausedStatus } from "./subscriptionPolicy.ts";
 
 // deno-lint-ignore no-explicit-any
 type SupabaseLike = any;
@@ -34,17 +34,13 @@ function planBlob(row: Record<string, unknown>): string {
     .toLowerCase().replace(/[\s-]/g, "_");
 }
 
-function isAppsumoRow(row: Record<string, unknown>): boolean {
-  if (Number(row.appsumo_tier || 0) >= 1 || Number(row.appsumo_codes_count || 0) >= 1) return true;
-  return `${row.appsumo_plan || ""} ${row.plan_type || ""} ${row.subscription_tier || ""}`.toLowerCase().includes("appsumo");
-}
 
 export function isB2BEntitledRow(row: Record<string, unknown>): boolean {
   const role = String(row.role || "").toLowerCase();
   if (row.is_admin === true || role === "admin" || role === "superadmin") return true;
   // Canceled / past_due / unpaid / expired no longer entitle B2B actions even though the plan name
   // remains on the profile (see subscriptionPolicy.ts). A scheduled cancellation is still `active`.
-  if (!isAppsumoRow(row) && (isLapsedStatus(row.subscription_status) || isLapsedStatus(row.b2b_subscription_status))) return false;
+  if (isLapsedStatus(row.subscription_status) || isLapsedStatus(row.b2b_subscription_status) || isPausedStatus(row.subscription_status)) return false;
   if (String(row.b2b_subscription_status || "").toLowerCase() === "active") return true;
   const trialEnds = row.trial_ends_at ? new Date(String(row.trial_ends_at)).getTime() : 0;
   if (row.is_trial_active === true && trialEnds > Date.now()) return true;

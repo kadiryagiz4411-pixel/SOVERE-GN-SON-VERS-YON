@@ -50,6 +50,7 @@ const accounting = await import('../src/lib/creditAccounting.ts');
 const statuses = await import('../src/lib/subscriptionStatus.ts');
 const paddle = await import('../server/_lib/paddle.ts');
 const webhook = (await import('../server/billing/webhook.ts')).default;
+const { emulateApply, emulateSetState } = await import('./helpers/paddleDbMock.mjs');
 const ALIAS = readFileSync(join(ROOT, 'supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql'), 'utf8');
 
 function jsonResponse(body, status = 200) {
@@ -145,28 +146,23 @@ async function mockFetch(input, init = {}) {
     return jsonResponse(undefined, 201);
   }
 
-  if (url.origin === SUPABASE && url.pathname === '/rest/v1/rpc/apply_subscription_entitlements') {
+  if (url.origin === SUPABASE && url.pathname.startsWith('/rest/v1/rpc/')) {
+    const rpc = url.pathname.slice('/rest/v1/rpc/'.length);
     const body = JSON.parse(String(init.body || '{}'));
-    const profile = store.profiles[0];
-    const paused = profile.subscription_status === 'paused' || profile.is_account_paused === true;
-    const grantKey = String(body.grant_key_input || '');
-    const already = Boolean(grantKey) && store.fulfillmentKeys.includes(grantKey);
-    if (grantKey && !already && !paused) store.fulfillmentKeys.push(grantKey);
-    profile.plan_type = body.plan_input;
-    profile.subscription_plan = body.plan_input;
-    profile.subscription_status = paused ? 'paused' : body.status_input;
-    if (!paused && !already) {
-      profile.remaining_credits = 2500;
-      profile.credits_remaining = 2500;
-      profile.credits_balance = 2500;
-    }
-    return jsonResponse({ reason: paused || already ? 'duplicate' : 'activation' });
+    let out = null;
+    if (rpc === 'apply_subscription_entitlements') {
+      out = emulateApply(store, body, ({ already, paused }) => (
+        paused || already
+          ? { reason: 'duplicate', monthlyCreditLimit: 2500, remainingCredits: 0 }
+          : { reason: 'activation', monthlyCreditLimit: 2500, remainingCredits: 2500 }
+      ));
+    } else if (rpc === 'set_subscription_state') out = emulateSetState(store, body);
+    if (out) return jsonResponse(out.json, out.status);
   }
-
   if (url.hostname === 'sandbox-api.paddle.com' && url.pathname.startsWith('/subscriptions/')) {
     const id = decodeURIComponent(url.pathname.slice('/subscriptions/'.length));
     const sub = store.subscriptions[id];
-    return sub ? jsonResponse({ data: sub }) : jsonResponse({ error: 'missing' }, 404);
+    return sub ? jsonResponse({ data: { updated_at: '2026-12-01T00:00:00.000000Z', ...sub } }) : jsonResponse({ error: 'missing' }, 404);
   }
 
   if (url.hostname === 'sandbox-api.paddle.com' && url.pathname.startsWith('/customers/')) {
@@ -347,8 +343,10 @@ describe('local pause versus Paddle', () => {
     assert.equal(store.profiles[0].remaining_credits, 50);
     assert.deepEqual(store.fulfillmentKeys, []);
 
+    // Unpausing in the app (manage-subscription) clears both the status and the app-pause intent.
     store.profiles[0].subscription_status = 'active';
     store.profiles[0].is_account_paused = false;
+    store.profiles[0].app_paused = false;
     const retried = await postWebhook({
       event_id: 'evt_retry_after_unpause',
       event_type: 'subscription.updated',

@@ -1,4 +1,5 @@
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, isMisconfigured, missingVars } from '@/integrations/supabase/client';
+import { describeAuthError } from '@/lib/authErrors';
 import type { Provider } from '@supabase/supabase-js';
 import { oauthRedirectUrl, rememberOauthNext, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
 
@@ -18,6 +19,12 @@ export async function startSocialLogin(
 ): Promise<{ error: string | null }> {
   if (provider !== 'google') {
     return { error: 'This sign-in method is not available.' };
+  }
+
+  // No placeholder-project fallback for sign-in: say what is missing instead of failing against a fake host.
+  if (isMisconfigured) {
+    console.error('[auth] Supabase is not configured in this build. Missing:', missingVars.join(', '));
+    return { error: 'Sign-in is unavailable: this site build is missing its Supabase configuration.' };
   }
 
   const path = opts?.redirectPath || '/dashboard';
@@ -40,6 +47,6 @@ export async function startSocialLogin(
     },
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: describeAuthError(error as { message?: string; code?: string; status?: number }) };
   return { error: null };
 }

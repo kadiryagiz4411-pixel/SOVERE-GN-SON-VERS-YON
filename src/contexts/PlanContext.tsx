@@ -13,7 +13,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { type PlanTier, planTypeToTier } from '@/lib/entitlements';
 import { hasFullWorkspaceAccess, SUPERADMIN_PLAN_LABEL, SUPERADMIN_PLAN_TYPE } from '@/lib/superadmin';
 import { SUBSCRIPTION_PLANS, numericTierFromPlanType, type CatalogPlan } from '@/data/plans';
-import { numericAppSumoTier } from '@/lib/appsumoGating';
+import { planFeatureRank } from '@/lib/planRank';
 import { resolveDisplayTier } from '@/lib/displayTier';
 import { fallbackPlanAfterTrial, resolveB2BAccess, type TrialProfileSlice } from '@/lib/b2bTrial';
 import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
@@ -54,7 +54,7 @@ const SAFE_CATALOG: CatalogPlan[] = SUBSCRIPTION_PLANS.filter(
 const PlanContext = createContext<PlanState>({
   tier: 'free',
   planType: 'free',
-  planLabel: 'Standart',
+  planLabel: 'Free',
   numericTier: 0,
   catalog: SAFE_CATALOG,
   isSuperAdmin: false,
@@ -79,7 +79,7 @@ function resolveActivePlan(planType: string, expiresAt: string | null): string {
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function PlanProvider({ children }: { children: ReactNode }) {
-  const { user, sessionReady, appsumoPlan, appsumoTier, isAppsumoUser, hasB2BAccess: sessionB2B } = useSession();
+  const { user, sessionReady, hasB2BAccess: sessionB2B } = useSession();
   const ownerInit = hasFullWorkspaceAccess(user);
   const [tier, setTier] = useState<PlanTier>(ownerInit ? 'enterprise' : 'free');
   const [planType, setPlanType] = useState<string>(ownerInit ? SUPERADMIN_PLAN_TYPE : 'free');
@@ -143,7 +143,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         setB2bStatus(access.b2bStatus);
         setHasEnterpriseAccess(access.hasEnterpriseAccess);
         setDaysRemaining(access.daysRemaining);
-        const planRank = numericAppSumoTier((profile ?? null) as Record<string, unknown> | null);
+        const planRank = planFeatureRank((profile ?? null) as Record<string, unknown> | null);
         if (access.hasEnterpriseAccess || planRank >= 3) {
           setPlanType(SUPERADMIN_PLAN_TYPE);
           setTier('enterprise');
@@ -205,9 +205,6 @@ export function PlanProvider({ children }: { children: ReactNode }) {
   const display = resolveDisplayTier({
     isSuperAdmin: owner,
     hasB2BAccess: owner || hasEnterpriseAccess || sessionB2B,
-    appsumoPlan,
-    appsumoTier,
-    isAppsumo: isAppsumoUser,
     planType: resolvedPlanType,
   });
   const resolvedLabel = display.label;

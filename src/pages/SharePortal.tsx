@@ -3,7 +3,7 @@
  * Route: /share/:shareCode
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Loader2, Lock, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,45 +30,75 @@ export default function SharePortal() {
   const [title, setTitle] = useState('Candidate Shortlist');
   const [shareId, setShareId] = useState('');
   const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
-  const [passcode, setPasscode] = useState<string | null>(null);
-  const [unlocked, setUnlocked] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [activePasscode, setActivePasscode] = useState<string | undefined>(undefined);
   const [input, setInput] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
   const [candidates, setCandidates] = useState<SharedCandidate[]>([]);
+
+  // The share code and passcode are verified by the database (get_share_portal); this page never sees the passcode.
+  const openShare = useCallback(async (code: string, passcode?: string): Promise<boolean> => {
+    const data = await loadShareByCode(code, passcode);
+    if (!data) {
+      setError('This shortlist is unavailable or has been closed.');
+      return false;
+    }
+    if (!('link' in data)) {
+      setTitle(data.title || 'Candidate Shortlist');
+      setLocked(true);
+      return false;
+    }
+    setShareId(data.link.id);
+    setOwnerUserId(data.link.userId ?? null);
+    setTitle(data.link.title || 'Candidate Shortlist');
+    setActivePasscode(passcode);
+    setCandidates(data.candidates);
+    setLocked(false);
+    return true;
+  }, []);
 
   useEffect(() => {
     if (!shareCode) return;
-    let off: (() => void) | undefined;
     (async () => {
       setLoading(true);
       try {
-        const data = await loadShareByCode(shareCode);
-        if (!data) {
-          setError('This shortlist is unavailable or has been closed.');
-          return;
-        }
-        setShareId(data.link.id);
-        setOwnerUserId(data.link.userId ?? null);
-        setTitle(data.link.title || 'Candidate Shortlist');
-        setPasscode(data.link.passcode);
-        setUnlocked(!data.link.passcode);
-        setCandidates(data.candidates);
-        off = subscribeDecisions(data.link.id, (candidateId, status) => {
-          setCandidates(prev => prev.map(c => c.id === candidateId ? { ...c, decision: status } : c));
-        });
+        await openShare(shareCode);
       } catch (err) {
         setError((err as Error).message);
       } finally {
         setLoading(false);
       }
     })();
-    return () => off?.();
-  }, [shareCode]);
+  }, [shareCode, openShare]);
+
+  useEffect(() => {
+    if (!shareCode || locked || !shareId) return;
+    return subscribeDecisions(shareCode, activePasscode, (candidateId, status) => {
+      setCandidates(prev => prev.map(c => c.id === candidateId ? { ...c, decision: status } : c));
+    });
+  }, [shareCode, shareId, locked, activePasscode]);
+
+  const unlock = async () => {
+    if (!shareCode || !input) return;
+    setUnlocking(true);
+    try {
+      const opened = await openShare(shareCode, input);
+      if (!opened) {
+        toast.error('Wrong passcode');
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   const decide = async (candidate: SharedCandidate, status: DecisionStatus) => {
+    if (!shareCode) return;
     const previous = candidate.decision;
     setCandidates(prev => prev.map(c => c.id === candidate.id ? { ...c, decision: status } : c));
     try {
-      await upsertDecision({ shareId, candidateId: candidate.id, status });
+      await upsertDecision({ shareCode, passcode: activePasscode, candidateId: candidate.id, status });
       if (status === 'APPROVED' || status === 'REJECTED') {
         void notifyClientDecision({
           shareId,
@@ -84,7 +114,6 @@ export default function SharePortal() {
       toast.error((err as Error).message);
     }
   };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -101,7 +130,7 @@ export default function SharePortal() {
     );
   }
 
-  if (!unlocked) {
+  if (locked) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 space-y-4 text-center">
@@ -116,10 +145,8 @@ export default function SharePortal() {
           <Button
             variant="gold"
             className="w-full"
-            onClick={() => {
-              if (input === passcode) setUnlocked(true);
-              else toast.error('Wrong passcode');
-            }}
+            disabled={unlocking || !input}
+            onClick={() => { void unlock(); }}
           >
             Unlock
           </Button>

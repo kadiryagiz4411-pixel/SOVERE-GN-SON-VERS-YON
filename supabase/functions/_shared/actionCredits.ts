@@ -1,15 +1,16 @@
 export const COST_PER_ACTION = 20;
-export const OWNER_EMAIL = "kadiryagiz4411@gmail.com";
+import { isOwnerEmail } from "./ownerIdentity.ts";
+
+// The Supabase client is passed in untyped so the Edge Functions and the Node tests can both supply it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LooseFn = (...args: any[]) => any;
 
 export const INSUFFICIENT_CREDITS_MESSAGE =
   `Insufficient credits. Required: ${COST_PER_ACTION}`;
 
-function isOwnerEmail(email?: string | null): boolean {
-  return (email ?? "").trim().toLowerCase() === OWNER_EMAIL;
-}
 
 export async function getCreditBalance(
-  supabase: { from: Function },
+  supabase: { from: LooseFn },
   userId: string,
 ): Promise<number> {
   const { data, error } = await supabase
@@ -44,7 +45,7 @@ function allowanceKind(referenceType: string): "proposal" | "cv" | null {
 }
 
 async function readFreeAllowance(
-  supabase: { from: Function },
+  supabase: { from: LooseFn },
   userId: string,
   referenceType: string,
 ): Promise<number> {
@@ -62,7 +63,7 @@ async function readFreeAllowance(
 }
 
 export async function assertActionCredits(
-  supabase: { from: Function },
+  supabase: { from: LooseFn },
   userId: string,
   email?: string | null,
   referenceType = "",
@@ -92,7 +93,7 @@ export interface ActionCharge {
  * Never call this on a failed LLM response.
  */
 export async function deductActionCredits(
-  supabase: { rpc: Function; from: Function },
+  supabase: { rpc: LooseFn; from: LooseFn },
   userId: string,
   referenceType: string,
   email?: string | null,

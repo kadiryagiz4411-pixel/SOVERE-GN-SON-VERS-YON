@@ -171,7 +171,7 @@ function detectFormattingErrors(resumeText: string): FormattingError[] {
   if (!/\b(?:19|20)\d{2}\b/.test(resumeText))
     errors.push({ issue: "No dates detected", suggestion: "Add start/end dates (MM/YYYY) to each role." });
 
-  if (!/\d+[\%x×]|\$[\d,]+|[\d,]+ (?:users|customers|revenue|sales|growth)/.test(resumeText))
+  if (!/\d+[%x×]|\$[\d,]+|[\d,]+ (?:users|customers|revenue|sales|growth)/.test(resumeText))
     errors.push({ issue: "No quantifiable achievements found", suggestion: "Add measurable results: '↑ revenue by 30%', 'managed 15 engineers'." });
 
   if (/(?:table|column|image|photo|graph|chart|icon)/i.test(resumeText))

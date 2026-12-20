@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2, FileText, ArrowRight, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,16 +16,15 @@ const ProposalView = () => {
     if (!token) { setNotFound(true); setLoading(false); return; }
 
     const fetchProposal = async () => {
-      const { data, error } = await supabase
-        .from('proposals')
-        .select('generated_proposal, created_at')
-        .eq('share_token', token)
-        .maybeSingle();
+      // Proposals are no longer listable by anonymous visitors; a share link resolves through this RPC only.
+      const { data, error } = await (supabase as unknown as SupabaseClient)
+        .rpc('get_shared_proposal', { p_token: token });
+      const row = Array.isArray(data) ? data[0] : null;
 
-      if (error || !data) {
+      if (error || !row) {
         setNotFound(true);
       } else {
-        setProposal(data);
+        setProposal(row as { generated_proposal: string; created_at: string });
       }
       setLoading(false);
     };

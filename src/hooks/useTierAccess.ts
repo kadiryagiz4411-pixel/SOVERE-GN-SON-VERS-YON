@@ -31,14 +31,10 @@ const PLAN_TO_ACCESS: Record<string, AccessTier | 'free'> = {
   free: 'free',
   single_pass: 'free',
   standard: 'standard',
-  appsumo_tier1: 'standard',
   pro: 'pro',
-  appsumo_tier2: 'pro',
   elite: 'elite',
   enterprise: 'enterprise',
   B2B_ENTERPRISE: 'enterprise',
-  appsumo_b2b: 'enterprise',
-  appsumo_tier3: 'enterprise',
   starter: 'standard',
   agency: 'enterprise',
   b2b: 'enterprise',
@@ -101,26 +97,16 @@ export interface TierAccessResult {
 
 export function useTierAccess(required?: AccessTier): TierAccessResult {
   const { tier, planType, isLoading, hasEnterpriseAccess } = usePlan();
-  const { user, subscriptionPlan, subscriptionTier, appsumoTier, isAppsumoUser } = useSession();
+  const { user, subscriptionPlan, subscriptionTier } = useSession();
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const owner = hasFullWorkspaceAccess(user);
-
-  const appsumoPlan = !isAppsumoUser
-    ? null
-    : appsumoTier >= 3
-      ? 'appsumo_b2b'
-      : appsumoTier === 2
-        ? 'appsumo_tier2'
-        : appsumoTier === 1
-          ? 'appsumo_tier1'
-          : null;
 
   const currentTier = useMemo(
     () =>
       owner || hasEnterpriseAccess
         ? 'enterprise'
-        : resolveAccessTier(planType, subscriptionTier, subscriptionPlan, appsumoPlan, tier as PlanTier),
-    [owner, hasEnterpriseAccess, planType, subscriptionTier, subscriptionPlan, appsumoPlan, tier],
+        : resolveAccessTier(planType, subscriptionTier, subscriptionPlan, tier as PlanTier),
+    [owner, hasEnterpriseAccess, planType, subscriptionTier, subscriptionPlan, tier],
   );
 
   const currentLevel = owner || hasEnterpriseAccess ? TIER_HIERARCHY.enterprise : accessLevel(currentTier);

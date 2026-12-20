@@ -33,8 +33,7 @@ export function PricingTable({
   const isSuperAdmin =
     plan.isSuperAdmin ||
     isSuperAdminUser(user) ||
-    isOwnerEmail(user?.email) ||
-    user?.email === "kadiryagiz4411@gmail.com";
+    isOwnerEmail(user?.email);
   const resolvedPlanType = currentPlanType ?? plan.planType ?? "free";
   const userTier = plan.tier ?? resolvedPlanType;
 
@@ -46,7 +45,7 @@ export function PricingTable({
     <div className={cn("w-full max-w-full overflow-visible box-border pt-4", className)}>
       {isSuperAdmin && (
         <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-center text-sm text-emerald-200">
-          Signed in as <span className="font-semibold">kadiryagiz4411@gmail.com</span>
+          Signed in as <span className="font-semibold">{user?.email}</span>
           {" "}. all pricing tiers are already unlocked via SuperAdmin.
         </div>
       )}
@@ -135,8 +134,7 @@ export function SinglePassBanner() {
   const isSuperAdmin =
     plan.isSuperAdmin ||
     isSuperAdminUser(user) ||
-    isOwnerEmail(user?.email) ||
-    user?.email === "kadiryagiz4411@gmail.com";
+    isOwnerEmail(user?.email);
 
   const logSelection = () => {
     console.log("[Pricing Diagnostic]", {

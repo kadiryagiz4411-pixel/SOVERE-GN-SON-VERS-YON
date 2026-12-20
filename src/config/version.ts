@@ -16,6 +16,14 @@ export const VERSION_STORAGE_KEY = 'sovereign_app_version';
  * Keys that must NEVER be wiped during a version-bump cache flush.
  * Add any additional auth / session keys here.
  */
+/**
+ * Supabase stores the session under `sb-<project-ref>-auth-token` (and a code-verifier key), so an exact-name
+ * list can never match it. Everything starting with `sb-` is auth state and survives a version bump.
+ */
+export function isPreservedKey(key: string): boolean {
+  return PRESERVED_KEYS.has(key) || key.startsWith('sb-');
+}
+
 export const PRESERVED_KEYS: ReadonlySet<string> = new Set([
   'sb-access-token',
   'sb-refresh-token',

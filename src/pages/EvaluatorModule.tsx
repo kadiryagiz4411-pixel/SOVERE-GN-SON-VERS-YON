@@ -19,6 +19,7 @@ import { loadMemory } from '@/lib/memory/contextEngine';
 import { draftBulkRejections, draftInterviewInvites, subscribeWorkflowEvents } from '@/lib/actions/workflowEngine';
 import type { RankedCandidate } from '@/lib/schemas/candidate';
 import { Input } from '@/components/ui/input';
+import { candidatesToFile, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 
 export default function EvaluatorModule() {
   const { user } = useSession();
@@ -28,6 +29,31 @@ export default function EvaluatorModule() {
   const [shareHref, setShareHref] = useState('');
   const [copied, setCopied] = useState(false);
   const [calendlyUrl, setCalendlyUrl] = useState('');
+  const [scannedFile, setScannedFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    const id = readHandoffId(window.location.search);
+    if (!id) return;
+    let cancelled = false;
+    void requestExtensionHandoff(id).then((handoff) => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('handoff');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      if (!handoff || handoff.kind !== 'candidates') {
+        toast.error('The scan from the extension expired. Scan the screen again.');
+        return;
+      }
+      const file = candidatesToFile(handoff.candidates);
+      if (!file) {
+        toast.error('The extension scan had no readable CV text.');
+        return;
+      }
+      setScannedFile(file);
+      toast.success(`${handoff.candidates.length} CV${handoff.candidates.length === 1 ? '' : 's'} loaded from the extension. Review, then run the ranking.`);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -138,6 +164,7 @@ export default function EvaluatorModule() {
               <UniversalBatchUpload
                 onBatchComplete={handleComplete}
                 onItem={handleItem}
+                initialFile={scannedFile}
               />
             </div>
 

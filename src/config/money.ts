@@ -75,6 +75,12 @@ export function annualMonthlyEquivalentLabel(plan: PricedPlanId): string {
   return `${formatUsd(annualPerMonthUsd(PLAN_PRICES_CENTS[plan].annual))}/month`;
 }
 
+/** Real saving of the annual total versus twelve monthly payments, rounded down so copy never overstates it. */
+export function annualSavingsPercent(plan: PricedPlanId): number {
+  const { monthly, annual } = PLAN_PRICES_CENTS[plan];
+  return Math.max(0, Math.floor((1 - annual / (monthly * 12)) * 100));
+}
+
 export function singlePassLabel(): string {
   return `${formatUsd(SINGLE_PASS_USD)} Single Pass`;
 }

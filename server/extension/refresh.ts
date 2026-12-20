@@ -4,7 +4,7 @@
  */
 import { jsonNoStore, preflightNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
-import { firstEnv } from '../_lib/env.js';
+import { firstEnv, missingNames } from '../_lib/env.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -17,7 +17,9 @@ async function handleRequest(req: Request): Promise<Response> {
     const refreshToken = String(body.refreshToken || body.refresh_token || '').trim();
     const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
     const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
-    if (!supabaseUrl || !anon) return jsonNoStore({ error: 'Auth service not configured' }, 500);
+    if (!supabaseUrl || !anon) {
+      return jsonNoStore({ error: 'Auth service not configured', code: 'server_not_configured', missing: missingNames([['SUPABASE_URL', supabaseUrl], ['SUPABASE_ANON_KEY', anon]]) }, 503);
+    }
     if (!refreshToken) return jsonNoStore({ error: 'Sign in on Sovereign to continue.' }, 401);
 
     const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {

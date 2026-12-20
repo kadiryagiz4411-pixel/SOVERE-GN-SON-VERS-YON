@@ -6,6 +6,7 @@ import {
   deductActionCredits,
   insufficientCreditsBody,
 } from "../_shared/actionCredits.ts";
+import { verifiedEmail } from "../_shared/ownerIdentity.ts";
 
 import { corsHeaders, corsPreflight } from "../_shared/cors.ts";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
@@ -42,9 +43,9 @@ function extractInjectedKeywords(original: string, optimized: string): string[] 
     "our", "their", "its", "i", "we", "you", "he", "she", "they",
   ]);
   const origWords = new Set(
-    original.toLowerCase().match(/\b[a-z][a-z0-9\-]+\b/g)?.filter(w => !STOP_WORDS.has(w)) ?? []
+    original.toLowerCase().match(/\b[a-z][a-z0-9-]+\b/g)?.filter(w => !STOP_WORDS.has(w)) ?? []
   );
-  const newWords = optimized.toLowerCase().match(/\b[a-z][a-z0-9\-]+\b/g) ?? [];
+  const newWords = optimized.toLowerCase().match(/\b[a-z][a-z0-9-]+\b/g) ?? [];
   const added = new Set<string>();
   for (const w of newWords) {
     if (w.length > 3 && !STOP_WORDS.has(w) && !origWords.has(w)) added.add(w);
@@ -96,7 +97,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const creditGate = await assertActionCredits(supabase, user.id, user.email, "cv_optimization");
+    const creditGate = await assertActionCredits(supabase, user.id, verifiedEmail(user), "cv_optimization");
     if (!creditGate.ok) {
       return new Response(
         JSON.stringify(insufficientCreditsBody(creditGate.balance)),
@@ -252,7 +253,7 @@ Return ONLY the optimized CV text. No commentary, no "Here is your CV:", no expl
 
     console.log(`[optimize-cv] score=${score} keywords=${injectedKeywords.length} starBullets=${quantifiedBullets}`);
 
-    const charge = await deductActionCredits(supabase, user.id, "cv_optimization", user.email);
+    const charge = await deductActionCredits(supabase, user.id, "cv_optimization", verifiedEmail(user));
 
     return new Response(
       JSON.stringify({

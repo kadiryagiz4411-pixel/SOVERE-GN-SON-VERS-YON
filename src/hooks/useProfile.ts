@@ -14,8 +14,6 @@ interface Profile {
   bio: string | null;
   avatar_url: string | null;
   subscription_plan: string;
-  appsumo_tier?: number | null;
-  appsumo_plan?: string | null;
   plan_type?: string | null;
   subscription_tier?: string | null;
   [key: string]: unknown;

@@ -11,9 +11,8 @@ export const OPENAI_KEY_MISSING_PAYLOAD = {
 } as const;
 
 const KEY_ALIASES = [
+  // Server-only names. NEXT_PUBLIC_* / VITE_* values are bundled into the browser and are never read here.
   'OPENAI_API_KEY',
-  'NEXT_PUBLIC_OPENAI_API_KEY',
-  'VITE_OPENAI_API_KEY',
   'OPEN_AI_KEY',
   'OPEN_AI_API_KEY',
   'OPENAI_SECRET_KEY',
@@ -40,6 +39,15 @@ export function resolveRequestApiKey(body?: { customApiKey?: unknown } | null): 
   const custom = cleanKey(body?.customApiKey);
   if (custom && custom !== OPENAI_DUMMY_KEY && custom.length > 10) return custom;
   return getOpenAIApiKey();
+}
+
+/**
+ * True only when resolveRequestApiKey would really use the caller's key. The credit gate uses this so a
+ * short or placeholder value can never be treated as bring-your-own-key while the platform key does the work.
+ */
+export function isUsableCustomApiKey(value: unknown): boolean {
+  const custom = cleanKey(value);
+  return custom.length > 10 && custom !== OPENAI_DUMMY_KEY;
 }
 
 export function isOpenAIApiKeyConfigured(key = getOpenAIApiKey()): boolean {

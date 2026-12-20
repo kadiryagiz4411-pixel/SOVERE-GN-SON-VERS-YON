@@ -13,6 +13,7 @@ import { preflight, json } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { runWithGate } from '../_lib/aiGate.js';
+import { aiNotConfiguredResponse } from '../_lib/aiFailure.js';
 import { MAX_BATCH_CANDIDATES, MAX_BATCH_JOB_CONTEXT } from '../_lib/aiPolicy.js';
 import { HEURISTIC_FALLBACK_NOTICE } from '../_lib/fallbackMeta.js';
 
@@ -193,7 +194,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const apiKey = getOpenAIApiKey();
     if (!apiKey) {
       console.error('CRITICAL: OpenAI API Key could not be resolved from process.env runtime.');
-      return json({ error: AI_BUSY_MESSAGE }, 503);
+      return aiNotConfiguredResponse();
     }
 
     try {

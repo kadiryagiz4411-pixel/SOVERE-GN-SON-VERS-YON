@@ -71,7 +71,7 @@ export function isOnboardingComplete(profile?: MatchProfile | null): boolean {
 }
 
 export function matchBand(score: number): string {
-  if (score >= 80) return 'High Probability';
+  if (score >= 80) return 'Very Strong Fit';
   if (score >= 60) return 'Strong Fit';
   if (score >= 40) return 'Partial Fit';
   return 'Low Fit';

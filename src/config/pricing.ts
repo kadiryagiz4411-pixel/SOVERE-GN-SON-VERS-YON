@@ -13,6 +13,7 @@ import {
   PLAN_PRICES_USD,
   SINGLE_PASS_USD,
   annualPerMonthUsd,
+  annualSavingsPercent,
   formatUsd as formatUsdFromMoney,
 } from "./money";
 export { ANNUAL_DISCOUNT_PERCENT, PLAN_PRICES_USD, SINGLE_PASS_USD, formatUsdFromMoney as formatMoney };
@@ -97,7 +98,7 @@ export const PRICING_TIERS: PricingTier[] = [
     priceMonthly: PLAN_PRICES_USD.standard.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.standard.annual),
     annualTotal: PLAN_PRICES_USD.standard.annual,
-    discountPercentage: ANNUAL_DISCOUNT_PERCENT,
+    discountPercentage: annualSavingsPercent('standard'),
     features: [
       `${formatCredits(PLAN_MONTHLY_CREDITS.standard)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "AI CV optimization and cover letter generation support",
@@ -117,7 +118,7 @@ export const PRICING_TIERS: PricingTier[] = [
     priceMonthly: PLAN_PRICES_USD.pro.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.pro.annual),
     annualTotal: PLAN_PRICES_USD.pro.annual,
-    discountPercentage: ANNUAL_DISCOUNT_PERCENT,
+    discountPercentage: annualSavingsPercent('pro'),
     badge: "Most Popular",
     isPopular: true,
     features: [
@@ -140,7 +141,7 @@ export const PRICING_TIERS: PricingTier[] = [
     priceMonthly: PLAN_PRICES_USD.elite.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.elite.annual),
     annualTotal: PLAN_PRICES_USD.elite.annual,
-    discountPercentage: ANNUAL_DISCOUNT_PERCENT,
+    discountPercentage: annualSavingsPercent('elite'),
     badge: "Strategy Mode",
     features: [
       "Includes all features from the Pro plan",
@@ -164,7 +165,7 @@ export const PRICING_TIERS: PricingTier[] = [
     priceMonthly: PLAN_PRICES_USD.enterprise.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.enterprise.annual),
     annualTotal: PLAN_PRICES_USD.enterprise.annual,
-    discountPercentage: ANNUAL_DISCOUNT_PERCENT,
+    discountPercentage: annualSavingsPercent('enterprise'),
     badge: "Enterprise / HR Teams",
     isEnterprise: true,
     features: [
@@ -233,10 +234,6 @@ export const PLAN_TYPE_TO_TIER_ID: Record<string, string> = {
   enterprise:    "enterprise",
   B2B_ENTERPRISE:"enterprise",
   enterprise_b2b:"enterprise",
-  appsumo_tier1: "standard",
-  appsumo_tier2: "pro",
-  appsumo_tier3: "enterprise",
-  appsumo_b2b:   "enterprise",
 };
 
 // ─── Lookup helpers ───────────────────────────────────────────────────────────

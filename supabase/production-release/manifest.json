@@ -1,0 +1,84 @@
+{
+  "_comment": "Ordered Production database changes. NOTHING here has been applied to Production. The Production schema baseline is unknown to the repo: run preflight.sql first and rehearse on a Production clone (see README.md). Order is the order the isolated PGlite replay uses (all repo migrations sorted, then the drafts).",
+  "target": "Production Supabase project (tgexkepjmxydhmahhcnd) - only after the rehearsal passes",
+  "bundle": "production-bundle.sql",
+  "heldBundle": "production-bundle-held-for-owner.sql",
+  "steps": [
+    {
+      "id": "S1",
+      "file": "supabase/migrations/20261218070000_billing_entitlement_security.sql",
+      "purpose": "Signed-in users can no longer write plan / credit / billing columns; grant_single_pass service-role only; own-account-only credit RPCs.",
+      "skipWhen": "preflight shows guard_profile_entitlements and zz_guard_profile_entitlements already exist AND billing_request_is_end_user exists"
+    },
+    {
+      "id": "S2",
+      "file": "supabase/migrations/20261218080000_phase21_rpc_appsumo_deactivation.sql",
+      "purpose": "consume_credit service-role only; AppSumo redemption / generation RPCs closed to client roles.",
+      "skipWhen": "preflight shows redeem_appsumo_code is not executable by anon/authenticated"
+    },
+    {
+      "id": "S3",
+      "file": "supabase/migrations/20261219090000_sandbox_billing_plan_compatibility.sql",
+      "purpose": "Relaxes profiles.plan_type / subscription_tier / subscription_status and pending_upgrades.plan CHECK constraints so the Paddle webhook can write standard / pro / elite / single_pass / trialing / past_due.",
+      "skipWhen": "preflight shows the CHECK constraints already accept those values",
+      "note": "File header says Sandbox-only. The content is a schema repair the live webhook needs; confirm against the clone before applying."
+    },
+    {
+      "id": "S4",
+      "file": "supabase/migrations/20261219100000_sandbox_billing_entitlements.sql",
+      "purpose": "billing_fulfillment_keys idempotency table; plan credit limits; apply_subscription_entitlements; grant_single_pass; claim_pending_billing.",
+      "skipWhen": "preflight shows billing_fulfillment_keys and apply_subscription_entitlements exist",
+      "note": "File header says Sandbox-only."
+    },
+    {
+      "id": "S5",
+      "file": "supabase/migrations/20261219110000_sandbox_billing_rpc_security.sql",
+      "purpose": "Entitlement RPC security subset that matches S4.",
+      "skipWhen": "S1 and S2 applied and preflight shows reset_monthly_credits_if_due already caller-checked",
+      "note": "File header says Sandbox-only. It overlaps S1; the replay order is S1 then S5."
+    },
+    {
+      "id": "S6",
+      "file": "supabase/migrations/20261219120000_sandbox_credit_alias_sync.sql",
+      "purpose": "remaining_credits / credits_remaining / credits_balance alias synchronisation trigger.",
+      "skipWhen": "preflight shows trg_sync_profile_credit_aliases exists",
+      "note": "File header says Sandbox-only. Does not rewrite existing balances."
+    },
+    {
+      "id": "S7",
+      "file": "supabase/migration-drafts/20261220080000_lapsed_subscription_policy.sql",
+      "purpose": "One lapsed-subscription rule for the database (canceled / past_due / unpaid / expired keep balances but get no monthly credits).",
+      "ownerDecision": "past_due has no grace period."
+    },
+    {
+      "id": "S8",
+      "file": "supabase/migration-drafts/20261220090000_ai_action_credit_ledger.sql",
+      "purpose": "ai_action_ledger and the reserve / settle / refund RPCs used by the AI gate. REQUIRED by the server code: without it every paid AI action fails closed."
+    },
+    {
+      "id": "S9",
+      "file": "supabase/migration-drafts/20261220100000_b2b_rpc_caller_authorization.sql",
+      "purpose": "Caller authorisation on B2B / organisation SECURITY DEFINER functions (anyone could mint org credits)."
+    },
+    {
+      "id": "S10",
+      "file": "supabase/migration-drafts/20261220120000_paddle_state_integrity.sql",
+      "purpose": "Version-guarded Paddle state, refund / restore RPCs, guest-purchase claim by confirmed email, unique Paddle ids.",
+      "dataEffect": "Sets profiles.app_paused = true for rows that are paused today (conservative; never auto-resumed). Aborts with counts only if duplicate Paddle ids already exist."
+    },
+    {
+      "id": "S11",
+      "file": "supabase/migration-drafts/20261221000000_production_security_hardening.sql",
+      "purpose": "Share portal / shared proposal RPCs, profile admin-column guard, avatars bucket policies, view security_invoker.",
+      "deployWith": "The frontend in this release (src/lib/sharing/shareLinks.ts, SharePortal.tsx, ProposalView.tsx). Apply the migration and deploy the frontend in the same window: old bundles read the tables directly and will stop working for anonymous visitors."
+    }
+  ],
+  "held": [
+    {
+      "id": "H1",
+      "file": "supabase/migration-drafts/20261220130000_appsumo_deactivation.sql",
+      "purpose": "is_appsumo_lifetime_profile() always false; every AppSumo function revoked from client roles.",
+      "ownerDecision": "Customers who bought an AppSumo lifetime deal lose the entitlement the legacy rows carried. Held until the owner decides how to honour them."
+    }
+  ]
+}

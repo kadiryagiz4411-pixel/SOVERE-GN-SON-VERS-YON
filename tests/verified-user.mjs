@@ -15,7 +15,7 @@ export const FIXTURE_TOKEN = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 
 export function configureVerifiedUserEnv() {
   process.env.SUPABASE_URL = process.env.SUPABASE_URL || FIXTURE_SUPABASE_URL;
   process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || FIXTURE_ANON_KEY;
-  process.env.GUEST_QUOTA_SECRET = process.env.GUEST_QUOTA_SECRET || 'guest-fixture-secret';
+  process.env.GUEST_QUOTA_SECRET = process.env.GUEST_QUOTA_SECRET || 'guest-fixture-secret-0123456789-abcdefghij';
 }
 
 /** Wrap a fetch mock so the Supabase Auth verification call succeeds for FIXTURE_TOKEN. */

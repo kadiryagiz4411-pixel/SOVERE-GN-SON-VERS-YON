@@ -16,6 +16,7 @@ node ledger-test.mjs     # 20261220090000_ai_action_credit_ledger.sql
 node b2b-attacks.mjs     # 20261220100000_b2b_rpc_caller_authorization.sql (before / after)
 node canceled-test.mjs  # 20261220080000_lapsed_subscription_policy.sql (active refills, canceled/past_due/paused keep balance)
 node paddle-state-test.mjs  # 20261220120000_paddle_state_integrity.sql (stale/concurrent, pause, refund, guest claim, uniqueness)
+node hardening-test.mjs    # 20261221000000_production_security_hardening.sql (share portal RPCs, shared proposals, profile admin guard, avatars)
 ```
 
 Known limits (state them in any review):

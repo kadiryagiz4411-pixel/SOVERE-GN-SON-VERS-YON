@@ -54,13 +54,13 @@ Deno.serve(async (req) => {
     }
 
     const plan = String(profile.subscription_plan || profile.plan_type || "free").toLowerCase();
-    // Sovereign plans + legacy plan_type labels (AppSumo product discontinued).
+    // Sovereign paid plans only. AppSumo labels grant nothing (product discontinued).
+    const legacyAppsumo = plan.includes("appsumo");
     const unlocked =
-      ["pro", "elite", "standard", "starter", "b2b_enterprise", "enterprise", "agency",
-        "appsumo_tier1", "appsumo_tier2", "appsumo_tier3", "appsumo_b2b"].includes(plan)
-      || plan.includes("enterprise")
-      || plan.includes("b2b")
-      || plan.includes("appsumo")
+      (!legacyAppsumo && (
+        ["pro", "elite", "standard", "starter", "b2b_enterprise", "enterprise", "agency"].includes(plan)
+        || plan.includes("enterprise")
+        || plan.includes("b2b")))
       || profile.b2b_access === true
       || profile.apply_queue_access === true;
 
@@ -76,9 +76,7 @@ Deno.serve(async (req) => {
       || profile.b2b_access === true
       || plan === "elite"
       || plan.includes("enterprise")
-      || plan.includes("agency")
-      || plan === "appsumo_tier3"
-      || plan === "appsumo_b2b";
+      || plan.includes("agency");
     if (!skipCredits && (profile.credits_balance || profile.remaining_credits || 0) < creditCost) {
       return new Response(JSON.stringify({ error: "Insufficient credits" }), {
         status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },

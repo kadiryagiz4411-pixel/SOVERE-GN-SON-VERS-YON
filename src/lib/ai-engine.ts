@@ -5,9 +5,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { fetchProfileByAuthId, resetMonthlyCreditsIfDue, profileByAuthId } from '@/lib/profileQuery';
 import {
   assertFeatureAccess,
-  numericAppSumoTier,
-  type AppSumoFeature,
-} from '@/lib/appsumoGating';
+  planFeatureRank,
+  type PlanFeature,
+} from '@/lib/planRank';
 import { isOwnerEmail, OWNER_PRIVILEGES } from '@/lib/superadmin';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
 import { resolveRemainingCredits } from '@/lib/credits';
@@ -29,7 +29,7 @@ export class FeatureForbiddenError extends Error {
 }
 
 export interface EngineProfile {
-  appsumoTier: number;
+  featureRank: number;
   remaining: number;
   monthlyLimit: number;
   byokUnlocked: boolean;
@@ -45,11 +45,11 @@ export async function loadEngineProfile(userId: string): Promise<EngineProfile> 
   const row = (data ?? {}) as Record<string, unknown>;
   const remaining = resolveRemainingCredits(row);
   const key = String(row.encrypted_openai_key ?? '').trim() || null;
-  const planRank = numericAppSumoTier(row);
+  const planRank = planFeatureRank(row);
   const storedLimit = Number(row.credits_limit ?? row.monthly_credit_limit ?? 0);
   const eliteOrAgency = planRank >= 3 || row.byok_unlocked === true || row.b2b_access === true;
   return {
-    appsumoTier: planRank,
+    featureRank: planRank,
     remaining,
     monthlyLimit: Number.isFinite(storedLimit) && storedLimit > 0 ? storedLimit : 0,
     byokUnlocked: eliteOrAgency && Boolean(key),
@@ -64,13 +64,13 @@ export function isByokActive(profile: EngineProfile): boolean {
 
 export async function prepareAiExecution(
   userId: string,
-  feature: AppSumoFeature = 'ats_optimize',
+  feature: PlanFeature = 'ats_optimize',
 ): Promise<EngineProfile> {
   const { data: auth } = await supabase.auth.getUser();
   if (isOwnerEmail(auth.user?.email)) {
     const loaded = await loadEngineProfile(userId).catch(() => null);
     return {
-      appsumoTier: OWNER_PRIVILEGES.appsumo_tier,
+      featureRank: OWNER_PRIVILEGES.plan_rank,
       remaining: OWNER_PRIVILEGES.credits_remaining,
       monthlyLimit: OWNER_PRIVILEGES.monthly_credit_limit,
       byokUnlocked: true,
@@ -83,7 +83,7 @@ export async function prepareAiExecution(
     throw new FeatureForbiddenError('Account is paused. Unpause to run AI actions.');
   }
   try {
-    assertFeatureAccess(profile.appsumoTier, feature);
+    assertFeatureAccess(profile.featureRank, feature);
   } catch (err) {
     throw new FeatureForbiddenError(err instanceof Error ? err.message : 'Forbidden');
   }
@@ -105,7 +105,7 @@ export async function prepareAiExecution(
  */
 export async function runAiAction<T>(_options: {
   userId: string;
-  feature?: AppSumoFeature;
+  feature?: PlanFeature;
   execute: (ctx: { apiKey: string | null; byok: boolean; profile: EngineProfile }) => Promise<T>;
   creditCost?: number;
 }): Promise<{ result: T; byok: boolean; remaining: number }> {

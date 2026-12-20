@@ -7,7 +7,6 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { supabase } from '@/integrations/supabase/client';
-import { readAppsumoLicense } from '@/lib/appsumoAccess';
 import { fetchProfileByAuthId } from '@/lib/profileQuery';
 import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { useSession } from '@/contexts/SessionContext';
@@ -41,6 +40,7 @@ import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
 import { AffiliateRecurringCard } from '@/components/dashboard/AffiliateRecurringCard';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
+import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 import {
   guestRemainingLabel,
   guestCanAct,
@@ -112,7 +112,6 @@ interface Profile {
   profession_cluster?: string | null;
   subscription_expires_at?: string | null;
   billing_period?: string | null;
-  appsumo_tier?: number | null;
   free_proposals_left?: number | null;
   free_cvs_left?: number | null;
   credits_remaining?: number | null;
@@ -132,7 +131,7 @@ const Dashboard = () => {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { session, sessionReady, remainingCredits, isByokUnlimited, hasBYOKAccess, hasB2BAccess, user: sessionUser, displayTier, appsumoTier, appsumoPlan, planType, subscriptionStatus, b2bSubscriptionStatus, isTrialActive, trialEndsAt } = useSession();
+  const { session, sessionReady, remainingCredits, isByokUnlimited, hasBYOKAccess, hasB2BAccess, user: sessionUser, displayTier, featureRank, planType, subscriptionStatus, b2bSubscriptionStatus, isTrialActive, trialEndsAt } = useSession();
   const { planLabel: contextPlanLabel, isSuperAdmin: contextSuperAdmin } = usePlan();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -169,6 +168,26 @@ const Dashboard = () => {
     return () => window.removeEventListener('sovereign:restore-guest-draft', onRestore);
   }, []);
 
+  useEffect(() => {
+    const id = readHandoffId(window.location.search);
+    if (!id) return;
+    let cancelled = false;
+    void requestExtensionHandoff(id).then((handoff) => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('handoff');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      if (!handoff || handoff.kind !== 'job') {
+        toast.error('The scan from the extension expired. Scan the job again.');
+        return;
+      }
+      const brief = jobBriefFromHandoff(handoff.job);
+      if (!brief) return;
+      setJobDescription(brief);
+      toast.success(handoff.job.title ? `Job loaded: ${handoff.job.title}` : 'Job loaded from the extension.');
+    });
+    return () => { cancelled = true; };
+  }, []);
   // Segmentation state
   const [userSegment, setUserSegment] = useState<UserSegment | null>(null);
   const [platformType, setPlatformType] = useState<PlatformType | ''>('');
@@ -211,14 +230,9 @@ const Dashboard = () => {
     hasFullWorkspaceAccess(sessionUser) ||
     hasFullWorkspaceAccess(session?.user) ||
     contextSuperAdmin;
-  const appsumoGate = readAppsumoLicense((profile ?? null) as Record<string, unknown> | null);
-  const currentPlan = (
-    isSuperAdmin || hasB2BAccess
-      ? SUPERADMIN_PLAN_TYPE
-      : appsumoGate.rank >= 1
-        ? appsumoGate.gatePlan
-        : checkSubscriptionExpiry()
-  );
+  const currentPlan = isSuperAdmin || hasB2BAccess
+    ? SUPERADMIN_PLAN_TYPE
+    : checkSubscriptionExpiry();
   const isFreePlan = !isSuperAdmin && !displayTier?.isPaid;
   const dailyLimit = getDailyLimit(currentPlan);
   const proposalsUsed = profile?.daily_proposals_used || 0;
@@ -229,8 +243,6 @@ const Dashboard = () => {
   const generationPaywall = () => paywallFromSession({
     isOwner: isSuperAdmin,
     isUnlimited: isSuperAdmin || isByokUnlimited || hasBYOKAccess,
-    appsumoTier: appsumoTier ?? profile?.appsumo_tier,
-    appsumoPlan,
     planType,
     subscriptionTier: currentPlan,
     subscriptionStatus,
@@ -894,7 +906,7 @@ const Dashboard = () => {
 
       setGeneratedProposal(proposalText);
       // LocalStorage backup — user never loses content even if Supabase is down.
-      try { localStorage.setItem('sovereign_last_proposal', proposalText); } catch {}
+      try { localStorage.setItem('sovereign_last_proposal', proposalText); } catch { /* storage unavailable */ }
       if (isGuest) {
         recordGuestAction();
         stashGuestDraft({ kind: 'proposal', path: '/dashboard', jobDescription, generatedProposal: proposalText });
@@ -1165,7 +1177,7 @@ const Dashboard = () => {
     );
   }
 
-  const planLabel = displayTier?.label || 'Standart';
+  const planLabel = displayTier?.label || 'Free';
 
   const isFreelancer = userSegment === 'freelancer';
   const profileCredits = resolveRemainingCredits(profile);

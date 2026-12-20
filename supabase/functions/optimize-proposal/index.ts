@@ -3,6 +3,7 @@ import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES, stripAiTone } from "../_shared/aiTone.ts";
+import { isOwnerEmail, verifiedEmail } from "../_shared/ownerIdentity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const owner = (user.email ?? "").trim().toLowerCase() === "kadiryagiz4411@gmail.com";
+    const owner = isOwnerEmail(verifiedEmail(user));
 
     // Check if user has Pro or Elite plan
     const { data: profile } = await supabase

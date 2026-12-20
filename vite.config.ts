@@ -41,9 +41,8 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''),
     'import.meta.env.NEXT_PUBLIC_SUPABASE_URL': JSON.stringify(process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''),
     'import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY': JSON.stringify(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''),
-    'import.meta.env.VITE_ADMIN_EMAIL':           JSON.stringify(process.env.VITE_ADMIN_EMAIL || process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'kadiryagiz4411@gmail.com'),
-    'import.meta.env.NEXT_PUBLIC_ADMIN_EMAIL':    JSON.stringify(process.env.NEXT_PUBLIC_ADMIN_EMAIL || process.env.VITE_ADMIN_EMAIL || 'kadiryagiz4411@gmail.com'),
-    'import.meta.env.VITE_EDGE_CV_FUNCTION':      JSON.stringify(process.env.VITE_EDGE_CV_FUNCTION     ?? 'sovereign'),
+    // UI-only owner hint (the server re-checks identity from OWNER_EMAILS). No address is hard-coded.
+    'import.meta.env.VITE_OWNER_EMAILS':          JSON.stringify(process.env.VITE_OWNER_EMAILS || process.env.OWNER_EMAILS || ''),
   },
   plugins: [
     react(),

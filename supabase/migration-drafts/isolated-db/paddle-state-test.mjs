@@ -97,6 +97,13 @@ const key = (sub, start, plan = 'pro', period = 'monthly') => `sub:${sub}:${star
   const u2 = await mkUser();
   const r2 = await setState(u2.id, 'canceled', 'sub_never', V(11));
   ok('state for a subscription that never granted anything is ignored', r2.result === 'not_current_subscription', JSON.stringify(r2));
+  // A paid profile that never stored its subscription id (older fulfillment) is not left entitled.
+  const u3 = await mkUser();
+  await su(`UPDATE public.profiles SET plan_type='pro', subscription_plan='pro', subscription_status='active', paddle_subscription_id=NULL WHERE user_id=$1`, [u3.id]);
+  const r3 = await setState(u3.id, 'canceled', 'sub_legacy', V(11));
+  const p3 = await profile(u3.id);
+  ok('a paid profile without a stored subscription id adopts it and the cancellation applies',
+    r3.result === 'updated' && p3.subscription_status === 'canceled' && p3.paddle_subscription_id === 'sub_legacy', JSON.stringify(r3));
 }
 
 // ── 4. app pause vs Paddle pause ─────────────────────────────────────────────

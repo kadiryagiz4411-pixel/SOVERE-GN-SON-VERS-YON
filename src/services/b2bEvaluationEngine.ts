@@ -153,6 +153,7 @@ export async function extractTextFromFile(file: File): Promise<string> {
     // Remove PDF control noise, keep readable lines
     return text
       .split("\n")
+      // eslint-disable-next-line no-control-regex -- drops lines made only of control characters on purpose
       .filter(line => line.trim().length > 3 && !/^[\x00-\x1f]*$/.test(line))
       .join("\n")
       .substring(0, 8000);

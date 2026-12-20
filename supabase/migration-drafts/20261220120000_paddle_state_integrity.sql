@@ -259,7 +259,8 @@ BEGIN
     RAISE EXCEPTION 'PROFILE_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
 
-  -- AppSumo lifetime accounts are never touched by a subscription webhook.
+  -- Legacy AppSumo lifetime accounts: is_appsumo_lifetime_profile() is false after 20261220130000, so this
+  -- branch is dead once that migration is applied. It is kept so this file stays valid on its own.
   IF public.is_appsumo_lifetime_profile(v_row) THEN
     RETURN jsonb_build_object('result', 'appsumo_skipped');
   END IF;
@@ -267,9 +268,16 @@ BEGIN
   -- Only the subscription this profile currently runs on may change its state. A late event for an
   -- older or different subscription (for example the one replaced by a new purchase) is ignored, and so
   -- is a state for a subscription that never granted anything here.
-  IF COALESCE(subscription_id_input, '') = ''
-     OR v_row.paddle_subscription_id IS NULL
-     OR v_row.paddle_subscription_id <> subscription_id_input THEN
+  IF COALESCE(subscription_id_input, '') = '' THEN
+    RETURN jsonb_build_object('result', 'not_current_subscription');
+  END IF;
+  IF v_row.paddle_subscription_id IS NULL THEN
+    -- A paid profile that never stored its subscription id (older fulfillment) adopts it here, so a
+    -- cancellation is never silently dropped for it. A profile that is not on a paid plan ignores it.
+    IF NOT (public.billing_is_paid_saas_plan(v_row.plan_type) OR public.billing_is_paid_saas_plan(v_row.subscription_plan)) THEN
+      RETURN jsonb_build_object('result', 'not_current_subscription');
+    END IF;
+  ELSIF v_row.paddle_subscription_id <> subscription_id_input THEN
     RETURN jsonb_build_object('result', 'not_current_subscription');
   END IF;
 
@@ -286,6 +294,10 @@ BEGIN
     subscription_status = status_input,
     paddle_subscription_status = status_input,
     paddle_subscription_version = COALESCE(version_input, paddle_subscription_version),
+    paddle_subscription_id = CASE
+      WHEN v_row.paddle_subscription_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.profiles o WHERE o.paddle_subscription_id = subscription_id_input AND o.id <> v_row.id)
+      THEN subscription_id_input ELSE paddle_subscription_id END,
     -- Remember an app pause that was already in place, so a later Paddle resume does not lift it.
     -- The alias trigger forces status 'paused' whenever is_account_paused is true, so it is only true here
     -- for a real pause; app_paused remembers an app pause (cleared when the subscription is canceled).
@@ -349,7 +361,9 @@ BEGIN
     ON CONFLICT (provider, grant_key) DO NOTHING
     RETURNING id INTO v_inserted;
 
-    IF current_period_input THEN
+    -- Only the delivery that records the marker changes access: a stale or repeated delivery (for example a
+    -- late refund after a won chargeback was restored) is not re-applied on top of newer state by a replay.
+    IF current_period_input AND v_inserted IS NOT NULL THEN
       -- A guest purchase that is still waiting to be claimed must not become claimable.
       IF COALESCE(subscription_id_input, '') <> '' THEN
         UPDATE public.pending_upgrades

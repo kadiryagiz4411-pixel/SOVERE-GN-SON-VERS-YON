@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Crown, RefreshCw, Zap } from 'lucide-react';
+import { Crown, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { PaywallKind } from '@/lib/paywall';
 
@@ -27,12 +27,6 @@ const COPY: Record<Exclude<PaywallKind, 'none'>, {
     body: 'Your plan has expired or payment did not go through. Renew to restore CV, proposal, and extension access.',
     cta: 'Renew Subscription',
     icon: RefreshCw,
-  },
-  lifetime_credits: {
-    title: 'Monthly credits reached',
-    body: 'Monthly credits reached. They refresh next month, or upgrade for more now.',
-    cta: 'Upgrade plan',
-    icon: Zap,
   },
 };
 
