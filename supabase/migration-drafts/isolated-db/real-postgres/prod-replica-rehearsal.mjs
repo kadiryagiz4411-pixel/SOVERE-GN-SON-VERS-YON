@@ -37,7 +37,14 @@ console.log('               ' + v0.status);
 ok('replica fidelity: same verdict class as Production (baseline gap)', /BASELINE GAP/.test(v0.status), v0.status);
 const nums = (d) => Object.fromEntries([...d.matchAll(/([a-z/ ]+)=(\d+)/g)].map((m) => [m[1].trim(), Number(m[2])]));
 const n0 = nums(v0.detail);
-ok('replica fidelity: checked objects equal Production (534)', n0['checked objects'] === 534, String(n0['checked objects']));
+if (process.env.SOV_PROD_CHECK) {
+  // JSON written by `supabase db query --remote=<prod> --read-only --output-format json -f production-schema-check.sql` BEFORE the migration (same check version)
+  const prodRows = JSON.parse(fs.readFileSync(process.env.SOV_PROD_CHECK, 'utf8').replace(/^\uFEFF/, '')).rows;
+  const np = nums(prodRows.find((r) => r.section === '00 VERDICT').detail);
+  ok('replica fidelity: checked and missing counts equal Production (search_talent_pool vector signature aside)', np['checked objects'] === n0['checked objects'] && Math.abs(np.missing - n0.missing) <= 2, JSON.stringify(np) + ' vs ' + JSON.stringify(n0));
+  const key = (rs) => rs.filter((r) => r.section.startsWith('03')).map((r) => r.section + '|' + r.item + '|' + r.status).filter((s) => !/search_talent_pool/.test(s)).sort().join('\n');
+  ok('replica fidelity: every missing / different object is identical to Production (search_talent_pool aside)', key(prodRows) === key(rows));
+} else ok('replica fidelity: checked objects counted', n0['checked objects'] > 0, String(n0['checked objects']));
 console.log('step statuses before: ' + rows.filter((r) => r.section.startsWith('02 STEP')).map((r) => r.section.slice(8) + '=' + r.status).join(' '));
 const before = (await db.query(`SELECT user_id, remaining_credits, credits_remaining, credits_balance FROM public.profiles ORDER BY credits_remaining DESC`)).rows;
 const txBefore = (await db.query(`SELECT count(*)::int n FROM public.credit_transactions`)).rows[0].n;

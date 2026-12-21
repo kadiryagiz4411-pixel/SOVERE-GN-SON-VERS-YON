@@ -19,7 +19,11 @@
 --         apply_credit_change / consume_credit, and by credit_admin_adjust;
 --       - by the trigger on profiles for every other change (monthly refill, Paddle grants, Single Pass, refunds,
 --         unattributed service writes). The function that makes the change names its reason through a function-level
---         setting (sovereign.credit_reason) so the row says why. Unnamed writers are recorded as 'balance_change'.
+--         setting so the row says why. Unnamed writers are recorded as 'balance_change'.
+--         The setting is application_name = 'sovereign:<reason>' (a standard parameter any role may attach to a function).
+--         A custom parameter (sovereign.credit_reason) was tried first and is refused on hosted Supabase: supautils only lets
+--         the postgres role ALTER FUNCTION ... SET parameters on its allow-list (SQLSTATE 42501, found by a rolled-back
+--         dry run on Production, 2026-12-21).
 --     Therefore for every user: sum(amount of unit 'credits' rows) = the credits balance, by construction, from the
 --     signup row onward. Anything before that is reported by credit_ledger_reconciliation(), never silently "fixed".
 --   * The ledger is immutable: UPDATE and DELETE raise. A correction is a new row (credit_admin_adjust).
@@ -132,7 +136,8 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_reason text := COALESCE(NULLIF(current_setting('sovereign.credit_reason', true), ''), '');
+  v_app    text := COALESCE(current_setting('application_name', true), '');
+  v_reason text := CASE WHEN v_app LIKE 'sovereign:%' THEN substr(v_app, 11) ELSE '' END;
   v_uid    uuid := COALESCE(NEW.user_id, NEW.id);
   v_delta  integer;
   v_type   text;
@@ -296,7 +301,7 @@ BEGIN
     ) AS m(name, reason) ON m.name = p.proname
     WHERE p.pronamespace = 'public'::regnamespace
   LOOP
-    EXECUTE format('ALTER FUNCTION %s SET sovereign.credit_reason = %L', r.sig, r.reason);
+    EXECUTE format('ALTER FUNCTION %s SET application_name = %L', r.sig, 'sovereign:' || r.reason);
   END LOOP;
 END $$;
 
@@ -313,7 +318,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-SET sovereign.credit_reason = 'explicit'
+SET application_name = 'sovereign:explicit'
 AS $$
 DECLARE
   v_row     public.profiles%ROWTYPE;
@@ -462,4 +467,4 @@ $fn$;
 --   DROP TRIGGER IF EXISTS zzz_profiles_credit_ledger ON public.profiles;
 --   DROP TRIGGER IF EXISTS ai_action_credit_rows_ins ON public.ai_action_ledger;
 --   DROP TRIGGER IF EXISTS ai_action_credit_rows_upd ON public.ai_action_ledger;
---   ALTER FUNCTION ... RESET sovereign.credit_reason;   -- for each function listed in section 6
+--   ALTER FUNCTION ... RESET application_name;   -- for each function listed in section 6

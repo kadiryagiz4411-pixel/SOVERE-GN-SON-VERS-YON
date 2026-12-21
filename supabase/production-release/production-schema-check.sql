@@ -1,6 +1,6 @@
 -- ============================================================================================================
 -- SOVEREIGN - PRODUCTION SCHEMA CHECK (read-only)          generated file: do not edit by hand
--- Regenerate: supabase/migration-drafts/isolated-db/real-postgres/build-schema-check.mjs   (expectation id 394029dd2424b10a)
+-- Regenerate: supabase/migration-drafts/isolated-db/real-postgres/build-schema-check.mjs   (expectation id 60c49808456cbf93)
 --
 -- WHERE TO RUN: Supabase Dashboard -> Production project -> SQL Editor -> New query -> paste ALL of this file -> Run.
 -- WHAT IT IS: ONE SELECT statement. It reads system catalogs (pg_class, pg_attribute, pg_proc, pg_policy, ...), the
@@ -449,7 +449,7 @@ expected(kind, name, step, first_step, detail) AS (VALUES
 ('function','list_org_invites()','H2','H2','218fcc73d75dccc18d2b9dd844326d3cD'),
 ('function','org_grant_b2b_access(_user_id uuid, _org_id uuid)','H2','H2','b242b16176684d99b449f6a0f8c82651D'),
 ('function','org_release_b2b_access(_user_id uuid, _org_id uuid)','H2','H2','3b67e9620ceee1c31336c51778693e91D'),
-('function','profiles_credit_ledger()','S14','S14','fea7622872840140cd66cd027e5aaff7D'),
+('function','profiles_credit_ledger()','S14','S14','311786d2f8d218a71b2c658ad9edac81D'),
 ('function','record_paddle_subscription_details(user_id_input uuid, subscription_id_input text, version_input timestamp with time zone, price_id_input text, product_id_input text, scheduled_action_input text, scheduled_at_input timestamp with time zone)','S13','S13','a9d0013420d820b7656592c077046920D'),
 ('function','redeem_appsumo_code(code_input text)','S2','BASE','7a02e3b646e70e3b550f6f1444e5bea5D'),
 ('function','redeem_org_license(_user_id uuid, _key text)','H2','BASE','bee8a7d80ad978cec0c8d1853971f5b6D'),
@@ -493,7 +493,10 @@ expected(kind, name, step, first_step, detail) AS (VALUES
 ('policy','batch_uploads.Org members read org batch uploads','H2','H2','5426edb1136f8a038f4f1ea4f8925a2f'),
 ('policy','batch_uploads.Users access own batch uploads','S0','BASE','2a68793e2da3b16fab4f6fbb7861c92e'),
 ('policy','client_decisions.Owners read client decisions','S11','BASE','03a2bc678b7f82040637bc7e4f246e86'),
+('policy','job_proposals.Users manage own job proposals','S0','BASE','46bd438d966238c57242ffb61e87f08e'),
 ('policy','share_links.Users manage own share links','S0','BASE','2a68793e2da3b16fab4f6fbb7861c92e'),
+('policy','sovereign_memory.Users manage own memory','S0','BASE','2a68793e2da3b16fab4f6fbb7861c92e'),
+('policy','workflow_events.Users manage own workflow events','S0','BASE','2a68793e2da3b16fab4f6fbb7861c92e'),
 ('table','affiliate_commissions','BASE','BASE',NULL),
 ('table','affiliate_partners','BASE','BASE',NULL),
 ('table','agency_knowledge_base','BASE','BASE',NULL),
