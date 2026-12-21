@@ -7,6 +7,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { asRecord, fetchPaddleTransaction } from '../_lib/paddle.js';
 import { readEntitlements } from '../_lib/billingFulfill.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 import { isInPastDueGrace, isLapsedStatus, pastDueGraceEndsAt } from '../_lib/subscriptionPolicy.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
@@ -109,7 +110,7 @@ async function handleRequest(req: Request): Promise<Response> {
       message: graceEndsAt ? 'Your last payment failed. Your plan stays active until the grace period ends; update your payment method.' : ready ? 'Your plan is active.' : lapsed ? 'Your subscription is not active.' : 'Activating your plan...',
     });
   } catch (err) {
-    console.error('[billing/status]', err);
+    console.error('[billing/status]', safeErrorMessage(err));
     return json({ activating: true, ready: false, message: 'Activating your plan...' }, 200);
   }
 }

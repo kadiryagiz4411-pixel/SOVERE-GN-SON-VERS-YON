@@ -9,6 +9,7 @@ import { ANNUAL_DISCOUNT_PERCENT } from "@/config/money";
 import { type BillingCycle, createCheckout } from "@/config/plans";
 import { CheckoutButton } from "@/components/checkout/CheckoutButton";
 import { PricingCard } from "./PricingCard";
+import { PaddleTotal } from "./PaddleTotal";
 import { usePlan } from "@/contexts/PlanContext";
 import { useSession } from "@/contexts/SessionContext";
 import { isOwnerEmail, isSuperAdminUser } from "@/lib/superadmin";
@@ -174,6 +175,7 @@ export function SinglePassBanner() {
             <span className="text-teal-400">Single Pass ${pass.priceMonthly}</span>
           </p>
           <p className="text-xs text-slate-500 mt-0.5 mb-2">{pass.description}</p>
+          <PaddleTotal planId="single_pass" isAnnual={false} isOneTime />
           <ul className="flex flex-wrap justify-center sm:justify-start gap-x-4 gap-y-1">
             {features.map((f, i) => (
               <li key={i} className="flex items-center gap-1.5 text-xs text-slate-400">

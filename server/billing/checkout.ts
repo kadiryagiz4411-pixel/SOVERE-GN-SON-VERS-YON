@@ -11,6 +11,7 @@ import { createPaddleCheckout, paddleApiKey, paddleConfigured, paddlePriceId } f
 import { paddleEnvironmentProblem } from '../_lib/paddleEnv.js';
 import { SINGLE_PASS_USD, planAmountCents } from '../_lib/money.js';
 import { validateCheckoutRequest } from '../_lib/checkoutRequest.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
@@ -55,7 +56,7 @@ async function callerIdentity(req: Request): Promise<{ userId?: string; email?: 
         }
       }
     } catch (err) {
-      console.error('[checkout] auth lookup failed', err);
+      console.error('[checkout] auth lookup failed', safeErrorMessage(err));
     }
   }
   // Guest checkout: ignore client-supplied user ids and emails. Paddle collects
@@ -140,7 +141,7 @@ async function handleRequest(req: Request): Promise<Response> {
         ...(isSinglePass(planId) ? { description: `Single Pass: one tailored CV and job match report. $${SINGLE_PASS_USD.toFixed(2)}, no subscription.` } : {}),
       });
     }
-    console.error('[checkout] Paddle failed', paddle.error);
+    console.error('[checkout] Paddle failed', safeErrorMessage(paddle.error));
     return json({
       error: paddle.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
       fallbackUrl: `${origin}/pricing`,
@@ -148,7 +149,7 @@ async function handleRequest(req: Request): Promise<Response> {
       bankTransfer: true,
     }, 502);
   } catch (err: unknown) {
-    console.error('Checkout handler exception:', err);
+    console.error('Checkout handler exception:', safeErrorMessage(err));
     return json({
       error: 'Could not start checkout. Please try again or email ' + SUPPORT_EMAIL + ' for a manual invoice.',
       fallbackUrl: '/pricing',

@@ -1,6 +1,7 @@
 import { env, firstEnv } from './env.js';
 import type { BillingPeriod, PlanTier } from './billingTypes.js';
 import { subscriptionGrantKey } from './planCredits.js';
+import { safeErrorMessage } from './safeLog.js';
 
 /**
  * Supabase writes for billing webhooks. Every call throws BillingWriteError on
@@ -332,7 +333,7 @@ export async function recordSubscriptionDetails(opts: {
     const result = String(asObject(res.json).result || '');
     return result === 'recorded' || result === 'stale' || result === 'not_current_subscription' ? result : 'skipped';
   } catch (err) {
-    console.warn('[billing] subscription details not recorded', err instanceof Error ? err.message : err);
+    console.warn('[billing] subscription details not recorded', safeErrorMessage(err));
     return 'skipped';
   }
 }

@@ -7,6 +7,7 @@ import {
 } from "@/config/pricing";
 import { createCheckout, type BillingCycle, type CheckoutPlanId } from "@/config/plans";
 import { sanitizeCheckoutUrl } from "@/lib/checkout";
+import { PaddleTotal } from "./PaddleTotal";
 
 interface PricingCardProps {
   tier: PricingTier;
@@ -173,6 +174,7 @@ export function PricingCard({
           )}
           {!tier.isOneTime && !isAnnual && <span className="text-slate-600"> · cancel anytime</span>}
         </p>
+        <PaddleTotal planId={tier.id} isAnnual={isAnnual} isOneTime={tier.isOneTime} />
       </div>
 
       {annualBadge && (

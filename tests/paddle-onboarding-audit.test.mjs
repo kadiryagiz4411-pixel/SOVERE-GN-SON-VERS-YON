@@ -21,7 +21,9 @@ describe('02 pricing page and checkout', () => {
 
   test('the browser only opens a transaction the server created and never grants access itself', () => {
     const client = read('src/lib/paddleClient.ts');
-    assert.match(client, /paddle\.Checkout\.open\(\{ transactionId \}\)/);
+    // The overlay is opened with the server-created transaction id (plus display settings and a prefill e-mail only).
+    assert.match(client, /paddle\.Checkout\.open\(checkoutOptions\(transactionId/);
+    assert.match(client, /transactionId,\s*\n\s*settings:/);
     assert.ok(!/priceId|items:/.test(client), 'the client must not send price ids or items');
     assert.ok(!/supabase|\.rpc\(|credits|entitle/i.test(client), 'checkout.completed must only redirect');
   });

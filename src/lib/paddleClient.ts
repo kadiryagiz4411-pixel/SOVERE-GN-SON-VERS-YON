@@ -58,7 +58,8 @@ function loadPaddle(): Promise<Paddle | undefined> | null {
         if (event?.name === 'checkout.completed') {
           const txn = String((event.data as { transaction_id?: string } | undefined)?.transaction_id || '');
           const query = txn ? `&checkout_id=${encodeURIComponent(txn)}` : '';
-          window.location.assign(`/dashboard?payment=success${query}`);
+          // Only a completed checkout redirects: opening the overlay never does.
+          window.location.assign(`/welcome?payment=success${query}`);
         }
       },
     }).catch((err) => {
@@ -69,14 +70,30 @@ function loadPaddle(): Promise<Paddle | undefined> | null {
   return paddlePromise;
 }
 
-export async function openPaddleCheckout(opts: { transactionId?: string | null }): Promise<boolean> {
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Checkout.open options. The transaction (items, price, custom data) was created by the server, so the
+ * overlay shows exactly the selected price. The e-mail comes from the signed-in session only, as a convenience
+ * prefill; no access is ever derived from it (the webhook trusts the server-written custom_data).
+ */
+export function checkoutOptions(transactionId: string, email?: string | null) {
+  const clean = String(email || '').trim();
+  return {
+    transactionId,
+    settings: { displayMode: 'overlay' as const, variant: 'one-page' as const },
+    ...(EMAIL.test(clean) ? { customer: { email: clean } } : {}),
+  };
+}
+
+export async function openPaddleCheckout(opts: { transactionId?: string | null; email?: string | null }): Promise<boolean> {
   const transactionId = String(opts.transactionId || '').trim();
   if (!isPaddleTransactionId(transactionId)) return false;
   const pending = loadPaddle();
   if (!pending) return false;
   const paddle = await pending;
   if (!paddle) return false;
-  paddle.Checkout.open({ transactionId });
+  paddle.Checkout.open(checkoutOptions(transactionId, opts.email));
   return true;
 }
 
@@ -89,6 +106,6 @@ export async function openPaddleCheckoutFromUrl(search: string): Promise<boolean
   const paddle = await pending;
   if (!paddle) return false;
   await new Promise((resolve) => setTimeout(resolve, AUTO_OPEN_GRACE_MS));
-  if (!checkoutLoaded) paddle.Checkout.open({ transactionId });
+  if (!checkoutLoaded) paddle.Checkout.open(checkoutOptions(transactionId));
   return true;
 }

@@ -25,27 +25,39 @@ export type PaddleEnvCheck = { ok: boolean; env?: PaddleEnvName; reason?: string
 const SANDBOX_KEY_PREFIX = 'pdl_sdbx_';
 const LIVE_KEY_PREFIX = 'pdl_live_';
 
-function declared(): string[] {
-  const values = new Set<string>();
-  for (const key of ['PADDLE_ENV', 'PADDLE_ENVIRONMENT', 'VITE_PADDLE_ENV']) {
+const ENV_NAMES = ['PADDLE_ENV', 'PADDLE_ENVIRONMENT', 'VITE_PADDLE_ENV'] as const;
+
+/** A value that was pasted with quotes, spaces, line breaks or a whole `KEY=value` line is malformed. */
+export function looksMalformed(value: string): boolean {
+  return /[\s"'`=]/.test(value);
+}
+
+function declared(): Array<[name: string, value: string]> {
+  const out: Array<[string, string]> = [];
+  for (const key of ENV_NAMES) {
     const value = firstEnv(key).trim().toLowerCase();
-    if (value) values.add(value);
+    if (value) out.push([key, value]);
   }
-  return [...values];
+  return out;
 }
 
 export function checkPaddleEnvironment(): PaddleEnvCheck {
-  const values = declared();
-  if (values.length === 0) {
+  const entries = declared();
+  if (entries.length === 0) {
     return { ok: false, reason: 'PADDLE_ENV is not set (expected "sandbox" or "production")' };
   }
+  // Names are safe to report; values are never included, only whether their shape is wrong.
+  for (const [name, value] of entries) {
+    if (value !== 'sandbox' && value !== 'production') {
+      const hint = looksMalformed(value) ? ' (it contains quotes, spaces, "=" or pasted text: store only the word)' : '';
+      return { ok: false, reason: `${name} must be exactly "sandbox" or "production"${hint}` };
+    }
+  }
+  const values = [...new Set(entries.map(([, value]) => value))];
   if (values.length > 1) {
     return { ok: false, reason: 'PADDLE_ENV, PADDLE_ENVIRONMENT and VITE_PADDLE_ENV disagree' };
   }
   const value = values[0];
-  if (value !== 'sandbox' && value !== 'production') {
-    return { ok: false, reason: 'PADDLE_ENV must be "sandbox" or "production"' };
-  }
 
   const platform = firstEnv('VERCEL_ENV').trim().toLowerCase();
   if (platform && platform !== 'production' && value !== 'sandbox') {
@@ -53,13 +65,16 @@ export function checkPaddleEnvironment(): PaddleEnvCheck {
   }
 
   const key = firstEnv('PADDLE_API_KEY', 'PADDLE_API_TOKEN').trim();
+  if (key && looksMalformed(key)) {
+    return { ok: false, reason: 'PADDLE_API_KEY contains quotes, spaces, "=" or pasted text: store only the key itself' };
+  }
   if (key.startsWith(SANDBOX_KEY_PREFIX) && value !== 'sandbox') {
     return { ok: false, reason: 'a sandbox Paddle API key is configured for the production environment' };
   }
   if (key.startsWith(LIVE_KEY_PREFIX) && value !== 'production') {
     return { ok: false, reason: 'a live Paddle API key is configured for the sandbox environment' };
   }
-  return { ok: true, env: value };
+  return { ok: true, env: value as PaddleEnvName };
 }
 
 /** Why the Paddle configuration is refused, or null when it is usable. */

@@ -252,6 +252,7 @@ const AppRoutes = () => (
       <Route path="/refund" element={<Refund />} />
       <Route path="/contact" element={<Contact />} />
       <Route path="/upgrade-success" element={<UpgradeSuccess />} />
+      <Route path="/welcome" element={<UpgradeSuccess />} />
       <Route path="/elite-activated" element={<EliteActivated />} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
       <Route path="/install" element={<><SEOHead title="Install the Sovereign app | Sovereign" description="How to install Sovereign as an app on your device and use the browser extension." canonical="https://sovereignapp.pro/install" /><Install /></>} />

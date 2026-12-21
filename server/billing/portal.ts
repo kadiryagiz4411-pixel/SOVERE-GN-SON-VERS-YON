@@ -7,6 +7,7 @@ import { SUPPORT_EMAIL } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv, missingNames } from '../_lib/env.js';
 import { createPaddlePortalUrl, paddleConfigured } from '../_lib/paddle.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -66,7 +67,7 @@ async function handleRequest(req: Request): Promise<Response> {
   try {
     return await openPortal(req);
   } catch (err) {
-    console.error('[portal] upstream failure', err instanceof Error ? err.message : err);
+    console.error('[portal] upstream failure', safeErrorMessage(err));
     return json({ error: 'Could not open the billing portal. Email ' + SUPPORT_EMAIL + ' and we will send a management link.', supportEmail: SUPPORT_EMAIL }, 502);
   }
 }

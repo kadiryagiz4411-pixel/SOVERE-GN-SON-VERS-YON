@@ -117,7 +117,7 @@ describe('Paddle and OAuth', () => {
     for (const rel of ['server/billing/checkout.ts', 'server/_lib/paddle.ts', 'server/billing/portal.ts']) {
       assert.doesNotMatch(read(rel), /success_?url|return_?url|cancel_?url/i, rel);
     }
-    assert.match(read('src/lib/paddleClient.ts'), /window\.location\.assign\(`\/dashboard\?payment=success/);
+    assert.match(read('src/lib/paddleClient.ts'), /window\.location\.assign\(`\/welcome\?payment=success/);
   });
 
   test('the release guide names the apex webhook and Default payment link', () => {

@@ -43,6 +43,7 @@ import {
 } from '../_lib/billingFulfill.js';
 import { subscriptionGrantKey } from '../_lib/planCredits.js';
 import { PAST_DUE_GRACE_DAYS } from '../_lib/subscriptionPolicy.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -409,7 +410,7 @@ async function handlePaddleWebhook(req: Request, rawBody: string): Promise<Respo
     await recordBillingEvent({ provider: PROVIDER, eventId, eventType: type, userId: outcome.userId, email: outcome.email });
     return json({ received: true, event: type, eventId, ...summary });
   } catch (err) {
-    console.error('[paddle webhook] processing failed', type, eventId, err instanceof Error ? err.message : err);
+    console.error('[paddle webhook] processing failed', type, eventId, safeErrorMessage(err));
     return json({ error: 'Webhook processing failed', eventId }, 500);
   }
 }
@@ -422,7 +423,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const rawBody = await req.text();
     return await handlePaddleWebhook(req, rawBody);
   } catch (err: unknown) {
-    console.error('Webhook processing error:', err);
+    console.error('Webhook processing error:', safeErrorMessage(err));
     return json({ error: 'Webhook processing error' }, 500);
   }
 }

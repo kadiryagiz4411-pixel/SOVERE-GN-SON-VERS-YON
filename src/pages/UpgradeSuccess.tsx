@@ -8,9 +8,9 @@ import { pollBillingActivation } from '@/lib/billing/pollActivation';
 const UpgradeSuccess = () => {
   const [searchParams] = useSearchParams();
   const { session, refreshCredits } = useSession();
-  const plan = searchParams.get('plan') || searchParams.get('kind') || 'single_pass';
+  const plan = searchParams.get('plan') || searchParams.get('kind') || '';
   const checkoutId = searchParams.get('checkout_id') || searchParams.get('checkoutId') || '';
-  const [message, setMessage] = useState('Activating your pass...');
+  const [message, setMessage] = useState('Activating your plan...');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -19,12 +19,12 @@ const UpgradeSuccess = () => {
       accessToken: session?.access_token,
       checkoutId,
       onTick: (status) => {
-        if (!cancelled) setMessage(status.message || 'Activating your pass...');
+        if (!cancelled) setMessage(status.message || 'Activating your plan...');
       },
     }).then((status) => {
       if (cancelled) return;
       setReady(Boolean(status.ready));
-      setMessage(status.ready ? 'Your pass is active.' : (status.message || 'Payment received. Your pass will appear shortly.'));
+      setMessage(status.ready ? 'Your plan is active.' : (status.message || 'Payment received. Your plan will appear shortly.'));
       if (status.ready) void refreshCredits();
     });
     return () => { cancelled = true; };
@@ -34,7 +34,8 @@ const UpgradeSuccess = () => {
     : plan === 'pro' ? 'Pro'
     : plan === 'standard' ? 'Standard'
     : plan === 'enterprise' ? 'Enterprise'
-    : 'Single Pass';
+    : plan === 'single_pass' ? 'Single Pass'
+    : '';
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -50,7 +51,7 @@ const UpgradeSuccess = () => {
             <div className="flex items-center justify-center gap-2 mb-2">
               <PartyPopper className="w-6 h-6 text-primary" />
               <h1 className="text-2xl font-bold text-foreground">
-                {ready ? `Welcome to Sovereign ${planName}` : 'Activating your pass...'}
+                {ready ? `Welcome to Sovereign${planName ? ` ${planName}` : ''}` : 'Activating your plan...'}
               </h1>
             </div>
             <p className="text-muted-foreground mb-6">{message}</p>

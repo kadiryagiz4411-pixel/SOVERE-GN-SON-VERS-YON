@@ -7,6 +7,7 @@ import { firstEnv } from './env.js';
 import { LEGACY_PLAN_PRICES_CENTS, PLAN_PRICES_CENTS, SINGLE_PASS_CENTS } from './money.js';
 import type { BillingPeriod, PlanTier, TierConfig } from './billingTypes.js';
 import { checkPaddleEnvironment, paddleEnvironmentProblem } from './paddleEnv.js';
+import { safeErrorMessage } from './safeLog.js';
 
 export function paddleApiKey(): string {
   return firstEnv('PADDLE_API_KEY', 'PADDLE_API_TOKEN');
@@ -207,10 +208,26 @@ export async function createPaddleCheckout(opts: {
   if (!result.ok || !url) {
     const err = asRecord(result.data.error);
     const detail = String(err.detail || err.message || result.data.error || 'Paddle checkout failed');
-    console.error('[paddle] checkout failed', result.status, detail);
+    console.error('[paddle] checkout failed', result.status, safeErrorMessage(detail));
     return { error: detail };
   }
   return { url, id, priceId: opts.priceId };
+}
+
+/**
+ * Paddle price preview for one Price ID (POST /pricing-preview). Returns Paddle's own data (currency and
+ * line items with formatted_totals) or null. The location is either a country code or the visitor's IP.
+ */
+export async function paddlePreviewRequest(
+  priceId: string,
+  where: { countryCode: string } | { ip: string },
+): Promise<Record<string, unknown> | null> {
+  if (!priceId || !paddleConfigured()) return null;
+  const body: Record<string, unknown> = { items: [{ price_id: priceId, quantity: 1 }] };
+  if ('countryCode' in where) body.address = { country_code: where.countryCode };
+  else body.customer_ip_address = where.ip;
+  const result = await paddleFetch('/pricing-preview', { method: 'POST', body: JSON.stringify(body) });
+  return result.ok ? asRecord(result.data.data) : null;
 }
 
 export async function fetchPaddleTransaction(transactionId: string): Promise<Record<string, unknown> | null> {

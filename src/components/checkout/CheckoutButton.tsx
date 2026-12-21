@@ -86,6 +86,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         .then(async (checkout) => {
           const opened = await openPaddleCheckout({
             transactionId: checkout.transactionId,
+            email: user?.email,
           }).catch(() => false);
           if (!opened) open(checkout.url);
         })
