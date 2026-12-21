@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { cn } from '@/lib/utils';
 import { singlePassLabel } from '@/config/money';
+import { SELLER_PROFILE } from '@/config/legal';
+import { openCookieSettings } from '@/lib/cookieConsent';
 
 interface FooterProps {
   /** Slim bar for dashboard / app chrome. Marketing pages use the full bar. */
@@ -49,6 +51,9 @@ export const Footer = ({ compact = false }: FooterProps) => {
               {item.label}
             </Link>
           ))}
+          <button type="button" onClick={openCookieSettings} className={navLinkClass}>
+            Cookie settings
+          </button>
         </nav>
 
         <p className="font-mono text-[10px] tracking-[0.12em] text-zinc-600">
@@ -57,12 +62,20 @@ export const Footer = ({ compact = false }: FooterProps) => {
       </div>
 
       {!compact && (
-        <p className="px-4 pb-5 text-center font-mono text-[10px] leading-relaxed tracking-[0.08em] text-zinc-600">
-          {singlePassLabel()} and subscriptions are digital services. Orders are processed by Paddle.com, our Merchant of Record.{' '}
-          <Link to="/refund" className="text-zinc-500 hover:text-amber-400/80 transition-colors">
-            Refund Policy
-          </Link>
-        </p>
+        <>
+          <p className="px-4 pb-2 text-center font-mono text-[10px] leading-relaxed tracking-[0.08em] text-zinc-600">
+            Sovereign is operated and sold by {SELLER_PROFILE.legalName}, an individual seller.{' '}
+            <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-zinc-500 hover:text-amber-400/80 transition-colors">
+              {SELLER_PROFILE.supportEmail}
+            </a>
+          </p>
+          <p className="px-4 pb-5 text-center font-mono text-[10px] leading-relaxed tracking-[0.08em] text-zinc-600">
+            {singlePassLabel()} and subscriptions are digital services. Orders are processed by Paddle.com, our Merchant of Record.{' '}
+            <Link to="/refund" className="text-zinc-500 hover:text-amber-400/80 transition-colors">
+              Refund Policy
+            </Link>
+          </p>
+        </>
       )}
     </footer>
   );

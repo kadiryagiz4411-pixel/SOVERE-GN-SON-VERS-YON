@@ -1,0 +1,164 @@
+/**
+ * Paddle domain / account review readiness (static source scan; no network, no database, no payments).
+ * Sources: Paddle Domain Review help page, Paddle MSA clauses 9.2 and 11.1(xix), Paddle seller handbook.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
+
+const money = read('src/config/money.ts');
+const html = read('index.html');
+
+describe('crawler-visible product summary (index.html noscript)', () => {
+  const noscript = html.slice(html.indexOf('<noscript>\r\n      <main') >= 0 ? html.indexOf('<noscript>\r\n      <main') : html.indexOf('<noscript>\n      <main'));
+
+  test('describes the product, lists every plan price and links the legal pages', () => {
+    assert.ok(noscript.includes('Sovereign is an AI-powered web application'));
+    for (const text of ['$8.99', '$82.91', '$16.99', '$152.91', '$43.99', '$395.91', '$178.99', '$1,610.91', '$1.99']) {
+      assert.ok(noscript.includes(text), `${text} missing from the noscript summary`);
+    }
+    for (const href of ['/pricing', '/terms', '/privacy', '/refund', '/contact']) {
+      assert.ok(noscript.includes(`href="${href}"`), `${href} link missing`);
+    }
+    assert.ok(noscript.includes('Paddle.com, the Merchant of Record'));
+    assert.ok(noscript.includes('Kadir Yağız'));
+  });
+
+  test('noscript prices equal the configured prices (cents in money.ts)', () => {
+    const cents = (re) => Number(new RegExp(re).exec(money)?.[1]);
+    const usd = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const expected = [
+      usd(cents('single_pass: \\{ oneTime: (\\d+)')),
+      usd(cents('standard: \\{ monthly: (\\d+)')), usd(cents('standard: \\{ monthly: \\d+, annual: (\\d+)')),
+      usd(cents('pro: \\{ monthly: (\\d+)')), usd(cents('pro: \\{ monthly: \\d+, annual: (\\d+)')),
+      usd(cents('elite: \\{ monthly: (\\d+)')), usd(cents('elite: \\{ monthly: \\d+, annual: (\\d+)')),
+      usd(cents('enterprise: \\{ monthly: (\\d+)')), usd(cents('enterprise: \\{ monthly: \\d+, annual: (\\d+)')),
+    ];
+    for (const price of expected) assert.ok(noscript.includes(price), `${price} not in noscript summary`);
+  });
+
+  test('structured data names the individual seller and never an invented company', () => {
+    const ld = html.slice(html.indexOf('application/ld+json'));
+    assert.match(ld, /"@type": "Person"/);
+    assert.match(ld, /"name": "Kadir Yağız"/);
+    assert.equal(/Sovereign AI/.test(ld), false);
+  });
+});
+
+describe('consent for Google tags', () => {
+  test('Consent Mode defaults to denied before any tag configuration runs', () => {
+    const consentAt = html.indexOf("gtag('consent', 'default'");
+    const configAt = html.indexOf("gtag('config', 'AW-");
+    assert.ok(consentAt > 0 && configAt > consentAt);
+    for (const key of ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization']) {
+      assert.match(html.slice(consentAt, configAt), new RegExp(`${key}: 'denied'`));
+    }
+  });
+
+  test('stored choice key is identical in index.html and the app', () => {
+    const lib = read('src/lib/cookieConsent.ts');
+    const key = /CONSENT_STORAGE_KEY = '([^']+)'/.exec(lib)[1];
+    assert.ok(html.includes(`localStorage.getItem('${key}') === 'granted'`));
+  });
+
+  test('banner is mounted, offers Accept and Reject, and the footer can reopen it', () => {
+    assert.match(read('src/App.tsx'), /<CookieConsent \/>/);
+    const banner = read('src/components/CookieConsent.tsx');
+    assert.match(banner, /choose\('granted'\)/);
+    assert.match(banner, /choose\('denied'\)/);
+    assert.match(read('src/components/Footer.tsx'), /openCookieSettings/);
+  });
+});
+
+describe('usage-allowance disclosures (Paddle MSA 9.2 and 11.1(xix))', () => {
+  const pricing = read('src/config/pricing.ts');
+  const terms = read('src/pages/Terms.tsx');
+
+  test('credits are described as having no cash value and being non-transferable, on the pricing page and in the Terms', () => {
+    assert.match(pricing, /CREDIT_TERMS_NOTE =\s*"Credits are a usage allowance for Sovereign only: they have no cash value/);
+    assert.match(read('src/components/pricing/PricingTable.tsx'), /CREDIT_TERMS_NOTE/);
+    assert.match(terms, /no cash value/);
+    assert.match(terms, /cannot be transferred/);
+    assert.match(terms, /When your credits are used up/);
+    assert.match(terms, /never charged for usage beyond/);
+  });
+
+  test('credits are never given a monetary value on public pages', () => {
+    for (const file of ['src/config/pricing.ts', 'src/pages/Terms.tsx', 'src/pages/Refund.tsx', 'index.html']) {
+      assert.equal(/\$\s?\d+(\.\d+)?\s*(per|\/|a)\s*credit/i.test(read(file)), false, file);
+      assert.equal(/credits? (is|are) worth/i.test(read(file)), false, file);
+    }
+  });
+
+  test('Terms keep Paddle as reseller without claiming Paddle takes over the seller\'s obligations', () => {
+    assert.match(terms, /MERCHANT_OF_RECORD_STATEMENT/);
+    assert.match(terms, /remains responsible for the software/);
+    assert.equal(/Paddle (assumes|takes over|is responsible for) (all|every)/i.test(terms), false);
+  });
+});
+
+describe('pre-checkout disclosure', () => {
+  test('the consent dialog states renewal and the one-time Single Pass before the Paddle step', () => {
+    const dialog = read('src/components/checkout/CheckoutConsentDialog.tsx');
+    assert.match(dialog, /Subscriptions renew automatically until you cancel/);
+    assert.match(dialog, /Single Pass is a one-time payment/);
+    assert.match(dialog, /plan, price, currency and billing period/);
+  });
+});
+
+describe('employer-facing outputs are disclosed as advisory (Paddle AUP: automated decision-making about people)', () => {
+  test('Terms say outputs are not decisions and that Sovereign does not hire or reject anyone', () => {
+    const terms = read('src/pages/Terms.tsx');
+    assert.match(terms, /Employer and agency tools/);
+    assert.match(terms, /They are not decisions/);
+    assert.match(terms, /does not hire, reject or screen anyone on its own/);
+    assert.match(read('src/pages/Privacy.tsx'), /Sovereign does not make decisions about you/);
+  });
+
+  test('the real feature is not hidden: the candidate verdict function still exists and is described, not renamed', () => {
+    const fn = read('supabase/functions/b2b-evaluate-cv/index.ts');
+    assert.match(fn, /hiring_verdict/);
+    assert.match(read('src/pages/Terms.tsx'), /hire recommendation labels/);
+  });
+});
+
+describe('retention wording states verified behavior and invents no period', () => {
+  const legal = read('src/config/legal.ts');
+  const privacy = read('src/pages/Privacy.tsx');
+
+  test('RETENTION_PROFILE stays empty (owner decision) while RETENTION_BEHAVIOR carries no numeric period', () => {
+    for (const key of ['accountData', 'uploadedDocuments', 'applicationData', 'billingRecords']) {
+      assert.match(legal, new RegExp(`${key}: ''`));
+    }
+    const behavior = legal.slice(legal.indexOf('export const RETENTION_BEHAVIOR'), legal.indexOf('export const OWNER_INPUT_PREFIX'));
+    assert.equal(/\b\d+\s*(days?|months?|years?)\b/i.test(behavior), false);
+    assert.match(behavior, /No automatic deletion schedule is configured/);
+  });
+
+  test('the privacy page no longer renders an owner-input placeholder for retention', () => {
+    assert.equal(/retention period for/.test(privacy), false);
+    assert.match(read('src/components/legal/LegalPage.tsx'), /RETENTION_BEHAVIOR\[field\]/);
+  });
+
+  test('businessAddress stays an owner-only field with a visible gate, never filled with invented data', () => {
+    assert.match(legal, /businessAddress: ''/);
+    assert.match(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
+  });
+});
+
+describe('discoverability', () => {
+  test('sitemap lists the contact page', () => {
+    assert.match(read('public/sitemap.xml'), /https:\/\/sovereignapp\.pro\/contact/);
+  });
+
+  test('footer shows the seller identity and the Merchant of Record line', () => {
+    const footer = read('src/components/Footer.tsx');
+    assert.match(footer, /operated and sold by \{SELLER_PROFILE\.legalName\}/);
+    assert.match(footer, /Paddle\.com, our Merchant of Record/);
+  });
+});

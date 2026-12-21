@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Release gate for Paddle review: the public legal pages must not show "OWNER INPUT REQUIRED" placeholders.
+ * Retention periods are optional overrides: the Privacy Policy states the verified current behavior (RETENTION_BEHAVIOR) when they are empty.
  * Reads src/config/legal.ts as text (no TypeScript runtime needed) and lists every required field that is still empty.
  *   node scripts/checkLegalReadiness.mjs      exit 1 while any required field is empty
  */
@@ -10,16 +11,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REQUIRED_SELLER = ['legalName', 'businessAddress', 'supportPhone', 'contactEmail', 'supportEmail', 'legalEmail', 'privacyEmail'];
-const REQUIRED_RETENTION = ['accountData', 'uploadedDocuments', 'applicationData', 'billingRecords'];
 
 export function emptyLegalFields(source) {
   const block = (name) => new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const;`).exec(source)?.[1] ?? '';
   const value = (body, key) => new RegExp(`\\b${key}:\\s*(['"\`])([\\s\\S]*?)\\1`).exec(body)?.[2];
   const missing = [];
   const seller = block('SELLER_PROFILE');
-  const retention = block('RETENTION_PROFILE');
   for (const k of REQUIRED_SELLER) if (!String(value(seller, k) ?? '').trim()) missing.push(`SELLER_PROFILE.${k}`);
-  for (const k of REQUIRED_RETENTION) if (!String(value(retention, k) ?? '').trim()) missing.push(`RETENTION_PROFILE.${k}`);
   return missing;
 }
 

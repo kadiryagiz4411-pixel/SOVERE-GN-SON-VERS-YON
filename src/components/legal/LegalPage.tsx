@@ -4,6 +4,7 @@ import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import {
   LEGAL_LAST_UPDATED,
+  RETENTION_BEHAVIOR,
   RETENTION_PROFILE,
   SELLER_PROFILE,
   isPlaceholder,
@@ -75,8 +76,13 @@ export function ConfigValue({ value, label }: { value: string; label: string }) 
   return <span>{text}</span>;
 }
 
-export function RetentionValue({ field, label }: { field: keyof typeof RETENTION_PROFILE; label: string }) {
-  return <ConfigValue value={RETENTION_PROFILE[field]} label={label} />;
+/**
+ * Owner-confirmed period when set, otherwise the verified description of what the
+ * application does today. Never renders an invented period or a placeholder.
+ */
+export function RetentionValue({ field }: { field: keyof typeof RETENTION_PROFILE; label?: string }) {
+  const configured = RETENTION_PROFILE[field].trim();
+  return <span>{configured || RETENTION_BEHAVIOR[field]}</span>;
 }
 
 /** Seller identity block shared by the Terms, Privacy and Contact pages. */
@@ -99,6 +105,12 @@ export function SellerIdentityBlock() {
       </dd>
       <dt className="font-medium text-white">Support telephone</dt>
       <dd><ConfigValue value={SELLER_PROFILE.supportPhone} label="customer support telephone number" /></dd>
+      {SELLER_PROFILE.supportHours.trim() ? (
+        <>
+          <dt className="font-medium text-white">Support hours</dt>
+          <dd>{SELLER_PROFILE.supportHours}</dd>
+        </>
+      ) : null}
     </dl>
   );
 }

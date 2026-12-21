@@ -29,6 +29,9 @@ export default function TermsOfServicePage() {
           <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>{' '}
           for how to request a refund.
         </p>
+        <p>
+          Paddle is the reseller for payments, taxes, invoices and refund requests. It does not operate the Sovereign software: the seller named above remains responsible for the software, its content and availability, product support, and for complying with the laws that apply to the seller.
+        </p>
       </LegalSection>
 
       <LegalSection title="4. User Responsibilities and Acceptable Use">
@@ -55,7 +58,14 @@ export default function TermsOfServicePage() {
             <strong className="text-white">Automatic renewal.</strong> Subscriptions renew automatically at the end of each billing period (monthly or annual) at the then-current price shown at checkout, until you cancel.
           </li>
           <li>
-            <strong className="text-white">Credits.</strong> Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise) credits per month. Each AI action uses 20 credits. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.
+            <strong className="text-white">Credits.</strong> Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise / Agency) credits per month. Each AI action uses 20 credits. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.
+          </li>
+          <li>
+            <strong className="text-white">What credits are.</strong> Credits are a usage allowance for Sovereign only. They have no cash value, are not priced or sold separately, cannot be redeemed for money (other than a refund of the payment through Paddle), cannot be transferred to another person or account, and can be used only for Sovereign's AI actions. When your credits are used up, AI actions are paused until your next allocation, until you upgrade your plan from the Pricing page, or until you buy a Single Pass. You are never charged for usage beyond the plan or pass you bought.
+          </li>
+          <li>
+            <strong className="text-white">Changing plans.</strong> You can upgrade from the Pricing page. To downgrade or change between monthly and annual billing, email us at{' '}
+            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>.
           </li>
           <li>
             <strong className="text-white">Cancellation.</strong> You can cancel at any time to stop future renewals. Cancel from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or by emailing{' '}
@@ -78,6 +88,9 @@ export default function TermsOfServicePage() {
       <LegalSection title="7. Generated outputs. Not professional advice">
         <p>
           Evaluations, ATS scores, fit scores, rankings, and cover letters are assistive outputs generated with AI. They are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
+        </p>
+        <p>
+          Employer and agency tools (Enterprise / Agency plan). If you upload other people's CVs, the scores, rankings, hire recommendation labels and authenticity-risk indicators are advisory outputs produced by AI from the documents you provide. They are not decisions, and they can be wrong or biased. Sovereign does not hire, reject or screen anyone on its own: any approve, reject or shortlist action is taken by you, and you must review each candidate yourself before relying on an output. You are responsible for having a lawful basis and giving candidates any required notice, and for complying with employment, anti-discrimination, data-protection and AI laws that apply to you, including rules on automated decision-making.
         </p>
       </LegalSection>
 

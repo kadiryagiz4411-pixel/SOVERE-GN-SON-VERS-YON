@@ -35,6 +35,9 @@ export default function PrivacyPolicyPage() {
         <p>
           We do not sell, rent, or share candidate documents or hiring data with data brokers. AI outputs are assistive and may contain errors; review them before use.
         </p>
+        <p>
+          Sovereign does not make decisions about you. If you upload your own CV, the scores and suggestions are estimates shown to you to improve your own application. If an employer or agency uploads candidate documents with the Enterprise / Agency tools, the scores, rankings and recommendation labels are advisory outputs for that user; the user, not Sovereign, decides what to do with them and is responsible for informing candidates and for having a lawful basis (see the Terms of Service, section 7).
+        </p>
       </LegalSection>
 
       <LegalSection title="4. Browser Extension">
@@ -72,7 +75,7 @@ export default function PrivacyPolicyPage() {
           We use cookies and local storage for session management (Supabase Auth), guest quota tracking, language preferences, and billing return after checkout.
         </p>
         <p>
-          Our site also loads Google Tag Manager and a Google Ads tag, which may set cookies or use similar identifiers to measure site usage and advertising conversions. We do not sell cookie identifiers. You can block or delete these cookies in your browser settings or with a privacy extension.
+          Our site also loads Google Tag Manager and a Google Ads tag, which may set cookies or use similar identifiers to measure site usage and advertising conversions. These are optional: until you choose "Accept" in the cookie notice, Google Consent Mode keeps analytics and advertising storage denied, and if you choose "Reject" it stays denied. You can change your choice at any time with the "Cookie settings" link in the footer. We do not sell cookie identifiers. You can also block or delete cookies in your browser settings or with a privacy extension.
         </p>
       </LegalSection>
 
@@ -91,13 +94,13 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="9. Data Retention and Deletion">
         <p>
-          Your account and the content stored in it remain until they are deleted. You can delete saved proposals, tracked applications and knowledge-base entries yourself from your account, and you can request deletion of your account and associated data by email (see section 8). Account deletion is handled manually on request; it is not an automatic or scheduled process. Backups kept by our hosting provider, and billing and tax records held by Paddle as Merchant of Record, may be retained for longer under their own policies and legal obligations. Fixed retention periods have not yet been set:
+          Your account and the content stored in it remain until they are deleted. You can delete saved proposals, tracked applications and knowledge-base entries yourself from your account, and you can request deletion of your account and associated data by email (see section 8). Account deletion is handled manually on request; it is not an automatic or scheduled process. Backups kept by our hosting provider, and billing and tax records held by Paddle as Merchant of Record, may be retained for longer under their own policies and legal obligations. We have not set fixed retention periods; this is what currently happens to each category of data:
         </p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Account data: <RetentionValue field="accountData" label="retention period for account data" /></li>
-          <li>Uploaded CVs and documents: <RetentionValue field="uploadedDocuments" label="retention period for uploaded documents" /></li>
-          <li>Job description and application data: <RetentionValue field="applicationData" label="retention period for application data" /></li>
-          <li>Billing and tax records: <RetentionValue field="billingRecords" label="retention period for billing records" /></li>
+          <li>Account data: <RetentionValue field="accountData" /></li>
+          <li>Uploaded CVs and documents: <RetentionValue field="uploadedDocuments" /></li>
+          <li>Job description and application data: <RetentionValue field="applicationData" /></li>
+          <li>Billing and tax records: <RetentionValue field="billingRecords" /></li>
         </ul>
       </LegalSection>
 

@@ -1,5 +1,6 @@
 import { useState, useCallback, lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import { CookieConsent } from "@/components/CookieConsent";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useSearchParams, useNavigate, useLocation } from "react-router-dom";
@@ -386,6 +387,7 @@ const App = () => {
                     <AppRoutes />
                     <GuestGateHost />
                     <DevSandbox />
+                    <CookieConsent />
                   </ErrorBoundary>
                 </BrowserRouter>
               </TooltipProvider>

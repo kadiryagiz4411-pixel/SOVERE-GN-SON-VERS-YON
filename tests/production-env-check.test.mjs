@@ -109,8 +109,8 @@ export const RETENTION_PROFILE = { accountData: '1y', uploadedDocuments: '1y', a
     assert.deepEqual(emptyLegalFields(filled), []);
   });
 
-  test('lists every empty seller and retention field', () => {
+  test('lists every empty required seller field; retention periods are optional overrides', () => {
     const empty = filled.replace("businessAddress: '1 Road'", "businessAddress: ''").replace("billingRecords: '7y'", "billingRecords: ' '");
-    assert.deepEqual(emptyLegalFields(empty), ['SELLER_PROFILE.businessAddress', 'RETENTION_PROFILE.billingRecords']);
+    assert.deepEqual(emptyLegalFields(empty), ['SELLER_PROFILE.businessAddress']);
   });
 });

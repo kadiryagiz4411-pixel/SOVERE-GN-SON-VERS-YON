@@ -41,6 +41,14 @@ export function formatCredits(n: number): string {
 export const CREDIT_RULES_NOTE =
   "Each AI action uses 20 credits. Credits are allocated every billing month. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.";
 
+/**
+ * Usage-allowance disclosure required where access is credit-based (Paddle MSA 9.2 and
+ * 11.1(xix)): what credits are, what happens when they are used up, no cash value.
+ * Mirrors Terms of Service section 5.
+ */
+export const CREDIT_TERMS_NOTE =
+  "Credits are a usage allowance for Sovereign only: they have no cash value, cannot be redeemed for money or transferred, and are not sold separately. When credits run out, AI actions pause until your next allocation, an upgrade, or a Single Pass. You are never charged for usage beyond the plan or pass you bought.";
+
 // ─── Core interface (v4 canonical schema) ─────────────────────────────────────
 
 export interface PricingTier {
