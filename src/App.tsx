@@ -16,7 +16,6 @@ import SplashScreen from "@/components/SplashScreen";
 import { Loader2, AlertTriangle, X } from "lucide-react";
 import { useEffect } from "react";
 import { isMisconfigured, missingVars } from "@/integrations/supabase/client";
-import { captureAffiliateCode } from "@/lib/checkout";
 import { GuestGateHost } from "@/components/auth/GuestGateHost";
 import { BOOT_TIMEOUT_EVENT, BOOT_TIMEOUT_MS, emitBootTimeout, resetAppState } from "@/lib/resetAppState";
 import { unlockBodyScroll } from "@/lib/unlockScroll";
@@ -111,10 +110,8 @@ const ProposalLanguagePage = lazy(() => import("./pages/seo/LanguageSEOPages").t
 const ResumeLanguagePage = lazy(() => import("./pages/seo/LanguageSEOPages").then(m => ({ default: m.ResumeLanguagePage })));
 const ProposalTemplatePage = lazy(() => import("./pages/seo/LanguageSEOPages").then(m => ({ default: m.ProposalTemplatePage })));
 const AcceptanceRatePage = lazy(() => import("./pages/seo/AcceptanceRatePage").then(m => ({ default: m.AcceptanceRatePage })));
-const ReferralLanding = lazy(() => import("./pages/ReferralLanding"));
 const FitScoreChecker = lazy(() => import("./pages/FitScoreChecker"));
 const ProposalsForPage = lazy(() => import("./pages/seo/ProposalsForPage"));
-const Affiliates = lazy(() => import("./pages/Affiliates"));
 
 const PoachBridge = () => {
   const [searchParams] = useSearchParams();
@@ -125,27 +122,6 @@ const PoachBridge = () => {
       navigate('/dashboard?poach=1', { replace: true });
     }
   }, [searchParams, navigate]);
-  return null;
-};
-
-const AffiliateTracker = () => {
-  const [searchParams] = useSearchParams();
-  useEffect(() => {
-    const ref = searchParams.get('ref') || searchParams.get('code') || searchParams.get('aff') || searchParams.get('via');
-    if (ref && ref.trim()) {
-      try { localStorage.setItem('affiliate_ref', ref.trim().toUpperCase()); } catch { /* private mode */ }
-      void fetch('/api/affiliate/track', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: ref.trim(),
-          path: window.location.pathname,
-          utm: searchParams.get('utm_source') || '',
-        }),
-      }).catch(() => {});
-    }
-    captureAffiliateCode(searchParams.toString());
-  }, [searchParams]);
   return null;
 };
 
@@ -316,12 +292,13 @@ const AppRoutes = () => (
       </Route>
       <Route path="/share/:shareCode" element={<SharePortal />} />
       <Route path="/settings/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
-      <Route path="/ref" element={<ReferralLanding />} />
+      {/* The affiliate / referral program was discontinued: old links land on the home page. */}
+      <Route path="/ref" element={<Navigate to="/" replace />} />
       <Route path="/fit-score" element={<FitScoreChecker />} />
       <Route path="/proposal-checker" element={<FitScoreChecker />} />
       <Route path="/proposals-for" element={<ProposalsForPage />} />
       <Route path="/proposals-for/:slug" element={<ProposalsForPage />} />
-      <Route path="/affiliates" element={<Affiliates />} />
+      <Route path="/affiliates" element={<Navigate to="/" replace />} />
       <Route path="/get-hired-at/:company" element={<GetHiredAtPage />} />
       <Route path="/how-to-get-job-at/:company" element={<HowToGetJobPage />} />
       <Route path="/resume-for/:company/:role" element={<ResumeForPage />} />
@@ -379,7 +356,6 @@ const App = () => {
                 <BrowserRouter>
                   <ErrorBoundary>
                     <ScrollLockGuard />
-                    <AffiliateTracker />
                     <PoachBridge />
                     <PasswordRecoveryBridge />
                     <PaddleTransactionBridge />

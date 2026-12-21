@@ -58,7 +58,7 @@ AUP item 16 (Content generation) lists "Automated decision-making or categorizat
 | (BEFORE) `hiring_verdict` = STRONG_HIRE / HIRE / MAYBE / NO_HIRE in `b2b-evaluate-cv` | Employer | Produced a hire / no-hire label per candidate | **High. REMOVED in 3.3** |
 | (BEFORE) `authenticity_verdict` = AUTHENTIC / SUSPICIOUS / HIGH_RISK, "fraud, fluff and contradiction detection" | Employer | Flagged candidates as risky | **High. REMOVED in 3.3** |
 | (BEFORE) Approve / Reject buttons (`CandidateCard.tsx`), client approval portal (`SharePortal.tsx`) | Employer | Recorded a human reviewer's decision | Medium. REMOVED in 3.3 (the portal is read-only now) |
-| Affiliates "Earn 30% on every recurring month" (`/affiliates`) | Marketing | Recurring-commission referral programme | Medium: AUP item 7 lists "referral marketing programs" among prohibited marketing schemes. It is a single-tier affiliate link for this product, not the business model, but a reviewer may ask |
+| (BEFORE) Affiliates "Earn 30% on every recurring month" (`/affiliates`) | Marketing | Recurring-commission referral programme | Medium: AUP item 7 lists "referral marketing programs". REMOVED: the program was retired (`docs/AFFILIATE_RETIREMENT.md`); `/affiliates` and `/ref` redirect to the home page |
 | Credits | Billing | Usage allowance, no cash value | Low after this change (item 10 is about stored value) |
 | `/get-hired-at/*`, `/resume-for/*`, `/acceptance-rate/*` pages | SEO | Templated content | Low; no invented statistics were found in the pages that were read, but `/acceptance-rate/*` should be reviewed for numeric claims before submission |
 
@@ -89,7 +89,7 @@ The owner kept Agency / Enterprise. The B2B workflow was rebuilt so that it desc
 
 Unchanged on purpose: Agency price and plan ids, 10,000 monthly credits, the 3,000-CV monthly capacity wording, bulk PDF / DOCX upload, batch processing, exports, GDPR / KVKK export, team workspace, and all stored customer rows (legacy rows are kept and shown with a note that the earlier automated output is no longer presented as findings).
 
-Remaining concerns for Paddle's review (not solved by code): the Paddle Live catalog still carries the product names and descriptions entered earlier (not edited, Live is read-only here); the affiliate "earn 30% every recurring month" page (AUP item 7); legacy database columns and rows from earlier versions still contain old verdict data (preserved by design); some internal identifiers keep their old names for entitlement compatibility (for example `AI_FRAUD_DETECTOR`); unused database functions `search_talent_pool` and `get_candidates_ranked` still exist in the schema but nothing calls them.
+Remaining concerns for Paddle's review (not solved by code): the Paddle Live catalog still carries the product names and descriptions entered earlier (not edited, Live is read-only here); (the affiliate program, formerly a concern under AUP item 7, has been retired); legacy database columns and rows from earlier versions still contain old verdict data (preserved by design); some internal identifiers keep their old names for entitlement compatibility (for example `AI_FRAUD_DETECTOR`); unused database functions `search_talent_pool` and `get_candidates_ranked` still exist in the schema but nothing calls them.
 
 Question to send to Paddle support: the "Employer-side use" paragraph of the draft in section 9 describes the redesigned workflow and asks for a written answer.
 
@@ -171,7 +171,7 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 >
 > **Employer-side use.** The Enterprise / Agency plan ("Sovereign Agency: AI CV Intelligence & Job Requirements Analysis") lets a team upload CVs it is authorized to process, together with the job requirements it wrote. For each document it produces a neutral report: what the document states (skills, experience, qualifications), where it mentions each requirement with a source excerpt copied from the document, which requirements have no mention in the extracted text (stated as "no mention found", not as a finding about the person), and what the document leaves unclear. The product does not score, rank, categorize, shortlist, approve or reject people, does not give hiring recommendations, and does not assess authenticity or risk. Any decision about a person is made by the customer outside the product. I understand your Acceptable Use Policy lists automated decision-making or categorization of people. Please tell me in writing whether this plan is acceptable. If it is not, I will remove the Enterprise / Agency plan from the site and sell only the applicant-facing plans through Paddle.
 >
-> **Referral programme.** There is a single-level affiliate link for Sovereign subscriptions (https://sovereignapp.pro/affiliates). It is not the product. I can remove it if you advise.
+> **Referral programme.** Sovereign no longer runs an affiliate or referral program. The former page (/affiliates) now redirects to the home page and no new referral activity can be created.
 >
 > **Ownership and support.** I own and operate the software and the domain. Support: kadiryagiz4411@gmail.com, 05510632744. Paddle is described as the Merchant of Record in the Terms, Refund Policy and pricing page.
 >

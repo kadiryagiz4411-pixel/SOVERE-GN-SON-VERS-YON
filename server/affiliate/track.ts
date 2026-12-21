@@ -1,22 +1,18 @@
+/**
+ * /api/affiliate/track: RETIRED.
+ *
+ * It used to record anonymous referral clicks and bump a partner's click counter with the service role. It now
+ * answers 410 to everyone, reads nothing, writes nothing and never looks at the body.
+ */
 import { json, preflight } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
-import { normalizeAffiliateCode, recordAffiliateClick } from '../_lib/affiliate.js';
+import { AFFILIATE_PROGRAM_RETIRED } from './me.js';
 
 export const config = { runtime: 'nodejs' };
 
-async function handleRequest(req: Request): Promise<Response> {
+function handleRequest(req: Request): Response {
   if (req.method === 'OPTIONS') return preflight();
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
-  const body = await req.json().catch(() => ({})) as { code?: string; path?: string; utm?: string };
-  const code = normalizeAffiliateCode(body.code);
-  if (code.length < 4) return json({ ok: false, error: 'Invalid code' }, 400);
-  try {
-    await recordAffiliateClick(code, body.path, body.utm);
-    return json({ ok: true });
-  } catch (err) {
-    console.error('[affiliate/track]', err);
-    return json({ ok: false }, 200);
-  }
+  return json(AFFILIATE_PROGRAM_RETIRED, 410);
 }
 
 const api = exposeApi(handleRequest);

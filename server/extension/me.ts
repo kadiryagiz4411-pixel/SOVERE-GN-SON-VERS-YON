@@ -46,8 +46,8 @@ async function fetchProfile(
   userId: string,
 ): Promise<Record<string, unknown>> {
     const selects = [
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,past_due_since,legacy_lifetime_tier,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,referral_code,skills,hourly_rate,experience,profession,portfolio_projects',
+    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,past_due_since,legacy_lifetime_tier,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
+    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
     'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,monthly_credit_limit,subscription_status',
     'role,b2b_access,plan_type,org_role,b2b_subscription_status,subscription_status',
     'b2b_access,plan_type,b2b_subscription_status',
@@ -228,7 +228,6 @@ async function handleRequest(req: Request): Promise<Response> {
       accountLocked: false,
       saasExpired,
       creditPrompt: null,
-      referralCode: String(profile.referral_code || '').trim().toLowerCase(),
       profileSkills,
       hourlyRate: Number(profile.hourly_rate || 0) || 0,
       experienceSummary: String(profile.experience || '').trim().slice(0, 800),

@@ -38,7 +38,6 @@ import { UpgradeBanner } from '@/components/dashboard/UpgradeBanner';
 import { AppShell } from '@/components/AppShell';
 import { ReviewForm } from '@/components/dashboard/ReviewForm';
 import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
-import { AffiliateRecurringCard } from '@/components/dashboard/AffiliateRecurringCard';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
 import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
@@ -609,7 +608,7 @@ const Dashboard = () => {
     }
   }, []);
 
-  // Auth check + referral processing
+  // Auth check
   useEffect(() => {
 
     /** Build a safe fallback profile for newly-registered users. */
@@ -759,9 +758,7 @@ const Dashboard = () => {
           });
         }
 
-        // A ?ref= code is only cleaned from the URL here. Referral rewards are granted by
-        // the database when the profile is created (reward_referral_signup); the client
-        // never grants or requests credits.
+        // The referral program was discontinued: a leftover ?ref= is only cleaned from the URL.
         if (searchParams.get('ref')) {
           navigate('/dashboard', { replace: true });
         }
@@ -1711,14 +1708,10 @@ const Dashboard = () => {
         </section>
 
         {user ? (
-          <section className="max-w-5xl mx-auto mb-6 grid gap-4 lg:grid-cols-2">
+          <section className="max-w-5xl mx-auto mb-6">
             <FitScorePanicTester variant="dashboard" signedIn />
-            <AffiliateRecurringCard />
           </section>
         ) : null}
-
-        {/* The bonus / referral banner is intentionally not rendered: it advertised
-            milestone and per-referral credit grants that no server path awards. */}
 
         {/* Page Title + CV Optimize Button */}
         <div id="workspace" className="text-center mb-6 scroll-mt-24">

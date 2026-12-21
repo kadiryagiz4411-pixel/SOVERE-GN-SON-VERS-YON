@@ -7,7 +7,6 @@
 import { createHostedCheckout } from '@/lib/billing/startCheckout';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
 import {
-  attachAffiliateTracking,
   attachCheckoutIdentity,
   getBillingFallbackUrl,
   isBrokenCheckoutUrl,
@@ -41,9 +40,7 @@ export function openCheckout(opts: OpenCheckoutOptions): string {
   const safeBase = isBrokenCheckoutUrl(opts.checkoutUrl)
     ? getBillingFallbackUrl()
     : sanitizeCheckoutUrl(opts.checkoutUrl);
-  const enriched = attachAffiliateTracking(
-    attachCheckoutIdentity(safeBase, opts.email, opts.userId),
-  );
+  const enriched = attachCheckoutIdentity(safeBase, opts.email, opts.userId);
   const finalUrl = /^https?:\/\//i.test(enriched)
     ? enriched
     : (enriched.startsWith('/') ? enriched : getBillingFallbackUrl());

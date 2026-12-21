@@ -75,7 +75,6 @@ async function handleRequest(req: Request): Promise<Response> {
       planId?: string;
       billingCycle?: string;
       consent?: unknown;
-      referredBy?: string;
       guestId?: string;
     };
     try {
@@ -127,7 +126,6 @@ async function handleRequest(req: Request): Promise<Response> {
       userId: identity.userId,
       planId,
       billingCycle,
-      referredBy: body.referredBy,
       guestId: body.guestId,
       extraCustomData: consentCustomData,
     });

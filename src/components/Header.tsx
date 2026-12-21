@@ -58,11 +58,6 @@ export const Header = () => {
                 </Button>
               </Link>
             ))}
-            <Button variant="nav" asChild className="hidden xl:inline-flex">
-              <Link to="/affiliates" className="text-primary hover:text-amber-400">
-                {t.nav.affiliates || 'Affiliates'}
-              </Link>
-            </Button>
           </nav>
 
           {/* Desktop Actions */}
@@ -122,11 +117,6 @@ export const Header = () => {
                   </Button>
                 </Link>
               ))}
-              <Button variant="ghost" asChild className="w-full justify-start text-primary hover:text-amber-400">
-                <Link to="/affiliates" onClick={() => setMobileMenuOpen(false)}>
-                  {t.footer.affiliates || 'Affiliates (Earn 30%)'}
-                </Link>
-              </Button>
 
               <div className="flex flex-col gap-3 pt-4 border-t border-border mt-2">
                 <LanguageSelector />

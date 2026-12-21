@@ -179,7 +179,6 @@ export async function createPaddleCheckout(opts: {
   userId?: string;
   planId?: string;
   billingCycle?: string;
-  referredBy?: string;
   guestId?: string;
   /** Extra string metadata stored on the transaction (for example the policy acceptance record). */
   extraCustomData?: Record<string, string>;
@@ -188,7 +187,6 @@ export async function createPaddleCheckout(opts: {
   if (opts.userId) customData.user_id = opts.userId;
   if (opts.planId) customData.plan_id = opts.planId;
   if (opts.billingCycle) customData.billing_cycle = opts.billingCycle;
-  if (opts.referredBy) customData.referred_by = opts.referredBy;
   if (opts.guestId) customData.guest_id = opts.guestId;
   if (opts.email) customData.email = opts.email;
 

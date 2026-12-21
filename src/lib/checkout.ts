@@ -4,8 +4,6 @@
  * All other external checkout hosts are treated as broken and remapped.
  */
 
-const AFFILIATE_QUERY_KEYS = ['aff', 'via', 'aff_ref', 'ref', 'code'] as const;
-const AFFILIATE_STORAGE = 'affiliate_ref';
 const BILLING_FALLBACK = '/pricing';
 const SITE_ORIGIN = 'https://sovereignapp.pro';
 const ALLOWED_CHECKOUT_HOSTS = new Set([
@@ -16,39 +14,6 @@ const ALLOWED_CHECKOUT_HOSTS = new Set([
   'sandbox-buy.paddle.com',
   'sovereignapp.pro',
 ]);
-
-function firstSearchParam(params: URLSearchParams, keys: readonly string[]): string {
-  for (const key of keys) {
-    const value = params.get(key);
-    if (value && value.trim()) return value.trim();
-  }
-  return '';
-}
-
-export function captureAffiliateCode(search?: string): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    const params = new URLSearchParams(search ?? window.location.search);
-    const code = firstSearchParam(params, AFFILIATE_QUERY_KEYS);
-    if (code) {
-      try { localStorage.setItem(AFFILIATE_STORAGE, code); } catch { /* private mode */ }
-    }
-    return code;
-  } catch {
-    return '';
-  }
-}
-
-function readAffiliateCode(): string {
-  if (typeof window === 'undefined') return '';
-  const fromUrl = captureAffiliateCode();
-  if (fromUrl) return fromUrl;
-  try {
-    const stored = localStorage.getItem(AFFILIATE_STORAGE);
-    if (stored?.trim()) return stored.trim();
-  } catch { /* ignore */ }
-  return '';
-}
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
@@ -151,32 +116,16 @@ export function sanitizeCheckoutUrl(raw: string | null | undefined, fallback = g
   return value;
 }
 
-export function attachAffiliateTracking(baseUrl: string): string {
-  if (!isHttpUrl(baseUrl) && !baseUrl.startsWith('/')) return baseUrl;
-  try {
-    const urlObj = baseUrl.startsWith('/') ? new URL(baseUrl, defaultOrigin()) : new URL(baseUrl);
-    if (firstSearchParam(urlObj.searchParams, AFFILIATE_QUERY_KEYS)) return urlObj.toString();
-    const code = readAffiliateCode();
-    if (!code) return baseUrl.startsWith('/') ? `${urlObj.pathname}${urlObj.search}${urlObj.hash}` : urlObj.toString();
-    urlObj.searchParams.set('aff_ref', code);
-    if (!urlObj.searchParams.has('aff')) urlObj.searchParams.set('aff', code);
-    if (baseUrl.startsWith('/')) return `${urlObj.pathname}${urlObj.search}${urlObj.hash}`;
-    return urlObj.toString();
-  } catch {
-    return baseUrl;
-  }
-}
-
 export function attachCheckoutIdentity(baseUrl: string, userEmail?: string | null, userId?: string | null): string {
   const clean = sanitizeCheckoutUrl(baseUrl);
-  if (!isHttpUrl(clean)) return attachAffiliateTracking(clean);
+  if (!isHttpUrl(clean)) return clean;
   try {
     const urlObj = new URL(clean);
     if (userEmail) urlObj.searchParams.set('customer_email', userEmail);
     if (userId) urlObj.searchParams.set('customer_external_id', userId);
-    return attachAffiliateTracking(urlObj.toString());
+    return urlObj.toString();
   } catch {
-    return attachAffiliateTracking(clean);
+    return clean;
   }
 }
 

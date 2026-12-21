@@ -108,10 +108,10 @@ credit disclosures and the consent banner (see docs/PADDLE_REVIEW_PACKAGE.md). `
 1. Seller postal address (`SELLER_PROFILE.businessAddress`): visible placeholder remains. Owner-only; never invented.
 2. Whatever Paddle asks for in the domain review (`action_required`): shown only in the dashboard under Website approval; this is the real blocker for automated review.
 3. Enterprise / Agency plan (candidate ranking and hiring verdicts) is the main acceptable-use question (automated decisions about people). Disclosed as advisory, behavior unchanged; Paddle may still object.
-4. Affiliate "earn 30% every recurring month" page: possible referral-program concern.
+4. The affiliate "earn 30% every recurring month" page was a possible referral-program concern. The program has since been retired (see docs/AFFILIATE_RETIREMENT.md).
 
 **Safe remediation done.** All content fixes from the review package; no further code change is possible for Paddle's decision.
-**Owner actions.** Add the postal address; open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency and the affiliate page before submitting; read the draft reply in the review package (not sent).
+**Owner actions.** Add the postal address; open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency before submitting (the affiliate program is retired; earned commissions still need your decision, see docs/AFFILIATE_RETIREMENT.md); read the draft reply in the review package (not sent).
 
 ## 05 Test and go live
 

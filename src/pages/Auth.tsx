@@ -429,8 +429,8 @@ const Auth = () => {
         toast.success(welcomeMsgs[language] || welcomeMsgs.en);
         navigate(postAuthPath() || '/dashboard');
       } else {
-        // signup — attach referral code if captured from ?ref= landing
-        const affiliateRef = localStorage.getItem('affiliate_ref');
+        // signup. The referral / affiliate program was discontinued: no referral code is read or attached.
+        try { localStorage.removeItem('affiliate_ref'); } catch { /* private mode */ }
         const { data, error } = await supabase.auth.signUp({
           email: formData.email,
           password: formData.password,
@@ -438,7 +438,6 @@ const Auth = () => {
             emailRedirectTo: `${window.location.origin}/dashboard`,
             data: {
               full_name: formData.fullName,
-              ...(affiliateRef ? { referred_by: affiliateRef } : {}),
             },
           },
         });
@@ -453,12 +452,6 @@ const Auth = () => {
         }
 
         if (data?.session) {
-          if (affiliateRef) {
-            try {
-              await supabase.from('profiles').update({ referred_by: affiliateRef }).eq('user_id', data.session.user.id);
-            } catch { /* referral attach is non-blocking */ }
-            localStorage.removeItem('affiliate_ref');
-          }
           const createMsgs: Record<string, string> = { en: 'Account created! Welcome.', tr: 'Hesap oluşturuldu! Hoş geldiniz.', de: 'Konto erstellt! Willkommen.', fr: 'Compte créé ! Bienvenue.' };
           toast.success(createMsgs[language] || createMsgs.en);
           navigate(postAuthPath() || '/onboarding');

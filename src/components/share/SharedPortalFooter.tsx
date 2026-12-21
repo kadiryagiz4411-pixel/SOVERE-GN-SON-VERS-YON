@@ -15,7 +15,7 @@ export function SharedPortalFooter() {
           . Reports list what each document states, with source excerpts.
         </p>
         <Link
-          to="/auth?mode=signup&ref=share_portal"
+          to="/auth?mode=signup"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
         >
           Analyze your own CVs with Sovereign
