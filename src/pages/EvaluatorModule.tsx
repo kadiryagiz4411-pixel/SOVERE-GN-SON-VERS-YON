@@ -87,7 +87,8 @@ export default function EvaluatorModule() {
       const drafts = await draftInterviewInvites([candidate], { userId: user?.id, calendlyUrl });
       const email = drafts[0] ?? await generateOutreachEmail(candidate, memory);
       await navigator.clipboard.writeText(`Subject: ${email.subject}\n\n${email.body}`);
-      if ('mailtoHref' in email && email.mailtoHref) window.open(email.mailtoHref, '_blank');
+      const mailtoHref = (email as { mailtoHref?: string }).mailtoHref;
+      if (mailtoHref) window.open(mailtoHref, '_blank');
       toast.success(`Interview invite copied for ${candidate.fullName}`);
     } catch (err) {
       toast.error((err as Error).message);

@@ -28,7 +28,7 @@ export const AvatarUpload = ({ userId, currentAvatarUrl, fullName, onAvatarUpdat
   };
   const t = txt[language] || txt.en;
 
-  const handlePresetSelect = async (preset: typeof PRESET_AVATARS[0]) => {
+  const handlePresetSelect = async (preset: (typeof PRESET_AVATARS)[number]) => {
     const presetUrl = `preset:${preset.id}`;
     try {
       const { error } = await supabase.from('profiles').update({ avatar_url: presetUrl }).eq('user_id', userId);

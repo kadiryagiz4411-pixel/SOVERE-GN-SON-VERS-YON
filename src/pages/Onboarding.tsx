@@ -348,18 +348,30 @@ const Onboarding = () => {
         ...(answers.rate && RATE_HOURLY[answers.rate] ? { hourly_rate: RATE_HOURLY[answers.rate] } : {}),
       };
 
-      const byUser = await supabase.from('profiles').update(profileFields).eq('user_id', userId).select('id');
-      const savedByUser = !byUser.error && (byUser.data?.length ?? 0) > 0;
-      if (!savedByUser) {
-        const byId = await supabase.from('profiles').update(profileFields).eq('id', userId).select('id');
+      const persistProfile = async (fields: Record<string, unknown>) => {
+        const byUser = await supabase.from('profiles').update(fields).eq('user_id', userId).select('id');
+        const savedByUser = !byUser.error && (byUser.data?.length ?? 0) > 0;
+        if (savedByUser) return;
+        const byId = await supabase.from('profiles').update(fields).eq('id', userId).select('id');
         const savedById = !byId.error && (byId.data?.length ?? 0) > 0;
-        if (!savedById) {
-          const inserted = await supabase
-            .from('profiles')
-            .upsert({ user_id: userId, ...profileFields }, { onConflict: 'user_id' })
-            .select('id');
-          if (inserted.error) throw inserted.error;
-        }
+        if (savedById) return;
+        const inserted = await supabase
+          .from('profiles')
+          .upsert({ user_id: userId, ...fields }, { onConflict: 'user_id' })
+          .select('id');
+        if (inserted.error) throw inserted.error;
+      };
+      try {
+        await persistProfile(profileFields);
+      } catch (firstError) {
+        // onboarding_platform / _rate / _industry are not created by any migration in this repository. A database that
+        // lacks them rejects the whole write, which would lose every other answer too. Retry without those three
+        // optional copies (platform_type and hourly_rate carry the same answers).
+        const message = firstError && typeof firstError === 'object' && 'message' in firstError ? String((firstError as { message: unknown }).message) : '';
+        const code = firstError && typeof firstError === 'object' && 'code' in firstError ? String((firstError as { code: unknown }).code) : '';
+        if (code !== 'PGRST204' && !/onboarding_(platform|rate|industry)/i.test(message)) throw firstError;
+        const { onboarding_platform: _p, onboarding_rate: _r, onboarding_industry: _i, ...withoutOptional } = profileFields as Record<string, unknown>;
+        await persistProfile(withoutOptional);
       }
 
       // 1) Persist to localStorage so ProtectedRoute never re-gates this session.

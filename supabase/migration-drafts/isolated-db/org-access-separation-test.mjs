@@ -227,7 +227,9 @@ if (typeof db.extraClient === 'function') {
   ok('the seat was taken once and the membership row is single', (await su(`SELECT count(*)::int n FROM public.organization_members WHERE user_id=$1`, [d])).rows[0].n === 1
     && (await su(`SELECT used_seats FROM public.organizations WHERE id=$1`, [orgId])).rows[0].used_seats === linked0 + 3);
 
-  const [l1, l2] = [await conn(a), await conn(a)];
+  // Which two of a, b and c won the seats above is decided by the race, so leave with someone who really joined.
+  const leaver = [a, b, c][res.indexOf('ok')];
+  const [l1, l2] = [await conn(leaver), await conn(leaver)];
   const lv = await Promise.all([l1, l2].map((x) => x.query(`SELECT public.leave_organization() AS r`).then((y) => y.rows[0].r, (e) => 'ERR ' + e.message)));
   ok('leaving twice at the same time releases one seat only', lv.filter((x) => x === 'ok').length === 1 && (await su(`SELECT used_seats FROM public.organizations WHERE id=$1`, [orgId])).rows[0].used_seats === linked0 + 2, JSON.stringify(lv));
 

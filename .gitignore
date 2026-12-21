@@ -31,3 +31,6 @@ scripts/.sov-insert/
 .env.local
 .env.*.local
 .env*
+
+# Production-clone rehearsal output (counts and object names only, still never commit it)
+rehearsal-output/

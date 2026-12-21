@@ -86,7 +86,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         },
       });
 
-      let batchId = crypto.randomUUID();
+      let batchId: string = crypto.randomUUID();
       if (user?.id) {
         try {
           batchId = await persistJobBatch({

@@ -3,6 +3,7 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import { generateOutreachEmail, generateRejectionNote } from '@/lib/actions/ghostActions';
 import { loadMemory, type SovereignMemory } from '@/lib/memory/contextEngine';
 import { logActivity } from '@/lib/memory/activityLogger';
@@ -44,7 +45,7 @@ async function logEvent(opts: {
     share_id: opts.shareId ?? null,
     candidate_id: opts.candidateId ?? null,
     event_type: opts.eventType,
-    payload: opts.payload ?? {},
+    payload: (opts.payload ?? {}) as unknown as Json,
   });
 }
 

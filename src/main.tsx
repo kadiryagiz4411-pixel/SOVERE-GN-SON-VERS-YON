@@ -68,7 +68,6 @@ try {
 // throwing, so React's reconciler continues without a fatal error.
 if (typeof window !== 'undefined') {
   const _removeChild = Node.prototype.removeChild;
-  // @ts-expect-error – override generic signature with a safe guard
   Node.prototype.removeChild = function <T extends Node>(child: T): T {
     if (child.parentNode !== this) {
       console.warn('[Sovereign DOM Patch] Prevented removeChild mismatch:', child);
@@ -78,7 +77,6 @@ if (typeof window !== 'undefined') {
   };
 
   const _insertBefore = Node.prototype.insertBefore;
-  // @ts-expect-error – override generic signature with a safe guard
   Node.prototype.insertBefore = function <T extends Node>(newNode: T, refNode: Node | null): T {
     if (refNode && refNode.parentNode !== this) {
       console.warn('[Sovereign DOM Patch] Prevented insertBefore mismatch:', refNode);

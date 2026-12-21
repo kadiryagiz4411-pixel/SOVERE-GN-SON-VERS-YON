@@ -86,7 +86,7 @@ import {
 import { toast } from 'sonner';
 
 
-interface Profile {
+type Profile = {
   full_name: string | null;
   skills: string[] | null;
   experience: string | null;
@@ -99,9 +99,10 @@ interface Profile {
   onboarding_experience: string | null;
   onboarding_goal: string | null;
   onboarding_volume: string | null;
-  onboarding_platform: string | null;
-  onboarding_rate: string | null;
-  onboarding_industry: string | null;
+  /** Not created by any repository migration: present only on databases that added them by hand. */
+  onboarding_platform?: string | null;
+  onboarding_rate?: string | null;
+  onboarding_industry?: string | null;
   onboarding_completed: boolean;
   career_roadmap: any;
   bonus_credits: number;
@@ -118,7 +119,7 @@ interface Profile {
   credits_remaining?: number | null;
   /** True when this object is the in-memory stand-in used after a failed profile read. Its numbers are NOT real. */
   _fallback?: boolean;
-}
+};
 
 interface Proposal {
   id: string;
@@ -719,7 +720,7 @@ const Dashboard = () => {
           // Map onboarding platform → platformType
           const platformMap: Record<string, PlatformType> = {
             upwork: 'upwork',
-            linkedin: 'linkedin',
+            linkedin: 'direct-client',
             fiverr: 'fiverr',
             other: 'upwork', // sensible default
           };

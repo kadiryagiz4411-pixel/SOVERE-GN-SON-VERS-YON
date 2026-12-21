@@ -180,7 +180,7 @@ export default function UniversalBatchUpload({
         }));
       }
 
-      let batchId = crypto.randomUUID();
+      let batchId: string = crypto.randomUUID();
       let persistFailed = false;
       if (user?.id) {
         try {

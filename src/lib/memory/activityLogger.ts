@@ -3,6 +3,7 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 
 export type ActivityType =
   | 'CV_PARSED'
@@ -29,7 +30,7 @@ export async function logActivity(input: LogActivityInput): Promise<void> {
     entity_id: input.entityId ?? null,
     entity_name: input.entityName.slice(0, 180),
     summary_snippet: (input.summary ?? '').slice(0, 500) || null,
-    metadata: input.metadata ?? {},
+    metadata: (input.metadata ?? {}) as unknown as Json,
   });
   if (error) console.warn('[activityLogger]', error.message);
 }

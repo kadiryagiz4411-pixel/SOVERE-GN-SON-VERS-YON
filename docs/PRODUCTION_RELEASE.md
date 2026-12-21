@@ -301,3 +301,23 @@ Handler/portal/lifecycle tests (`tests/paddle-*.test.mjs`) are **mock** tests of
 4. Vercel apex-canonical domain setting (15.5); Supabase Site URL and Google OAuth settings.
 5. Paddle: Live prices, Live webhook, account verification, a real test purchase.
 6. When a Sandbox Supabase project is authorized: regenerate types with `supabase gen types typescript --project-id <authorized Sandbox>` and replace the migration-derived file (the local generator is `scripts/generateMigrationTypes.mjs`, see 15.2).
+## 16. Final launch mission (2026-12-21): result = NOT deployed
+
+Nothing was committed, pushed or deployed, and no database was touched. Reason: the launch conditions are not met.
+
+### 16.1 Fixed in this pass (code)
+* `src/pages/Onboarding.tsx`: the onboarding save wrote `onboarding_platform`, `onboarding_rate` and `onboarding_industry`, which no repository migration creates. A database without them rejects the whole write and every other answer is lost. The save now retries once without those three optional copies (`platform_type` and `hourly_rate` carry the same answers).
+* `src/pages/Dashboard.tsx`: the onboarding platform `linkedin` was mapped to a platform id that does not exist (`'linkedin'`); it is now `'direct-client'`. The three onboarding columns are typed optional.
+* `src/lib/withTimeout.ts`: the fallback may now have a different shape from the result (and accepts thenables), which removed 15 compile errors without changing behaviour. Other type-only fixes: `profileQuery.ts`, `workflowEngine.ts`, `activityLogger.ts`, `AvatarUpload.tsx`, the two upload components, `EvaluatorModule.tsx`, `main.tsx`.
+* `supabase/migration-drafts/isolated-db/org-access-separation-test.mjs`: the "leaving twice" race test picked a user that could have lost the seat race (flaky about 1 run in 3). It now uses a user that actually joined; 8/8 runs pass.
+
+### 16.2 Production environment (read from `vercel env ls production`, names only)
+Present: `OPENAI_API_KEY`, `SUPABASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`.
+**Missing in Production** (all server-side billing and data access depends on them): `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_ENV`, `VITE_PADDLE_ENV`, `VITE_PADDLE_CLIENT_TOKEN`, `GUEST_QUOTA_SECRET`, `OWNER_EMAILS`, `VITE_APP_URL`, and the nine `PADDLE_PRICE_*` ids (`SINGLE_PASS`, `STARTER|STANDARD` / `PRO` / `ELITE` / `AGENCY|ENTERPRISE` x `MONTHLY|ANNUAL`).
+Preview has the Paddle and Supabase names (Sandbox values). The live site answers `/api` and rejects a bad webhook signature with 401, but without the names above it cannot create a checkout or write a plan.
+
+### 16.3 Paddle Sandbox price check (read-only API list)
+All nine prices exist and are active: Standard 8.99 / 82.91, Pro 16.99 / 152.91, Elite 43.99 / 395.91, B2B 178.99 / 1610.91 (USD, monthly / annual) and Single Pass 1.99. Paddle Live: not checked (no Live access); Live price ids are UNKNOWN.
+
+### 16.4 Verified on the live domain (GET only)
+`www` -> 308 to the apex, `http` -> 308 to https, `/` and `/pricing` 200, `/api` 200, `/api/billing/webhook` with a bad signature 401.

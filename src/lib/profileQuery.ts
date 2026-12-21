@@ -41,7 +41,7 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
       .maybeSingle();
 
     if (byId.data && !byId.error) {
-      return { data: byId.data as Row, error: null as PostgrestError | null };
+      return { data: byId.data as unknown as Row, error: null as PostgrestError | null };
     }
 
     const byUserId = await supabase
@@ -51,7 +51,7 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
       .maybeSingle();
 
     if (byUserId.data && !byUserId.error) {
-      return { data: byUserId.data as Row, error: null as PostgrestError | null };
+      return { data: byUserId.data as unknown as Row, error: null as PostgrestError | null };
     }
 
     return { data: null as Row | null, error: byUserId.error ?? byId.error };
@@ -78,7 +78,7 @@ export async function resetMonthlyCreditsIfDue(userId: string): Promise<void> {
     if (!first.error) return;
 
     // Older databases named the argument user_id.
-    const second = await supabase.rpc('reset_monthly_credits_if_due', { user_id: userId });
+    const second = await supabase.rpc('reset_monthly_credits_if_due', { user_id: userId } as never);
     if (second.error) {
       console.error(LOG, 'reset_monthly_credits_if_due skipped', second.error.message);
     }
