@@ -143,3 +143,17 @@ Legend: PASS = executed and verified; FAIL = executed and failed; BLOCKED = need
 ## 7. Credit-account invariants covered by tests
 
 `tests/credit-alias-consistency.test.mjs` (aliases, 0 vs NULL, 400 vs 100, conflicting aliases, negative values, strings, extension display, repo-wide guard), `credit-discrepancy-test.mjs`, `credit-ledger-test`, `concurrency-test`, `paddle-state-test` and the release bundle suites (concurrent deductions, duplicate webhooks, repeated renewals, refunds, lapsed plans, reset boundaries, Single Pass, referral and ledger reconciliation) run on PostgreSQL 17 with synthetic data. They are local tests; none touches Production.
+
+
+## Launch execution log (2026-12-21)
+
+Production Supabase `tgexkepjmxydhmahhcnd` - release bundle S0-S14 applied in one transaction (commit `9e404fa`).
+
+- Preflight: read-only schema check (537 objects) showed 252 missing / 19 baseline objects missing; a local PG17 replica rebuilt from the real Production catalog reproduced those counts exactly and the bundle passed on it (28/28), then a rolled-back dry run on Production succeeded.
+- Hosted restriction found by the first real attempt (rolled back, nothing changed): the `postgres` role may not `ALTER FUNCTION ... SET <custom GUC>`. S14 therefore carries the credit reason in `application_name = 'sovereign:<reason>'`.
+- Result: S0-S8 and S10-S14 PRESENT; S9 PARTIAL only because of intentional/unused items (legacy `redeem_appsumo_code`, the `search_talent_pool` vector signature the checker cannot compare, four unused legacy AppSumo/org columns). H2 (organization self-service) remains ABSENT on purpose.
+- Data: both profiles unchanged (remaining/alias/balance 400/400/0 and 400/100/0), `credit_transactions` still 3 rows, migration history still 15 rows (none written), all public tables have RLS, anon and authenticated cannot execute credit/billing RPCs.
+- Recovery path: `supabase/production-release/production-pre-migration-restore.sql` (re-opens the original insecure privileges; additive objects stay).
+- The unresolved 400-vs-100 profile discrepancy was NOT touched; use the read-only reconciliation report.
+
+Vercel Production now has the nine `PADDLE_PRICE_*` ids (Live catalog, USD, no trial, location tax, saas). Still required from the owner before deploying: `PADDLE_API_KEY` (`pdl_live_...`) and `VITE_PADDLE_CLIENT_TOKEN` (`live_...`); approve `sovereignapp.pro` as a Paddle Live checkout domain; fill `src/config/legal.ts` (businessAddress, supportHours, four retention fields).
