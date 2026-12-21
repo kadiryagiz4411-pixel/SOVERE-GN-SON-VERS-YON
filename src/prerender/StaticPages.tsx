@@ -1,0 +1,115 @@
+/**
+ * Build-time static content for the pages that cannot be rendered as-is without a browser: the home,
+ * pricing and features pages. Prices, plan names and feature lists are read from the same configuration
+ * the real pricing page uses (src/config/pricing.ts), so the static HTML cannot drift from what customers
+ * see. Used by scripts/prerenderPublicPages.mjs; the browser replaces this markup when the app mounts.
+ */
+import { Link } from 'react-router-dom';
+import { PRICING_TIERS, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE, formatMoney } from '@/config/pricing';
+import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
+import { Header, Footer } from './StaticChrome';
+
+export const PRODUCT_DESCRIPTION =
+  'Sovereign is an AI-powered web application that helps job seekers and freelancers analyze job postings, improve their own CV or resume, check ATS compatibility, estimate how well a CV fits a job text, build a CV and export it as PDF or DOCX, and draft proposals and cover letters. Teams and agencies on the Enterprise / Agency plan can upload CVs they are authorized to process and get a neutral document report per file: what the document states and where it mentions each job requirement, with source excerpts. Sovereign does not score, rank, categorize or recommend people and does not make hiring decisions. Match estimates for your own CV are advisory only and no outcome (interview, offer, ATS result) is guaranteed.';
+
+function Plans() {
+  return (
+    <section aria-labelledby="plans">
+      <h2 id="plans">Plans and prices</h2>
+      <p>{TAX_NOTE} Subscriptions renew automatically at the end of each billing period until you cancel. Digital services only.</p>
+      <ul>
+        {PRICING_TIERS.map((tier) => (
+          <li key={tier.id}>
+            <h3>{tier.name}</h3>
+            <p>{tier.description}</p>
+            <p>
+              {tier.isOneTime
+                ? `${formatMoney(Number(tier.priceMonthly))} one-time payment (not a subscription, no automatic renewal)`
+                : `${formatMoney(Number(tier.priceMonthly))} per month, or ${formatMoney(Number(tier.annualTotal))} per year billed annually`}
+            </p>
+            <ul>
+              {(tier.features ?? []).map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      <p>{CREDIT_RULES_NOTE}</p>
+      <p>{CREDIT_TERMS_NOTE}</p>
+      <p>
+        Subscription plans include a 14-day money-back guarantee; see the <Link to="/refund">Refund Policy</Link>. {MERCHANT_OF_RECORD_STATEMENT}
+      </p>
+    </section>
+  );
+}
+
+function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <Header />
+      <main>
+        <h1>{title}</h1>
+        {children}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+export function StaticHome() {
+  return (
+    <Shell title="Sovereign: AI CV builder, job analysis and application assistant">
+      <p>{PRODUCT_DESCRIPTION}</p>
+      <section aria-labelledby="what">
+        <h2 id="what">What you get</h2>
+        <ul>
+          <li>Job-posting analysis: requirements, keywords and gaps compared with your own CV.</li>
+          <li>CV optimization and ATS compatibility check for your own CV, with estimates that are advisory only.</li>
+          <li>CV builder with templates and PDF / DOCX export.</li>
+          <li>Proposal and cover-letter drafts that you review and edit before you send anything.</li>
+          <li>Enterprise / Agency: bulk upload of PDF / DOCX documents you are authorized to process, extraction of stated skills, experience, qualifications and employment history, and requirement-by-requirement evidence reports with source excerpts. The reports describe documents; they are not assessments of people.</li>
+        </ul>
+      </section>
+      <Plans />
+      <p>
+        Sold by {SELLER_PROFILE.legalName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
+      </p>
+    </Shell>
+  );
+}
+
+export function StaticPricing() {
+  return (
+    <Shell title="Sovereign pricing">
+      <p>{PRODUCT_DESCRIPTION}</p>
+      <Plans />
+    </Shell>
+  );
+}
+
+export function StaticFeatures() {
+  return (
+    <Shell title="Sovereign features">
+      <p>{PRODUCT_DESCRIPTION}</p>
+      <section aria-labelledby="applicant">
+        <h2 id="applicant">For applicants and freelancers</h2>
+        <ul>
+          <li>Acceptance estimate for your own CV against a job text: an estimate to help you improve your application, not an employer decision.</li>
+          <li>Company- and role-specific tailoring of your CV and cover letter.</li>
+          <li>Suggestions that show where an application can be improved. You review, edit and approve everything.</li>
+          <li>Browser extension that fills in drafts only when you click.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="teams">
+        <h2 id="teams">For agencies and HR teams (Enterprise / Agency)</h2>
+        <ul>
+          <li>Bulk PDF / DOCX upload of documents you are authorized to process (capacity stated on the pricing page).</li>
+          <li>Neutral document reports: what each document states, where it mentions each requirement you wrote, with source excerpts, what is not mentioned, and what is unclear.</li>
+          <li>Read-only sharing of document reports. No scoring, ranking, categorization, shortlisting or rejection of people; decisions stay with your team.</li>
+        </ul>
+      </section>
+      <Plans />
+    </Shell>
+  );
+}

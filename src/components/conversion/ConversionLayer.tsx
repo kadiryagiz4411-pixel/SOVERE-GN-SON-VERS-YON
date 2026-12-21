@@ -250,9 +250,8 @@ export const SocialProofCounter = () => {
 export const ATSRejectionBlock = () => (
   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
     {[
-      { stat: '75%', label: 'of resumes are rejected by ATS before a human reads them', color: 'text-red-500' },
-      { stat: '6 sec', label: 'average time a recruiter spends on a resume that passes ATS', color: 'text-amber-500' },
-      { stat: '89%', label: 'of Sovereign users report a higher callback rate within 30 days', color: 'text-green-500' },
+      // No statistics are shown here: Sovereign has no verified data to support them.
+      { stat: 'ATS', label: 'compatibility check for your own resume (advisory estimate)', color: 'text-primary' },
     ].map((item) => (
       <div key={item.stat} className="bg-card border border-border rounded-xl p-5 text-center">
         <div className={`text-3xl font-black ${item.color} mb-2`}>{item.stat}</div>

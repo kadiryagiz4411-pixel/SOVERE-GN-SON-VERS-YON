@@ -58,7 +58,7 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
       manifest: {
         name: "Sovereign",
         short_name: "Sovereign",
-        description: "Stop getting filtered out. Get hired in 10 seconds.",
+        description: "AI-assisted CV optimization, job analysis and application drafts. Results vary; no outcome is guaranteed.",
         theme_color: "#7c3aed",
         background_color: "#0f0f23",
         display: "standalone",

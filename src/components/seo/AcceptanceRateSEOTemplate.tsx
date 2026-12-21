@@ -35,8 +35,8 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
     companyCompetitiveness: company.hiring_competitiveness,
   });
 
-  const metaTitle = `${role.name} Acceptance Rate at ${company.name} | Sovereign`;
-  const metaDescription = `What are your chances of getting hired as a ${role.name} at ${company.name}? Competitiveness: ${company.hiring_competitiveness}/100. ATS Strictness: ${company.ats_strictness_score}/100. Get your personalized score.`;
+  const metaTitle = `Application Match Estimate: ${role.name} at ${company.name} | Sovereign`;
+  const metaDescription = `Estimate how well your resume matches a ${role.name} job posting at ${company.name}. Illustrative, advisory estimate only: Sovereign is not affiliated with ${company.name} and has no access to its hiring data.`;
   const keywords = `${company.name} ${role.name} acceptance rate, ${company.name} hiring rate, ${role.name} ${company.name} chances, ${company.name} application success rate`;
 
   const relatedRoles = getRelatedRolesForCompany(company.slug);
@@ -47,7 +47,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
     '@graph': [
       {
         '@type': 'Article',
-        headline: `${role.name} Acceptance Rate at ${company.name}`,
+        headline: `Application Match Estimate: ${role.name} at ${company.name}`,
         description: metaDescription,
         publisher: { '@type': 'Organization', name: 'Sovereign', url: APP_DOMAIN },
         datePublished: '2025-06-01',
@@ -61,7 +61,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
             name: `What is the acceptance rate for ${role.name} at ${company.name}?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `${company.name} has a hiring competitiveness score of ${company.hiring_competitiveness}/100 for ${role.name} roles. The ATS strictness is ${company.ats_strictness_score}/100, meaning most unoptimized applications are filtered before reaching a human recruiter.`,
+              text: `Sovereign has no access to ${company.name}'s hiring data and cannot tell you its real acceptance rate. The score shown on this page is an illustrative estimate from generic factors; it is not a statement about ${company.name}'s hiring practices, and no outcome is guaranteed.`,
             },
           },
           {
@@ -77,7 +77,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
             name: 'How is the acceptance rate calculated?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Sovereign calculates acceptance probability using a weighted formula: Keyword Match (30%), Experience Alignment (30%), ATS Optimization (20%), Role Difficulty (10%), and Company Competitiveness (10%). No artificial manipulation for upselling.',
+              text: 'Sovereign calculates an advisory match estimate using a weighted formula: Keyword Match (30%), Experience Alignment (30%), ATS Optimization (20%), Role Difficulty (10%), and a generic competitiveness factor (10%). It is an estimate to help you improve your application, not a prediction of an employer decision.',
             },
           },
         ],
@@ -107,12 +107,10 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
               </Badge>
 
               <h1 className="text-3xl md:text-5xl font-bold text-foreground leading-tight mb-4">
-                {role.name} Acceptance Rate at {company.name}: What Are Your Real Chances?
+                Application Match Estimate: {role.name} at {company.name}
               </h1>
               <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-                {company.name} receives {role.avg_applications_per_role.toLocaleString()}+ applications per {role.name} opening. 
-                With a hiring competitiveness of {company.hiring_competitiveness}/100 and ATS strictness of {company.ats_strictness_score}/100, 
-                most applicants never reach a human reviewer. Here's exactly where you stand.
+                This is an illustrative, advisory estimate built from generic role factors. Sovereign is not affiliated with {company.name}, has no access to its hiring data and cannot predict its decisions. Upload your own CV and a job text to get an estimate for your situation.
               </p>
 
               {/* Score Demo */}
@@ -167,26 +165,17 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
           </div>
         </section>
 
-        {/* Difficulty Analysis Grid */}
+        {/* Notice: no third-party hiring statistics are published. */}
         <section className="py-12 bg-muted/30">
           <div className="container mx-auto px-4 max-w-4xl">
-            <h2 className="text-2xl font-bold text-foreground text-center mb-8">
-              {company.name} × {role.name} Hiring Analysis
+            <h2 className="text-2xl font-bold text-foreground text-center mb-4">
+              About this estimate
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                { label: 'Company Competitiveness', value: `${company.hiring_competitiveness}/100`, icon: TrendingUp, color: difficultyColor(company.hiring_competitiveness) },
-                { label: 'ATS Strictness', value: `${company.ats_strictness_score}/100`, icon: Shield, color: difficultyColor(company.ats_strictness_score) },
-                { label: 'Role Difficulty', value: `${role.difficulty_index}/100`, icon: Target, color: difficultyColor(role.difficulty_index) },
-                { label: 'Avg Applicants', value: role.avg_applications_per_role.toLocaleString(), icon: Users, color: 'text-primary' },
-              ].map((stat) => (
-                <div key={stat.label} className="bg-card border border-border rounded-xl p-4 text-center">
-                  <stat.icon className={`w-5 h-5 mx-auto mb-2 ${stat.color}`} />
-                  <div className={`text-xl font-bold ${stat.color}`}>{stat.value}</div>
-                  <div className="text-xs font-medium text-foreground">{stat.label}</div>
-                </div>
-              ))}
-            </div>
+            <p className="text-sm text-muted-foreground text-center">
+              Sovereign does not have access to {company.name}'s hiring data and publishes no statistics about its hiring process. 
+              The demo score above uses generic factors only and is not affiliated with or endorsed by {company.name}. 
+              Company and product names are the property of their respective owners.
+            </p>
           </div>
         </section>
 
@@ -202,10 +191,10 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
             <div className="space-y-3">
               {[
                 { factor: 'Keyword Match', weight: '30%', desc: `How well your resume matches ${role.name} keywords like ${role.core_keywords.slice(0, 3).join(', ')}.` },
-                { factor: 'Experience Alignment', weight: '30%', desc: `How closely your background maps to ${company.name}'s requirements (experience weight: ${Math.round(role.experience_weight * 100)}%).` },
-                { factor: 'ATS Optimization', weight: '20%', desc: `Whether your resume format passes ${company.name}'s ATS (strictness: ${company.ats_strictness_score}/100).` },
-                { factor: 'Role Difficulty', weight: '10%', desc: `${role.name} difficulty index: ${role.difficulty_index}/100. Higher difficulty reduces base probability.` },
-                { factor: 'Company Competitiveness', weight: '10%', desc: `${company.name} competitiveness: ${company.hiring_competitiveness}/100. More competitive = lower base probability.` },
+                { factor: 'Experience Alignment', weight: '30%', desc: `How closely your background maps to ${company.name}'s requirements (generic role factor).` },
+                { factor: 'ATS Optimization', weight: '20%', desc: `Whether your resume format passes ${company.name}'s ATS (generic estimate; the employer's real system is unknown to Sovereign).` },
+                { factor: 'Role Difficulty', weight: '10%', desc: `A generic ${role.name} difficulty factor. Higher difficulty reduces the base estimate.` },
+                { factor: 'Company Competitiveness', weight: '10%', desc: `A generic competitiveness factor, not based on ${company.name}'s real hiring data.` },
               ].map((item) => (
                 <div key={item.factor} className="flex items-start gap-4 bg-card border border-border rounded-xl p-4">
                   <div className="bg-primary/10 text-primary text-xs font-bold px-2 py-1 rounded shrink-0">
@@ -296,7 +285,6 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
                       className="bg-card border border-border rounded-lg p-3 text-sm font-medium text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
                     >
                       {c.name}
-                      <div className="text-xs text-muted-foreground mt-0.5">Competitiveness: {c.hiring_competitiveness}/100</div>
                     </Link>
                   ))}
                 </div>

@@ -29,8 +29,8 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
     : `Best ${platformName} Proposal for ${profession.label} | Sovereign`;
 
   const metaDescription = platform === 'generic'
-    ? `Stop getting filtered out. Write ${profession.label} proposals that sound like you, not a template.`
-    : `Stop getting filtered out. Write a ${platformName} ${profession.label} proposal that gets a reply.`;
+    ? `Write ${profession.label} proposals that sound like you, not a template. You review every draft.`
+    : `Draft a ${platformName} ${profession.label} proposal tailored to the job post. You review and edit it before sending.`;
 
   const keywords = `${platformName} proposal ${profession.label}, ${profession.label} proposal template, best ${profession.label} proposal, freelance ${profession.label} proposal, ${platformName} cover letter ${profession.label}`;
 

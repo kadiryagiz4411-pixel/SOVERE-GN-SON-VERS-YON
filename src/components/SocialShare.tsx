@@ -21,7 +21,7 @@ interface SocialShareProps {
 export const SocialShare = ({ 
   url = typeof window !== 'undefined' ? window.location.href : '',
   title = 'Sovereign - Stop Getting Rejected',
-  description = 'Stop getting filtered out. Get hired in 10 seconds. Sovereign writes applications that sound like you and tells you if they will land.',
+  description = 'Sovereign helps you tailor each application to the role: AI-assisted CV optimization, job analysis and drafts you review yourself. Estimates are advisory; no outcome is guaranteed.',
   variant = 'default'
 }: SocialShareProps) => {
   const { language } = useLanguage();

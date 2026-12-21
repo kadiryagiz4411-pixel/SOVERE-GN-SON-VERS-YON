@@ -130,7 +130,7 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "pro",
     name: "Pro",
-    description: "Full toolkit for interview callbacks.",
+    description: "Full application toolkit with premium templates.",
     priceMonthly: PLAN_PRICES_USD.pro.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.pro.annual),
     annualTotal: PLAN_PRICES_USD.pro.annual,

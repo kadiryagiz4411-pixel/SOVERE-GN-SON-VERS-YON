@@ -25,7 +25,7 @@ export const LanguageSEOTemplate = ({ type, profession, role, language }: Langua
     if (type === 'proposal' && profession) {
       return {
         metaTitle: `${profession.label} Proposal in ${language.name} | Sovereign`,
-        metaDescription: `Write a ${profession.label} proposal in ${language.name} that sounds native. Not a raw translation. Stop getting filtered out.`,
+        metaDescription: `Write a ${profession.label} proposal in ${language.name} that sounds native, not like a raw translation.`,
         headline: `Write a Winning ${profession.label} Proposal in ${language.name}`,
         subheadline: `Sovereign does not translate proposals. It rewrites them in native ${language.name} so they sound like you, not a template.`,
         cta: `Generate ${language.name} Proposal`,
@@ -35,7 +35,7 @@ export const LanguageSEOTemplate = ({ type, profession, role, language }: Langua
     if (type === 'resume' && role) {
       return {
         metaTitle: `${role.name} Resume in ${language.name} | Sovereign`,
-        metaDescription: `Build an ATS-ready ${role.name} resume in ${language.name} for ${language.region} hiring. Stop getting filtered out.`,
+        metaDescription: `Build an ATS-ready ${role.name} resume in ${language.name} for ${language.region} applications.`,
         headline: `Build a ${role.name} Resume in ${language.name} That Gets Interviews`,
         subheadline: `${language.region} hiring markets have unique expectations. Sovereign adapts your ${role.name} resume to ${language.name}-speaking ATS systems and recruiter expectations.`,
         cta: `Generate ${language.name} Resume`,

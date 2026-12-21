@@ -39,11 +39,11 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
     switch (type) {
       case 'get-hired':
         return {
-          title: `How to Get Hired at ${company?.name} — AI-Powered Application Strategy`,
-          metaTitle: `Get Hired at ${company?.name} in 2025 | Sovereign`,
-          metaDescription: `${company?.name} rejects ${100 - Math.round((100 - (company?.hiring_competitiveness || 80)) * 1.2)}% of applicants. Use Sovereign's AI to analyze your application, predict your acceptance score, and fix what's holding you back.`,
-          headline: `Stop Guessing. Know If ${company?.name} Will Hire You.`,
-          subheadline: `${company?.name} receives thousands of applications. Only candidates who understand their ATS system and culture tone make it through. Sovereign gives you the exact intelligence you need.`,
+          title: `Prepare Your Application for ${company?.name}`,
+          metaTitle: `Application Guide for ${company?.name} | Sovereign`,
+          metaDescription: `Use Sovereign to compare your CV with a ${company?.name} job posting, see where it can be improved and draft your application. Advisory estimates only; Sovereign is not affiliated with ${company?.name} and no outcome is guaranteed.`,
+          headline: `Tailor Your Application for ${company?.name}`,
+          subheadline: `Sovereign helps you compare your own CV with the job posting, spot missing keywords and draft a tailored application that you review yourself. It has no access to ${company?.name}'s hiring data and cannot predict their decision.`,
           cta: `Analyze My ${company?.name} Application`,
           keywords: `get hired at ${company?.name}, ${company?.name} job application tips, ${company?.name} hiring process, ${company?.name} interview, ${company?.name} resume`,
         };
@@ -51,19 +51,19 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         return {
           title: `${role?.name} Resume for ${company?.name} — AI Resume Optimizer`,
           metaTitle: `${role?.name} Resume for ${company?.name} | Sovereign`,
-          metaDescription: `Beat the ${company?.name} ATS with a ${role?.name} resume optimized by AI. Get keyword analysis, acceptance probability score, and instant improvement suggestions.`,
-          headline: `Build a ${role?.name} Resume That Passes ${company?.name}'s ATS`,
-          subheadline: `${company?.name}'s ATS filters out ${company?.ats_strictness_score}% of resumes before a human sees them. Sovereign reverse-engineers their system to put your application in front of the right people.`,
+          metaDescription: `Tailor a ${role?.name} resume for a ${company?.name} job posting with AI-assisted keyword analysis and improvement suggestions. Advisory estimates only; Sovereign is not affiliated with ${company?.name}.`,
+          headline: `Tailor a ${role?.name} Resume for ${company?.name}`,
+          subheadline: `Compare your own resume with a ${company?.name} job posting, see missing keywords and get improvement suggestions. Sovereign has no access to ${company?.name}'s systems or hiring data; the result is an advisory estimate.`,
           cta: 'Optimize My Resume Now',
           keywords: `${company?.name} ${role?.name} resume, ${role?.name} resume tips, ${company?.name} ATS optimization, ${role?.name} resume keywords`,
         };
       case 'ats-checker':
         return {
-          title: `ATS Resume Checker for ${role?.name} — Pass Every ATS Filter`,
+          title: `ATS Compatibility Check for ${role?.name} Resumes`,
           metaTitle: `ATS Resume Checker for ${role?.name} | Sovereign`,
           metaDescription: `${role?.name} applications face intense ATS screening. Sovereign's AI scans your resume for the exact keywords hiring managers look for, scores your ATS compatibility, and tells you what to fix.`,
-          headline: `Your ${role?.name} Resume is Probably Getting Rejected by ATS`,
-          subheadline: `Over 75% of resumes are rejected before a human reads them. Sovereign's ATS checker gives you a real acceptance probability score and specific fixes for the ${role?.name} role.`,
+          headline: `Check How Your ${role?.name} Resume Reads to an ATS`,
+          subheadline: `Sovereign's ATS compatibility check compares your resume with a job text and suggests specific improvements for the ${role?.name} role. The score is an advisory estimate, not a prediction of any employer's decision.`,
           cta: 'Check My ATS Score Now',
           keywords: `ATS resume checker ${role?.name}, ATS optimization ${role?.name}, resume scanner, ATS keywords ${role?.name}, beat applicant tracking system`,
         };
@@ -71,9 +71,9 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         return {
           title: `How to Get a Job at ${company?.name} — Complete 2025 Guide`,
           metaTitle: `How to Get a Job at ${company?.name} in 2025 | Sovereign`,
-          metaDescription: `Everything you need to know about landing a job at ${company?.name}: hiring process, ATS tips, culture fit, what they look for, and how to use AI to maximize your chances.`,
-          headline: `The Insider's Guide to Getting a Job at ${company?.name}`,
-          subheadline: `${company?.name} has a ${company?.hiring_competitiveness}/100 hiring competitiveness score. Understanding their hiring system is the difference between an interview and silence.`,
+          metaDescription: `A practical checklist for preparing a job application to ${company?.name}: read the posting closely, match your CV to it and draft a tailored cover letter. Not affiliated with ${company?.name}; no outcome is guaranteed.`,
+          headline: `Preparing a Job Application to ${company?.name}`,
+          subheadline: `Tailor your CV and cover letter to the specific posting. Sovereign helps you compare your documents with the job text; the employer makes its own decisions.`,
           cta: `Start My ${company?.name} Strategy`,
           keywords: `how to get a job at ${company?.name}, ${company?.name} hiring process 2025, ${company?.name} interview process, ${company?.name} application tips`,
         };
@@ -93,8 +93,6 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
   const content = getContent();
   if (!content) return null;
 
-  const competitiveness = company?.hiring_competitiveness || role?.difficulty_index || 80;
-  const atsScore = company?.ats_strictness_score || 75;
   const relatedCompanies = role ? getRelatedCompaniesForRole(role.slug) : [];
   const relatedRoles = company ? getRelatedRolesForCompany(company.slug) : [];
 
@@ -122,8 +120,8 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
             acceptedAnswer: {
               '@type': 'Answer',
               text: company
-                ? `${company.name} has a hiring competitiveness score of ${company.hiring_competitiveness}/100 and an ATS strictness of ${company.ats_strictness_score}/100. This means most applications are filtered before reaching a recruiter.`
-                : `The ${role?.name} role has a difficulty index of ${role?.difficulty_index}/100 with approximately ${role?.avg_applications_per_role.toLocaleString()} applications per opening on average.`,
+                ? `Sovereign has no access to ${company.name}'s hiring data and publishes no statistics about it. Tailor your application to the specific job posting and review every document yourself; no outcome is guaranteed.`
+                : `Sovereign has no verified statistics about how competitive any particular role is. Tailor your application to the specific job posting; no outcome is guaranteed.`,
             },
           },
           {
@@ -139,7 +137,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
             name: 'What is an ATS score and why does it matter?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'An ATS (Applicant Tracking System) score measures how well your resume passes automated filtering systems. Most companies use ATS to filter 70-90% of applications before a human ever reads them. A low ATS score means automatic rejection.',
+              text: 'An ATS (Applicant Tracking System) score measures how well your resume passes automated filtering systems. It is an advisory estimate: employers use their own systems and make their own decisions, and no outcome is guaranteed.',
             },
           },
         ],
@@ -171,7 +169,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               )}
               {role && !company && (
                 <Badge className="mb-4 bg-primary/10 text-primary border-primary/20">
-                  {role.name} · {role.avg_applications_per_role.toLocaleString()} avg. applicants per opening
+                  {role.name}
                 </Badge>
               )}
 
@@ -236,53 +234,13 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
           </div>
         </section>
 
-        {/* ===== HIRING DIFFICULTY ANALYSIS ===== */}
+        {/* Notice: Sovereign publishes no third-party hiring statistics. */}
         <section className="py-12 bg-muted/30">
           <div className="container mx-auto px-4 max-w-4xl">
-            <h2 className="text-2xl font-bold text-foreground text-center mb-8">
-              {company ? `${company.name} Hiring Analysis` : `${role?.name} Market Analysis`}
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                {
-                  label: 'Competitiveness',
-                  value: `${competitiveness}/100`,
-                  sub: difficultyLabel(competitiveness),
-                  color: difficultyColor(competitiveness),
-                  icon: TrendingUp,
-                },
-                {
-                  label: 'ATS Strictness',
-                  value: `${atsScore}/100`,
-                  sub: atsScore > 80 ? 'Very Strict' : atsScore > 65 ? 'Strict' : 'Moderate',
-                  color: difficultyColor(atsScore),
-                  icon: Shield,
-                },
-                {
-                  label: company ? 'Culture Tone' : 'Avg. Applicants',
-                  value: company ? (company.culture_tone_type.charAt(0).toUpperCase() + company.culture_tone_type.slice(1)) : (role?.avg_applications_per_role.toLocaleString() || '1,200'),
-                  sub: company ? 'Hiring style' : 'Per opening',
-                  color: 'text-primary',
-                  icon: Users,
-                },
-                {
-                  label: company ? 'Demand Intensity' : 'Experience Weight',
-                  value: company
-                    ? (company.demand_intensity.charAt(0).toUpperCase() + company.demand_intensity.slice(1))
-                    : `${Math.round((role?.experience_weight || 0.7) * 100)}%`,
-                  sub: company ? 'Hiring volume' : 'Role importance',
-                  color: 'text-foreground',
-                  icon: Target,
-                },
-              ].map((stat) => (
-                <div key={stat.label} className="bg-card border border-border rounded-xl p-4 text-center">
-                  <stat.icon className={`w-5 h-5 mx-auto mb-2 ${stat.color}`} />
-                  <div className={`text-xl font-bold ${stat.color}`}>{stat.value}</div>
-                  <div className="text-xs font-medium text-foreground">{stat.label}</div>
-                  <div className="text-xs text-muted-foreground">{stat.sub}</div>
-                </div>
-              ))}
-            </div>
+            <h2 className="text-2xl font-bold text-foreground text-center mb-4">About this page</h2>
+            <p className="text-sm text-muted-foreground text-center">
+              Sovereign does not have access to any employer's hiring data and publishes no statistics about hiring outcomes. Company and product names are the property of their respective owners; Sovereign is not affiliated with or endorsed by them. Estimates produced by Sovereign are advisory and describe your own documents against a job text.
+            </p>
           </div>
         </section>
 
@@ -432,14 +390,14 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
             <div className="flex items-center justify-center gap-2 mb-3">
               <AlertTriangle className="w-5 h-5 text-amber-500" />
               <span className="text-sm font-medium text-amber-600">
-                {competitiveness}% of applicants get rejected before a human sees their resume
+                Advisory estimates for your own documents; no outcome is guaranteed
               </span>
             </div>
             <h2 className="text-2xl font-bold text-foreground mb-3">
-              Know Your Exact Odds Before You Apply
+              Compare Your CV With the Job Posting
             </h2>
             <p className="text-muted-foreground mb-6">
-              Sovereign gives you a real acceptance score in under 30 seconds.
+              Sovereign gives you an advisory match estimate and improvement suggestions for your own CV.
             </p>
             <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>
               Get My Free Score
@@ -484,7 +442,6 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                         className="bg-card border border-border rounded-lg p-3 text-sm font-medium text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
                       >
                         {c.name}
-                        <div className="text-xs text-muted-foreground mt-0.5">Competitiveness: {c.hiring_competitiveness}/100</div>
                       </Link>
                     ))}
                   </div>
@@ -502,7 +459,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               Your Acceptance Score Is Waiting
             </h2>
             <p className="text-muted-foreground mb-6">
-              Join thousands of candidates who use Sovereign to stop guessing and start getting hired.
+              Use Sovereign to compare your CV with a job posting and draft a tailored application.
               Free to start — no credit card required.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">

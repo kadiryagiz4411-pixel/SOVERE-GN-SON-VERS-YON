@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/buildExtensionZip.mjs",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerenderPublicPages.mjs",
     "build:dev": "vite build --mode development",
     "lint": "eslint src server api scripts tests supabase/functions",
     "test": "node --import ./tests/register-ts-loader.mjs --test tests/*.test.mjs",

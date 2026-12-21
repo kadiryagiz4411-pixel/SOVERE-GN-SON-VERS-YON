@@ -37,7 +37,7 @@ const AcceptanceScorePage = () => {
           <h2 className="text-xl md:text-2xl font-bold text-center mb-10">Why This Matters</h2>
           <div className="space-y-6">
             {[
-              { icon: AlertTriangle, color: 'text-red-400', text: '90% of applicants get rejected for fixable mistakes' },
+              { icon: AlertTriangle, color: 'text-red-400', text: 'Many applications can be improved with small, fixable changes' },
               { icon: Clock, color: 'text-amber-400', text: 'Recruiters scan your application in seconds. First impression is everything' },
               { icon: Target, color: 'text-green-400', text: 'Small tone shifts dramatically impact acceptance rates' },
             ].map((item, i) => (
