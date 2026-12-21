@@ -451,5 +451,12 @@ GRANT EXECUTE ON FUNCTION public.purge_expired_job_cache() TO service_role;
 
 -- Legacy AppSumo overload that takes a caller supplied user id. AppSumo redemption
 -- is discontinued (see 20261218080000); nothing in the app calls this overload.
-REVOKE ALL ON FUNCTION public.redeem_appsumo_code(text, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.redeem_appsumo_code(text, uuid) TO service_role;
+-- Production never had this overload (found by the Production-replica rehearsal): close it only where it exists.
+DO $legacy_redeem$
+BEGIN
+  IF to_regprocedure('public.redeem_appsumo_code(text, uuid)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.redeem_appsumo_code(text, uuid) FROM PUBLIC, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.redeem_appsumo_code(text, uuid) TO service_role;
+  END IF;
+END
+$legacy_redeem$;

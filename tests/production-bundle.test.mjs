@@ -89,7 +89,9 @@ describe('production migration bundle', () => {
     // Frozen when S13 was added (these are the hashes of the bundle that passed the PostgreSQL 17 rehearsal).
     const frozen = {
       S1: '42ec7bb3f62710a4', S2: '5effafeefebb020f', S3: '72ae8a609966ace7', S4: 'a76af28dc36e9a1c', S5: 'fc78503b120e2dc8', S6: '6589c8586abaad61',
-      S7: '8e02442c27b143e7', S8: '1991d8dc79da720c', S9: 'c9c2cb5f00979c79', S10: '6d684773e54cb81f', S11: '1bf66840b4a9cdf9', S12: '5cf363d024ac7479',
+      // S9 changed once after the freeze (2026-12-21, Production-replica rehearsal): the legacy redeem_appsumo_code(text, uuid)
+      // REVOKE/GRANT now runs only where that overload exists (Production never had it). Previous hash c9c2cb5f00979c79.
+      S7: '8e02442c27b143e7', S8: '1991d8dc79da720c', S9: '7dccbe9e65576468', S10: '6d684773e54cb81f', S11: '1bf66840b4a9cdf9', S12: '5cf363d024ac7479',
     };
     for (const [id, hash] of Object.entries(frozen)) {
       assert.match(main, new RegExp(`^--   ${id}  \\S+  sha256:${hash}$`, 'm'), `${id} must keep sha256 ${hash}`);

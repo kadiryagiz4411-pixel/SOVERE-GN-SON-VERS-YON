@@ -494,3 +494,85 @@ BEGIN
       report;
   END IF;
 END $$;
+
+
+-- ── 8. Baseline tables Production never received (found by the read-only schema check, 2026-12-21) ──
+-- The application writes to these three tables (src/lib/memory/contextEngine.ts, src/lib/actions/workflowEngine.ts,
+-- src/lib/ai/proposalEngine.ts). Production lacks them, so those features fail there today. Original definitions:
+-- 20261007/20261009/20261010 migrations. The original policies on workflow_events (anonymous INSERT WITH CHECK (true))
+-- and share_links reads are NOT recreated: access is owner-only, like section 5.
+-- No data is read, changed or deleted. CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS only.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS b2b_features_enabled boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS public.sovereign_memory (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                   uuid UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  company_name              text,
+  industry                  text,
+  tech_stack                text[] DEFAULT '{}',
+  cultural_values           text[] DEFAULT '{}',
+  ideal_candidate_persona   text,
+  winning_proposal_patterns text[] DEFAULT '{}',
+  brand_voice               text,
+  calendly_url              text,
+  webhook_url               text,
+  created_at                timestamptz DEFAULT now(),
+  updated_at                timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.workflow_events (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  share_id     uuid,
+  candidate_id uuid,
+  event_type   text NOT NULL,
+  payload      jsonb DEFAULT '{}',
+  created_at   timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.job_proposals (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  batch_id            uuid REFERENCES public.batch_uploads(id) ON DELETE CASCADE,
+  user_id             uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  job_title           text NOT NULL,
+  client_name         text,
+  compatibility_score integer CHECK (compatibility_score BETWEEN 0 AND 100),
+  rank_position       integer,
+  why_apply_rationale text NOT NULL DEFAULT '',
+  generated_proposal  text,
+  auto_fill_payload   text,
+  raw_data            jsonb DEFAULT '{}',
+  created_at          timestamptz DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sovereign_memory_user  ON public.sovereign_memory (user_id);
+CREATE INDEX IF NOT EXISTS idx_workflow_events_user   ON public.workflow_events (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_workflow_events_share  ON public.workflow_events (share_id);
+CREATE INDEX IF NOT EXISTS idx_job_proposals_batch    ON public.job_proposals (batch_id);
+CREATE INDEX IF NOT EXISTS idx_job_proposals_user     ON public.job_proposals (user_id);
+
+ALTER TABLE public.sovereign_memory ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.workflow_events  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.job_proposals    ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users manage own memory" ON public.sovereign_memory;
+CREATE POLICY "Users manage own memory"
+  ON public.sovereign_memory FOR ALL TO authenticated
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own workflow events" ON public.workflow_events;
+CREATE POLICY "Users manage own workflow events"
+  ON public.workflow_events FOR ALL TO authenticated
+  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own job proposals" ON public.job_proposals;
+CREATE POLICY "Users manage own job proposals"
+  ON public.job_proposals FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id AND (batch_id IS NULL OR batch_id IN (SELECT id FROM public.batch_uploads WHERE user_id = auth.uid())));
+
+DROP TRIGGER IF EXISTS trg_sovereign_memory_updated_at ON public.sovereign_memory;
+CREATE TRIGGER trg_sovereign_memory_updated_at
+  BEFORE UPDATE ON public.sovereign_memory
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
