@@ -24,7 +24,12 @@ describe('02 pricing page and checkout', () => {
     // The overlay is opened with the server-created transaction id (plus display settings and a prefill e-mail only).
     assert.match(client, /paddle\.Checkout\.open\(checkoutOptions\(transactionId/);
     assert.match(client, /transactionId,\s*\n\s*settings:/);
-    assert.ok(!/priceId|items:/.test(client), 'the client must not send price ids or items');
+    // Paddle.PricePreview() (display only) is the single place that names a price id; the checkout never does.
+    const withoutPreview = client.replace(/\/\*\*\s*\r?\n \* Paddle\.PricePreview\(\)[\s\S]*?\r?\n}\r?\n/, '');
+    assert.notEqual(withoutPreview, client, 'the PricePreview helper is expected in the client');
+    assert.ok(!/priceId|items:/.test(withoutPreview), 'the checkout must not send price ids or items');
+    assert.match(client, /paddle\.PricePreview\(/);
+    assert.doesNotMatch(client, /Checkout\.open\(\{[^}]*items/);
     assert.ok(!/supabase|\.rpc\(|credits|entitle/i.test(client), 'checkout.completed must only redirect');
   });
 

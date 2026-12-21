@@ -3,8 +3,8 @@
  * Paddle price preview for the pricing page. The totals are Paddle's own `formatted_totals.total` strings,
  * returned untouched: nothing here calculates, rounds or reformats a price.
  *
- * Price IDs stay server-side (they are Vercel secrets), so the preview is requested from the server with the
- * Paddle API instead of Paddle.PricePreview() in the browser. The location is:
+ * The page prefers Paddle.PricePreview() in the browser (it receives the Price IDs from this endpoint); the totals
+ * returned here come from the Paddle API and are the fallback when Paddle.js cannot answer. The location is:
  *   1. the country from Vercel's x-vercel-ip-country header, only when it is a real two-letter code;
  *   2. otherwise the visitor's IP address, so Paddle detects the location itself;
  *   3. otherwise nothing is sent and no price is shown (never a placeholder country).
@@ -42,11 +42,16 @@ async function handleRequest(req: Request): Promise<Response> {
   if (!countryCode && !ip) return jsonNoStore({ available: false, reason: 'location_unknown', countryCode: null, prices: {} });
 
   const prices: Record<string, Record<string, Preview>> = {};
+  // Price IDs are public identifiers (they identify what Paddle.js previews and opens); they are not credentials.
+  // The browser asks Paddle.PricePreview() with them; `prices` below is Paddle's server-side answer, used as the fallback.
+  const priceIds: Record<string, Record<string, string | null>> = {};
   const jobs: Array<Promise<void>> = [];
   for (const [plan, cycles] of Object.entries(PRICE_VARIABLES)) {
     prices[plan] = {};
+    priceIds[plan] = {};
     for (const cycle of Object.keys(cycles)) {
       const priceId = paddlePriceId(plan === 'enterprise' ? 'agency' : plan, cycle === 'once' ? 'once' : cycle === 'yearly' ? 'annual' : 'monthly');
+      priceIds[plan][cycle] = priceId || null;
       if (!priceId) {
         prices[plan][cycle] = null;
         continue;
@@ -63,7 +68,7 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   await Promise.all(jobs);
   const available = Object.values(prices).some((cycles) => Object.values(cycles).some(Boolean));
-  return jsonNoStore({ available, countryCode, prices }, 200, { 'Cache-Control': 'private, max-age=300' });
+  return jsonNoStore({ available, countryCode, prices, priceIds }, 200, { 'Cache-Control': 'private, max-age=300' });
 }
 
 const api = exposeApi(handleRequest);

@@ -196,6 +196,11 @@ describe('Paddle price preview endpoint', () => {
     assert.equal(body.prices.standard.monthly.total, '€PADDLE-pri_stdm');
     assert.equal(body.prices.single_pass.once.total, '€PADDLE-pri_pass');
     assert.equal(calls.length, 9);
+    // The browser runs Paddle.PricePreview() with these ids; they are identifiers, never a key or token.
+    assert.equal(body.priceIds.standard.monthly, 'pri_stdm');
+    assert.equal(body.priceIds.enterprise.yearly, 'pri_agencyy');
+    assert.equal(body.priceIds.single_pass.once, 'pri_pass');
+    assert.ok(!JSON.stringify(body).includes('pdl_'));
     for (const call of calls) {
       assert.match(call.url, /^https:\/\/api\.paddle\.com\/pricing-preview$/);
       assert.deepEqual(call.body.address, { country_code: 'DE' });
@@ -290,5 +295,41 @@ describe('log safety', () => {
     assert.match(read('server/_lib/billingFulfill.ts'), /subscription details not recorded', safeErrorMessage\(err\)/);
     assert.match(read('server/_lib/paddle.ts'), /checkout failed', result\.status, safeErrorMessage\(detail\)/);
     assert.match(read('server/billing/checkout.ts'), /Paddle failed', safeErrorMessage\(paddle\.error\)/);
+  });
+});
+
+describe('three-tier pricing page with Paddle.PricePreview()', () => {
+  test('the page prefers Paddle.PricePreview() and only falls back to Paddle totals from the server', () => {
+    const client = read('src/lib/paddleClient.ts');
+    assert.match(client, /paddle\.PricePreview\(/);
+    assert.match(client, /formattedTotals\?\.total/);
+    assert.doesNotMatch(client.slice(client.indexOf('export async function previewPaddlePrice')), /Intl\.NumberFormat|toFixed|parseFloat|Math\.round/);
+    const lib = read('src/lib/billing/paddlePrices.ts');
+    assert.match(lib, /previewPaddlePrice\(/);
+    assert.match(lib, /priceIds/);
+    assert.doesNotMatch(lib, /Intl\.NumberFormat|toFixed|parseFloat|Math\.round/);
+  });
+
+  test('Starter / Professional / Advanced are display names only; Agency and Single Pass remain', () => {
+    const card = read('src/components/pricing/PricingCard.tsx');
+    assert.match(card, /standard: "Starter"/);
+    assert.match(card, /pro: "Professional"/);
+    assert.match(card, /elite: "Advanced"/);
+    const table = read('src/components/pricing/PricingTable.tsx');
+    assert.match(table, /md:grid-cols-3/);
+    assert.match(table, /t\.id !== "enterprise"/);
+    assert.match(table, /agencyTier/);
+    assert.match(table, /SinglePassBanner/);
+    assert.match(table, /Monthly[\s\S]*Annual/);
+    const plans = read('src/config/pricing.ts');
+    assert.match(plans, /id: "standard",\s*\r?\n\s*name: "Standard"/);
+  });
+
+  test('checkout still opens only the server-created transaction (no browser transaction)', () => {
+    const client = read('src/lib/paddleClient.ts');
+    assert.doesNotMatch(client, /Transaction\.create|transactions\.create/i);
+    assert.match(client, /Checkout\.open\(checkoutOptions\(transactionId/);
+    assert.match(read('.env.example'), /VITE_PADDLE_ENV/);
+    assert.doesNotMatch(read('.env.example'), /(pdl_(live|sdbx)_|live_|test_)[A-Za-z0-9]{8,}/);
   });
 });

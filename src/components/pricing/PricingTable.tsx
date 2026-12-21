@@ -38,9 +38,10 @@ export function PricingTable({
   const resolvedPlanType = currentPlanType ?? plan.planType ?? "free";
   const userTier = plan.tier ?? resolvedPlanType;
 
-  const subscriptionTiers = getSubscriptionTiers().filter(
-    t => t && (showEnterprise || t.id !== "enterprise")
-  );
+  const allTiers = getSubscriptionTiers().filter(t => Boolean(t));
+  // Three main tiers (Starter / Professional / Advanced); Agency / B2B stays available as its own card below them.
+  const subscriptionTiers = allTiers.filter(t => t.id !== "enterprise");
+  const agencyTier = showEnterprise ? allTiers.find(t => t.id === "enterprise") : undefined;
 
   return (
     <div className={cn("w-full max-w-full overflow-visible box-border pt-4", className)}>
@@ -89,9 +90,7 @@ export function PricingTable({
       <div
         className={cn(
           "grid gap-5 items-start w-full max-w-full min-w-0 overflow-visible box-border pt-6",
-          subscriptionTiers.length >= 4
-            ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-            : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+          "grid-cols-1 md:grid-cols-3"
         )}
       >
         {subscriptionTiers.map(tier => (
@@ -105,6 +104,18 @@ export function PricingTable({
           />
         ))}
       </div>
+
+      {agencyTier && (
+        <div className="mx-auto mt-6 w-full max-w-md">
+          <PricingCard
+            tier={{ ...agencyTier, features: resolveInheritedFeatures(agencyTier) }}
+            isAnnual={isAnnual}
+            currentPlanType={resolvedPlanType}
+            userTier={userTier}
+            isSuperAdmin={isSuperAdmin}
+          />
+        </div>
+      )}
 
       {/* ── Single Pass one-time callout ────────────────────────────────────── */}
       <SinglePassBanner />

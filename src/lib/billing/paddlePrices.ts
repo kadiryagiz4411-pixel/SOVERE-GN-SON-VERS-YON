@@ -1,9 +1,11 @@
 /**
- * Paddle's own price preview for the pricing page (GET /api/billing/prices).
- * The strings are `formatted_totals.total` from Paddle and are displayed exactly as received:
+ * Paddle's own price preview for the pricing page: Paddle.PricePreview() in the browser, with the totals from
+ * GET /api/billing/prices (Paddle API, same data) as the per-entry fallback.
+ * The strings are Paddle's `formattedTotals.total` and are displayed exactly as received:
  * nothing here calculates, rounds, converts or reformats an amount.
  */
 import { useEffect, useState } from 'react';
+import { previewPaddlePrice } from '@/lib/paddleClient';
 
 export type PaddlePreview = { total: string; currency: string } | null;
 export type PaddlePriceMap = Record<string, Record<string, PaddlePreview>>;
@@ -24,10 +26,33 @@ export function parsePricesResponse(ok: boolean, data: unknown): PaddlePricesSta
   };
 }
 
+/**
+ * Paddle.PricePreview() for every Price ID the server listed. An entry Paddle.js cannot answer keeps the server-side
+ * Paddle total for that entry; nothing is ever computed here.
+ */
+async function withPaddleJsTotals(state: PaddlePricesState, priceIds: unknown): Promise<PaddlePricesState> {
+  if (state.status !== 'ready' || !priceIds || typeof priceIds !== 'object') return state;
+  const prices: PaddlePriceMap = {};
+  const jobs: Array<Promise<void>> = [];
+  for (const [plan, cycles] of Object.entries(priceIds as Record<string, Record<string, unknown>>)) {
+    prices[plan] = { ...(state.prices[plan] || {}) };
+    for (const [cycle, id] of Object.entries(cycles || {})) {
+      if (typeof id !== 'string' || !id) continue;
+      jobs.push(previewPaddlePrice(id, state.countryCode).then((preview) => { if (preview) prices[plan][cycle] = preview; }));
+    }
+  }
+  await Promise.all(jobs);
+  return { ...state, prices };
+}
+
 export function loadPaddlePrices(): Promise<PaddlePricesState> {
   if (!pending) {
     pending = fetch('/api/billing/prices', { headers: { Accept: 'application/json' } })
-      .then(async (res) => parsePricesResponse(res.ok, await res.json().catch(() => null)))
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        const state = parsePricesResponse(res.ok, data);
+        return withPaddleJsTotals(state, (data as { priceIds?: unknown } | null)?.priceIds);
+      })
       .catch((): PaddlePricesState => ({ status: 'unavailable' }));
   }
   return pending;

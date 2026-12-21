@@ -97,6 +97,31 @@ export async function openPaddleCheckout(opts: { transactionId?: string | null; 
   return true;
 }
 
+/**
+ * Paddle.PricePreview() for one Price ID. Returns Paddle's own `formattedTotals.total` string and currency code,
+ * untouched: no calculation, rounding or reformatting happens here. Returns null when Paddle.js is not configured
+ * (missing or inconsistent environment/token) or Paddle cannot price the request, so the caller shows nothing
+ * or falls back to the server-side preview.
+ */
+export async function previewPaddlePrice(priceId: string, countryCode?: string | null): Promise<{ total: string; currency: string } | null> {
+  if (!/^pri_[a-z0-9]+$/i.test(String(priceId || ''))) return null;
+  const pending = loadPaddle();
+  if (!pending) return null;
+  try {
+    const paddle = await pending;
+    if (!paddle) return null;
+    const country = String(countryCode || '').trim().toUpperCase();
+    const result = await paddle.PricePreview({
+      items: [{ priceId, quantity: 1 }],
+      ...(/^[A-Z]{2}$/.test(country) ? { address: { countryCode: country } } : {}),
+    });
+    const total = String(result?.data?.details?.lineItems?.[0]?.formattedTotals?.total || '');
+    return total ? { total, currency: String(result?.data?.currencyCode || '') } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Opens the transaction in `?_ptxn=` (Paddle default payment link / hosted checkout URL). */
 export async function openPaddleCheckoutFromUrl(search: string): Promise<boolean> {
   const transactionId = transactionIdFromSearch(search);
