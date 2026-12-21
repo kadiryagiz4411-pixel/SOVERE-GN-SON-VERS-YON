@@ -177,7 +177,7 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "enterprise",
     name: "Enterprise / Agency",
-    description: "High volume hiring for agencies and HR teams.",
+    description: "AI CV intelligence and job requirements analysis for agencies and HR teams.",
     priceMonthly: PLAN_PRICES_USD.enterprise.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.enterprise.annual),
     annualTotal: PLAN_PRICES_USD.enterprise.annual,
@@ -187,11 +187,11 @@ export const PRICING_TIERS: PricingTier[] = [
     features: [
       "Includes all features from the Elite plan",
       `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
-      "Capacity to upload and rank up to 3,000 resumes per month",
+      "Capacity to upload and analyze up to 3,000 resumes per month",
       "Corporate command center and persistent memory bank",
-      "Live client sharing link and instant approval portal",
+      "Live client sharing link for read-only document reports",
       "Corporate team workspace (1 manager and 5 human resources seats)",
-      "Fraud, fluff, and contradiction detection system",
+      "Per-document evidence reports against your job requirements",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,

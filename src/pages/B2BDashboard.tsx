@@ -12,15 +12,15 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import {
   JobPosting,
-  CandidateEvaluation,
+  DocumentRecord,
   fetchJobPostings,
-  fetchCandidateEvaluations,
+  fetchDocumentRecords,
+  getDocumentReport,
 } from "@/services/b2bEvaluationEngine";
 import BulkCVUploader from "@/components/b2b/BulkCVUploader";
-import CandidateLeaderboard from "@/components/b2b/CandidateLeaderboard";
+import DocumentReportList from "@/components/b2b/DocumentReportList";
 import JobPostingManager from "@/components/b2b/JobPostingManager";
 import CreditMeter from "@/components/b2b/CreditMeter";
-import { BulkApplicantRanker } from "@/components/b2b/BulkApplicantRanker";
 import { FeatureGate } from "@/components/entitlements/FeatureGate";
 import { toast } from "sonner";
 import { resolveOrgProfile, SUPERADMIN_ORG, isSuperadminEmail } from "@/lib/superadminOrg";
@@ -40,7 +40,7 @@ interface OrgInfo {
   cv_evaluations_limit: number;
 }
 
-type Tab = "leaderboard" | "upload" | "analytics" | "screening" | "shared";
+type Tab = "documents" | "upload" | "overview" | "shared";
 
 export default function B2BDashboard() {
   const navigate = useNavigate();
@@ -49,9 +49,9 @@ export default function B2BDashboard() {
   const { hasB2BAccess } = useSession();
   const [org, setOrg] = useState<OrgInfo | null>(null);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
-  const [candidates, setCandidates] = useState<CandidateEvaluation[]>([]);
+  const [candidates, setCandidates] = useState<DocumentRecord[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<Tab>("leaderboard");
+  const [activeTab, setActiveTab] = useState<Tab>("documents");
   const [isLoadingOrg, setIsLoadingOrg] = useState(true);
   const [needsOrg, setNeedsOrg] = useState(false);
   const [orgLoadFailed, setOrgLoadFailed] = useState(false);
@@ -187,10 +187,10 @@ export default function B2BDashboard() {
   const loadCandidates = useCallback(async (jobId: string) => {
     setIsLoadingCandidates(true);
     try {
-      const data = await fetchCandidateEvaluations(jobId);
+      const data = await fetchDocumentRecords(jobId);
       setCandidates(data);
     } catch (err) {
-      toast.error("Failed to load candidates");
+      toast.error("Failed to load documents");
     } finally {
       setIsLoadingCandidates(false);
     }
@@ -204,8 +204,8 @@ export default function B2BDashboard() {
 
   const handleUploadComplete = () => {
     if (selectedJobId) loadCandidates(selectedJobId);
-    setActiveTab("leaderboard");
-    toast.success("Batch evaluation complete! Check the leaderboard.");
+    setActiveTab("documents");
+    toast.success("Document analysis complete. Review each report.");
   };
 
   const selectedJob = jobs.find(j => j.id === selectedJobId);
@@ -266,7 +266,7 @@ export default function B2BDashboard() {
                   Enterprise B2B
                 </Badge>
               </div>
-              <p className="text-xs text-slate-500">HR & Candidate Matching Engine</p>
+              <p className="text-xs text-slate-500">AI CV Intelligence & Job Requirements Analysis</p>
             </div>
           </div>
 
@@ -289,7 +289,7 @@ export default function B2BDashboard() {
               className="text-slate-400 hover:text-violet-400 gap-1.5 hidden sm:flex"
             >
               <Database className="w-4 h-4" />
-              Talent Pool
+              Document Library
             </Button>
             <Button
               variant="ghost"
@@ -320,7 +320,7 @@ export default function B2BDashboard() {
             orgId={org.id}
             jobs={jobs}
             selectedJobId={selectedJobId}
-            onSelectJob={id => { setSelectedJobId(id); setActiveTab("leaderboard"); }}
+            onSelectJob={id => { setSelectedJobId(id); setActiveTab("documents"); }}
             onJobCreated={handleJobCreated}
           />
         </div>
@@ -345,7 +345,7 @@ export default function B2BDashboard() {
                     </span>
                     <span className="text-slate-700">·</span>
                     <span className="text-xs text-slate-500">
-                      {candidates.filter(c => c.processing_status === "completed").length} evaluated
+                      {candidates.filter(c => c.processing_status === "completed").length} analyzed
                     </span>
                     <span className="text-slate-700">·</span>
                     <span className="text-xs text-slate-500">
@@ -384,7 +384,7 @@ export default function B2BDashboard() {
               </div>
               <div>
                 <p className="text-slate-300 font-medium">No job posting selected</p>
-                <p className="text-slate-500 text-sm">Create or select a job posting to start evaluating candidates</p>
+                <p className="text-slate-500 text-sm">Create or select a job posting to start analyzing CVs</p>
               </div>
             </div>
           )}
@@ -395,11 +395,11 @@ export default function B2BDashboard() {
               <div className="border-b border-slate-800 px-4 pt-1">
                 <TabsList className="bg-transparent h-10 gap-0 p-0">
                   <TabsTrigger
-                    value="leaderboard"
+                    value="documents"
                     className="data-[state=active]:border-b-2 data-[state=active]:border-violet-500 data-[state=active]:text-violet-400 data-[state=active]:bg-transparent rounded-none h-10 text-slate-400 text-sm px-4"
                   >
                     <Users className="w-3.5 h-3.5 mr-1.5" />
-                    Leaderboard
+                    Document reports
                     {candidates.filter(c => c.processing_status === "completed").length > 0 && (
                       <Badge className="ml-2 bg-violet-600/20 text-violet-400 text-xs px-1.5 py-0">
                         {candidates.filter(c => c.processing_status === "completed").length}
@@ -415,19 +415,12 @@ export default function B2BDashboard() {
                     Bulk Upload
                   </TabsTrigger>
                   <TabsTrigger
-                    value="analytics"
+                    value="overview"
                     className="data-[state=active]:border-b-2 data-[state=active]:border-violet-500 data-[state=active]:text-violet-400 data-[state=active]:bg-transparent rounded-none h-10 text-slate-400 text-sm px-4"
                     disabled={candidates.length === 0}
                   >
                     <BarChart3 className="w-3.5 h-3.5 mr-1.5" />
-                    Analytics
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="screening"
-                    className="data-[state=active]:border-b-2 data-[state=active]:border-violet-500 data-[state=active]:text-violet-400 data-[state=active]:bg-transparent rounded-none h-10 text-slate-400 text-sm px-4"
-                  >
-                    <Zap className="w-3.5 h-3.5 mr-1.5" />
-                    ATS Screening
+                    Batch overview
                   </TabsTrigger>
                   <TabsTrigger
                     value="shared"
@@ -439,16 +432,16 @@ export default function B2BDashboard() {
                 </TabsList>
               </div>
 
-              <TabsContent value="leaderboard" className="flex-1 p-4 m-0 overflow-hidden">
+              <TabsContent value="documents" className="flex-1 p-4 m-0 overflow-hidden">
                 {!selectedJob ? (
                   <EmptyState
                     icon={<Users className="w-10 h-10 text-slate-700" />}
                     title="Select a job posting"
-                    description="Choose a job from the left panel to view and compare candidates."
+                    description="Choose a job from the left panel to view the document reports of its uploads."
                   />
                 ) : (
-                  <CandidateLeaderboard
-                    candidates={candidates}
+                  <DocumentReportList
+                    records={candidates}
                     isLoading={isLoadingCandidates}
                     onRefresh={() => loadCandidates(selectedJobId!)}
                     jobTitle={selectedJob?.title}
@@ -466,8 +459,8 @@ export default function B2BDashboard() {
                         Bulk CV Upload
                       </h3>
                       <p className="text-sm text-slate-500 mt-1">
-                        Queue up to 2,000 CVs. Files are evaluated in small batches against
-                        <span className="text-violet-400 font-medium"> {selectedJob.title}</span> concurrently.
+                        Upload PDF, DOCX or TXT CVs. Each file gets a document report against the requirements of
+                        <span className="text-violet-400 font-medium"> {selectedJob.title}</span> .
                       </p>
                     </div>
 
@@ -475,7 +468,7 @@ export default function B2BDashboard() {
                       <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
                         <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
                         <p className="text-sm text-amber-300">
-                          You've used {evalUsagePct.toFixed(0)}% of your monthly CV evaluations quota.
+                          You've used {evalUsagePct.toFixed(0)}% of your monthly CV analysis quota.
                         </p>
                       </div>
                     )}
@@ -490,22 +483,14 @@ export default function B2BDashboard() {
                 </FeatureGate>
               </TabsContent>
 
-              <TabsContent value="analytics" className="flex-1 p-5 m-0 overflow-y-auto">
-                <AnalyticsPanel candidates={candidates} jobTitle={selectedJob?.title} />
+              <TabsContent value="overview" className="flex-1 p-5 m-0 overflow-y-auto">
+                <BatchOverviewPanel records={candidates} jobTitle={selectedJob?.title} />
               </TabsContent>
 
               <TabsContent value="shared" className="flex-1 p-5 m-0 overflow-y-auto">
                 <SharedBatchResults />
               </TabsContent>
 
-              <TabsContent value="screening" className="flex-1 p-5 m-0 overflow-y-auto">
-                <FeatureGate featureKey="BULK_CV_PARSER">
-                  <BulkApplicantRanker
-                    jobTitle={selectedJob?.title}
-                    jobDescription={selectedJob?.description}
-                  />
-                </FeatureGate>
-              </TabsContent>
             </Tabs>
           </div>
         </div>
@@ -514,136 +499,57 @@ export default function B2BDashboard() {
   );
 }
 
-// ─── Analytics Panel ─────────────────────────────────────────────────────────
+// ─── Batch overview ──────────────────────────────────────────────────────────
+// Counts of documents and processing states only. There is no score, rank, category or per-person total here.
 
-function AnalyticsPanel({ candidates, jobTitle }: { candidates: CandidateEvaluation[]; jobTitle?: string }) {
-  const completed = candidates.filter(c => c.processing_status === "completed");
-  if (completed.length === 0) {
+function BatchOverviewPanel({ records, jobTitle }: { records: DocumentRecord[]; jobTitle?: string }) {
+  const completed = records.filter(c => c.processing_status === "completed");
+  if (records.length === 0) {
     return (
       <EmptyState
         icon={<BarChart3 className="w-10 h-10 text-slate-700" />}
-        title="No data yet"
-        description="Complete some evaluations to see analytics."
+        title="No documents yet"
+        description="Upload CVs to see the batch overview."
       />
     );
   }
 
-  const scores = completed.map(c => c.match_score_percentage ?? 0);
-  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-  const max = Math.max(...scores);
-  const min = Math.min(...scores);
-
-  const verdictCounts = {
-    STRONG_HIRE: completed.filter(c => c.ai_analysis?.hiring_verdict === "STRONG_HIRE").length,
-    HIRE: completed.filter(c => c.ai_analysis?.hiring_verdict === "HIRE").length,
-    MAYBE: completed.filter(c => c.ai_analysis?.hiring_verdict === "MAYBE").length,
-    NO_HIRE: completed.filter(c => c.ai_analysis?.hiring_verdict === "NO_HIRE").length,
-  };
-
-  const riskCounts = {
-    LOW: completed.filter(c => c.ai_analysis?.risk_assessment?.risk_level === "LOW").length,
-    MEDIUM: completed.filter(c => c.ai_analysis?.risk_assessment?.risk_level === "MEDIUM").length,
-    HIGH: completed.filter(c => c.ai_analysis?.risk_assessment?.risk_level === "HIGH").length,
-  };
-
-  // Score distribution buckets
-  const buckets = [
-    { label: "90–100", count: scores.filter(s => s >= 90).length, color: "bg-emerald-500" },
-    { label: "80–89", count: scores.filter(s => s >= 80 && s < 90).length, color: "bg-green-500" },
-    { label: "70–79", count: scores.filter(s => s >= 70 && s < 80).length, color: "bg-lime-500" },
-    { label: "60–69", count: scores.filter(s => s >= 60 && s < 70).length, color: "bg-amber-500" },
-    { label: "50–59", count: scores.filter(s => s >= 50 && s < 60).length, color: "bg-orange-500" },
-    { label: "Under 50", count: scores.filter(s => s < 50).length, color: "bg-red-500" },
+  const withReport = completed.filter(c => getDocumentReport(c) !== null).length;
+  const stats = [
+    { label: "Documents", value: records.length },
+    { label: "Reports ready", value: completed.length },
+    { label: "Waiting or analyzing", value: records.filter(c => c.processing_status === "pending" || c.processing_status === "processing").length },
+    { label: "Failed", value: records.filter(c => c.processing_status === "failed").length },
   ];
-  const maxBucket = Math.max(...buckets.map(b => b.count), 1);
 
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h3 className="text-base font-semibold text-slate-200">Batch Analytics</h3>
-        {jobTitle && <p className="text-sm text-slate-500">{jobTitle} · {completed.length} candidates evaluated</p>}
+        <h3 className="text-base font-semibold text-slate-200">Batch overview</h3>
+        {jobTitle && <p className="text-sm text-slate-500">{jobTitle} · {completed.length} document reports</p>}
       </div>
 
-      {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {[
-          { label: "Average Score", value: avg.toFixed(1), suffix: "/100", color: "text-violet-400" },
-          { label: "Highest Score", value: max.toFixed(0), suffix: "/100", color: "text-emerald-400" },
-          { label: "Lowest Score", value: min.toFixed(0), suffix: "/100", color: "text-red-400" },
-          { label: "Pass Rate (70+)", value: ((scores.filter(s => s >= 70).length / scores.length) * 100).toFixed(0), suffix: "%", color: "text-amber-400" },
-        ].map(k => (
+        {stats.map(k => (
           <div key={k.label} className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 text-center">
             <p className="text-xs text-slate-500 mb-1">{k.label}</p>
-            <p className={cn("text-2xl font-black", k.color)}>
-              {k.value}<span className="text-sm font-normal text-slate-500">{k.suffix}</span>
-            </p>
+            <p className="text-2xl font-black text-slate-200">{k.value}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Score distribution */}
-        <div className="md:col-span-2 bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-          <h4 className="text-sm font-medium text-slate-300 mb-4">Score Distribution</h4>
-          <div className="space-y-2.5">
-            {buckets.map(b => (
-              <div key={b.label} className="flex items-center gap-3">
-                <span className="text-xs font-mono text-slate-500 w-14 text-right flex-shrink-0">{b.label}</span>
-                <div className="flex-1 bg-slate-900 rounded-full h-4 overflow-hidden">
-                  <div
-                    className={cn("h-full rounded-full transition-all duration-700", b.color)}
-                    style={{ width: `${(b.count / maxBucket) * 100}%` }}
-                  />
-                </div>
-                <span className="text-xs text-slate-400 font-mono w-8 flex-shrink-0">{b.count}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Verdict breakdown */}
-        <div className="space-y-3">
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-            <h4 className="text-sm font-medium text-slate-300 mb-3">Hiring Verdict</h4>
-            <div className="space-y-2">
-              {Object.entries(verdictCounts).map(([verdict, count]) => (
-                <div key={verdict} className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400">{verdict.replace("_", " ")}</span>
-                  <div className="flex items-center gap-2">
-                    <div className="w-16 bg-slate-900 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className={cn("h-full rounded-full", verdict === "STRONG_HIRE" ? "bg-emerald-500" : verdict === "HIRE" ? "bg-green-500" : verdict === "MAYBE" ? "bg-amber-500" : "bg-red-500")}
-                        style={{ width: `${(count / completed.length) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-xs font-mono text-slate-400 w-6 text-right">{count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-                  <h4 className="text-sm font-medium text-slate-300 mb-3">Review notes</h4>
-                  <p className="text-xs text-slate-500 mb-3">Scores compare the CV with the job criteria. They are decision support, not a hiring decision, and they do not rank people by sensitive personal traits.</p>
-            <div className="space-y-2">
-              {Object.entries(riskCounts).map(([risk, count]) => (
-                <div key={risk} className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400">{risk}</span>
-                  <div className="flex items-center gap-2">
-                    <div className="w-16 bg-slate-900 rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className={cn("h-full rounded-full", risk === "LOW" ? "bg-emerald-500" : risk === "MEDIUM" ? "bg-amber-500" : "bg-red-500")}
-                        style={{ width: `${completed.length ? (count / completed.length) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <span className="text-xs font-mono text-slate-400 w-6 text-right">{count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
+        <h4 className="text-sm font-medium text-slate-300 mb-2">About these reports</h4>
+        <p className="text-xs text-slate-500">
+          Each report lists what a document states and where it mentions each job requirement. A requirement with no mention
+          is shown as "no mention found in the extracted text", which is not a finding about the person. Reports do not score, rank or
+          categorize anyone, and decisions about people are made by you, outside this tool.
+        </p>
+        {completed.length - withReport > 0 && (
+          <p className="text-xs text-slate-500 mt-2">
+            {completed.length - withReport} older document{completed.length - withReport === 1 ? "" : "s"} were processed by an earlier version of the product. They are kept, but their earlier automated output is not shown as findings.
+          </p>
+        )}
       </div>
     </div>
   );

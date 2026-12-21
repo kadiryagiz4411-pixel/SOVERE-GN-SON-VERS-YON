@@ -1,34 +1,33 @@
 /**
- * Module A — Multi-CV Candidate Evaluator
+ * Module A — Multi-CV Document Analysis
  * Route: /dashboard/evaluator
+ *
+ * One file of CVs in, one document report per CV out: what the document states, and where it mentions each job
+ * requirement you wrote. The page never scores, ranks, shortlists or rejects anyone, and it does not draft
+ * invitations or rejections. Decisions about people stay with you, outside this tool.
  */
 
 import { useState, useEffect } from 'react';
-import { Layers, Link2, Calendar, Copy, Check, MailX } from 'lucide-react';
+import { Layers, Link2, Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
 import { FeatureGuard } from '@/components/auth/FeatureGuard';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
-import { CandidateGrid } from '@/components/dashboard/CandidateGrid';
+import { DocumentGrid } from '@/components/dashboard/DocumentGrid';
 import { StreamingGrid } from '@/components/ui/StreamingGrid';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/contexts/SessionContext';
-import { generateOutreachEmail } from '@/lib/actions/ghostActions';
 import { createShareLink, shareUrl } from '@/lib/sharing/shareLinks';
-import { loadMemory } from '@/lib/memory/contextEngine';
-import { draftBulkRejections, draftInterviewInvites, subscribeWorkflowEvents } from '@/lib/actions/workflowEngine';
-import type { RankedCandidate } from '@/lib/schemas/candidate';
-import { Input } from '@/components/ui/input';
+import type { AnalyzedDocument } from '@/lib/schemas/candidate';
 import { candidatesToFile, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 
 export default function EvaluatorModule() {
   const { user } = useSession();
-  const [streamed, setStreamed] = useState<RankedCandidate[]>([]);
+  const [streamed, setStreamed] = useState<AnalyzedDocument[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [batch, setBatch] = useState<BatchCompleteData | null>(null);
   const [shareHref, setShareHref] = useState('');
   const [copied, setCopied] = useState(false);
-  const [calendlyUrl, setCalendlyUrl] = useState('');
   const [scannedFile, setScannedFile] = useState<File | null>(null);
 
   useEffect(() => {
@@ -50,82 +49,37 @@ export default function EvaluatorModule() {
         return;
       }
       setScannedFile(file);
-      toast.success(`${handoff.candidates.length} CV${handoff.candidates.length === 1 ? '' : 's'} loaded from the extension. Review, then run the ranking.`);
+      toast.success(`${handoff.candidates.length} CV${handoff.candidates.length === 1 ? '' : 's'} loaded from the extension. Review, then run the analysis.`);
     });
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    if (!user?.id) return;
-    void loadMemory(user.id).then(m => { if (m.calendlyUrl) setCalendlyUrl(m.calendlyUrl); });
-    return subscribeWorkflowEvents(user.id, (eventType, payload) => {
-      if (eventType === 'CLIENT_APPROVED') {
-        toast.success(`Client approved ${String(payload.name || 'a candidate')}. Outreach draft is ready.`);
-      }
-    });
-  }, [user?.id]);
-
-  const handleItem = (c: RankedCandidate) => {
+  const handleItem = (doc: AnalyzedDocument) => {
     setStreaming(true);
-    setStreamed(prev => {
-      const next = prev.some(x => x.fullName === c.fullName && x.overallScore === c.overallScore)
-        ? prev
-        : [...prev, c];
-      return next;
-    });
+    setStreamed(prev => (prev.some(x => x.id === doc.id) ? prev : [...prev, doc]));
   };
 
   const handleComplete = (data: BatchCompleteData) => {
     setStreaming(false);
     setBatch(data);
-    setStreamed(data.rankedCandidates);
-  };
-
-  const handleInterview = async (candidate: RankedCandidate) => {
-    try {
-      const memory = user?.id ? await loadMemory(user.id) : null;
-      const drafts = await draftInterviewInvites([candidate], { userId: user?.id, calendlyUrl });
-      const email = drafts[0] ?? await generateOutreachEmail(candidate, memory);
-      await navigator.clipboard.writeText(`Subject: ${email.subject}\n\n${email.body}`);
-      const mailtoHref = (email as { mailtoHref?: string }).mailtoHref;
-      if (mailtoHref) window.open(mailtoHref, '_blank');
-      toast.success(`Interview invite copied for ${candidate.fullName}`);
-    } catch (err) {
-      toast.error((err as Error).message);
-    }
-  };
-
-  const handleBulkReject = async () => {
-    const pool = batch?.rankedCandidates ?? streamed;
-    try {
-      const drafts = await draftBulkRejections(pool, { userId: user?.id, threshold: 50 });
-      if (drafts.length === 0) {
-        toast.message('No candidates scored below 50.');
-        return;
-      }
-      const digest = drafts.map(d => `${d.candidateName}\n${d.body}`).join('\n\n---\n\n');
-      await navigator.clipboard.writeText(digest);
-      toast.success(`${drafts.length} polite rejection notes copied.`);
-    } catch (err) {
-      toast.error((err as Error).message);
-    }
+    setStreamed(data.documents);
   };
 
   const handleShare = async () => {
     if (!batch || !user?.id) {
-      toast.error('Finish a batch while signed in to generate a live client link.');
+      toast.error('Finish a batch while signed in to create a read-only report link.');
       return;
     }
     try {
       const link = await createShareLink({
         userId: user.id,
         batchId: batch.batchId,
-        title: `Shortlist. ${batch.fileName}`,
+        title: `Document reports. ${batch.fileName}`,
       });
       const href = shareUrl(link.shareCode);
       setShareHref(href);
       await navigator.clipboard.writeText(href);
-      toast.success('Live client portal link copied');
+      toast.success('Read-only report link copied');
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -138,26 +92,26 @@ export default function EvaluatorModule() {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const ranked = batch?.rankedCandidates ?? [];
+  const documents = batch?.documents ?? [];
 
   return (
     <GatedAppPage
       required="enterprise"
-      featureName="Multi-CV Candidate Evaluator"
-      description="Upload one file of 1–200+ CVs. Sovereign extracts, scores, and ranks every candidate."
+      featureName="Multi-CV Document Analysis"
+      description="Upload one file of CVs. Sovereign extracts what each document states and compares it with your job requirements."
     >
       <FeatureGuard feature="batch_cv_upload">
         <div className="min-h-screen bg-background">
           <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
             <div>
-              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">Module A · Recruiter</p>
+              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">Module A · AI CV Intelligence</p>
               <h1 className="text-2xl font-bold flex items-center gap-2.5 mt-1">
                 <Layers className="w-6 h-6 text-amber-400" />
-                Multi-CV Candidate Evaluator
+                Multi-CV Document Analysis
               </h1>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                Comparative ranking only (#1–#N, fit score, “Why this candidate?”).
-                Technical skill audits live in <strong>Analyzer</strong>. the two modules never share ranking UI.
+                One report per CV: skills, experience and qualifications as the document states them, with excerpts, and where the document mentions each job requirement you wrote.
+                Reports describe documents. They do not score, rank or assess people, and decisions about people stay with you.
               </p>
             </div>
 
@@ -170,24 +124,19 @@ export default function EvaluatorModule() {
             </div>
 
             {(streaming || streamed.length > 0) && !batch && (
-              <StreamingGrid
-                mode="candidates"
-                items={streamed}
-                isStreaming={streaming}
-                onScheduleInterview={(c) => void handleInterview(c)}
-              />
+              <StreamingGrid mode="candidates" items={streamed} isStreaming={streaming} />
             )}
 
-            {batch && ranked.length > 0 && (
+            {batch && documents.length > 0 && (
               <div id="batch-results" className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold">{ranked.length} candidates ranked</h2>
-                    <p className="text-sm text-muted-foreground">#{1}: {ranked[0].fullName} · {ranked[0].overallScore}%</p>
+                    <h2 className="text-lg font-bold">{documents.length} document reports</h2>
+                    <p className="text-sm text-muted-foreground">Listed in the order of the uploaded file.</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void handleShare()}>
-                      <Link2 className="w-3.5 h-3.5" /> Live Client Portal
+                      <Link2 className="w-3.5 h-3.5" /> Read-only report link
                     </Button>
                     {shareHref && (
                       <Button size="sm" variant="ghost" className="gap-1.5 text-xs" onClick={() => void copyShare()}>
@@ -195,25 +144,9 @@ export default function EvaluatorModule() {
                         {shareHref.replace(/^https?:\/\//, '').slice(0, 42)}
                       </Button>
                     )}
-                    <Input
-                      value={calendlyUrl}
-                      onChange={e => setCalendlyUrl(e.target.value)}
-                      placeholder="Calendly URL"
-                      className="h-8 w-44 text-xs"
-                    />
-                    <Button size="sm" variant="gold" className="gap-1.5" onClick={() => ranked[0] && void handleInterview(ranked[0])}>
-                      <Calendar className="w-3.5 h-3.5" /> Invite #1
-                    </Button>
-                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void handleBulkReject()}>
-                      <MailX className="w-3.5 h-3.5" /> Reject below 50
-                    </Button>
                   </div>
                 </div>
-                <CandidateGrid
-                  rankedCandidates={ranked}
-                  batchName={batch.fileName}
-                  onScheduleInterview={(c) => void handleInterview(c)}
-                />
+                <DocumentGrid documents={documents} batchName={batch.fileName} />
               </div>
             )}
           </div>

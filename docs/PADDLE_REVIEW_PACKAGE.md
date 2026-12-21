@@ -54,10 +54,10 @@ AUP item 16 (Content generation) lists "Automated decision-making or categorizat
 | Feature | Facing | What it actually does (code) | Risk |
 |---|---|---|---|
 | CV analysis, ATS score, Fit Score, CV Builder, proposals, cover letters, Upwork mode | Applicant | The user assesses and improves their own application. Outputs are labelled estimates ("not a hiring decision") in `CVBuilder.tsx`, `SmartMatchPanel.tsx`, `GuaranteeBadge.tsx` | Low. Decision-making about the user's own documents, not about other people |
-| Enterprise / Agency: "upload and rank up to 3,000 resumes per month", candidate ranking and percentile (`b2b-evaluate-cv`, `BatchUpload`, `TalentPool`) | Employer / agency | Scores and orders other people's CVs | **High: categorization of people** |
-| `hiring_verdict` = STRONG_HIRE / HIRE / MAYBE / NO_HIRE (`supabase/functions/b2b-evaluate-cv/index.ts` lines 39, 87) | Employer | Produces a hire / no-hire label per candidate | **High: label that reads as an employment decision** |
-| `authenticity_verdict` = AUTHENTIC / SUSPICIOUS / HIGH_RISK, "fraud, fluff and contradiction detection" | Employer | Flags candidates as risky | **High** |
-| Approve / Reject buttons (`CandidateCard.tsx`), client approval portal (`SharePortal.tsx`) | Employer | Records a human reviewer's decision | Medium: the decision is human, but it is made inside the tool next to AI labels |
+| (BEFORE the redesign, see 3.3) Enterprise / Agency: "upload and rank up to 3,000 resumes per month", candidate ranking and percentile | Employer / agency | Scored and ordered other people's CVs | **High: categorization of people. REMOVED in 3.3** |
+| (BEFORE) `hiring_verdict` = STRONG_HIRE / HIRE / MAYBE / NO_HIRE in `b2b-evaluate-cv` | Employer | Produced a hire / no-hire label per candidate | **High. REMOVED in 3.3** |
+| (BEFORE) `authenticity_verdict` = AUTHENTIC / SUSPICIOUS / HIGH_RISK, "fraud, fluff and contradiction detection" | Employer | Flagged candidates as risky | **High. REMOVED in 3.3** |
+| (BEFORE) Approve / Reject buttons (`CandidateCard.tsx`), client approval portal (`SharePortal.tsx`) | Employer | Recorded a human reviewer's decision | Medium. REMOVED in 3.3 (the portal is read-only now) |
 | Affiliates "Earn 30% on every recurring month" (`/affiliates`) | Marketing | Recurring-commission referral programme | Medium: AUP item 7 lists "referral marketing programs" among prohibited marketing schemes. It is a single-tier affiliate link for this product, not the business model, but a reviewer may ask |
 | Credits | Billing | Usage allowance, no cash value | Low after this change (item 10 is about stored value) |
 | `/get-hired-at/*`, `/resume-for/*`, `/acceptance-rate/*` pages | SEO | Templated content | Low; no invented statistics were found in the pages that were read, but `/acceptance-rate/*` should be reviewed for numeric claims before submission |
@@ -65,12 +65,33 @@ AUP item 16 (Content generation) lists "Automated decision-making or categorizat
 ### 3.2 Assessment (not a legal conclusion and not Paddle's decision)
 
 - A job applicant using AI on their own CV is not "automated decision-making or categorization of people". That is the main product and is acceptable on its face.
-- The Enterprise / Agency tier **can reasonably be read as automated categorization of people** because it ranks candidates, assigns hire / no-hire and authenticity-risk labels, and is priced and marketed for "high volume hiring for agencies and HR teams". An advisory disclaimer alone does not change what the feature does, and a Paddle reviewer decides on the feature, not on the disclaimer. **This is a potential approval blocker.** I did not change, hide or rename the feature.
+- The Enterprise / Agency tier **can reasonably be read as automated categorization of people** because it ranks candidates, assigns hire / no-hire and authenticity-risk labels, and is priced and marketed for "high volume hiring for agencies and HR teams". An advisory disclaimer alone does not change what the feature does, and a Paddle reviewer decides on the feature, not on the disclaimer. **This was a potential approval blocker.** That text describes the workflow BEFORE the redesign in 3.3; the active workflow no longer ranks or labels people.
 - What was done: the Terms (section 7), Privacy (section 3) and pricing now state truthfully what these outputs are, that a human takes every approve / reject action, and that the user carries the employment-law, anti-discrimination, data-protection and automated-decision duties.
 - Minimum product-scope options (owner decision, none applied):
   1. Ask Paddle in writing, before or during domain review, whether the Enterprise / Agency plan is acceptable (a draft is in section 9). Keep the plan only if Paddle confirms.
   2. If Paddle does not confirm, sell only Standard, Pro, Elite and Single Pass through Paddle and withdraw the Agency prices from the public site until Paddle agrees. This needs a separate reviewed change (hide plan, keep entitlements and data) and the Live Agency prices stay archived, not deleted.
   3. A narrower B2B scope that Paddle may accept more easily: keep CV parsing, summarisation and skills-to-job-requirement matching as an evidence view, remove `NO_HIRE` and `HIGH_RISK` style labels and numeric candidate ranking. This changes behaviour and needs its own design and tests.
+
+### 3.3 Agency redesign: AI CV Intelligence & Job Requirements Analysis (code change, not a Paddle decision)
+
+The owner kept Agency / Enterprise. The B2B workflow was rebuilt so that it describes documents and does not decide about people. **This is not Paddle approval. Paddle must confirm eligibility in writing.**
+
+| Area | Before | After |
+|---|---|---|
+| Per-CV output | Overall suitability score, percentile, strengths / gaps, `hiring_verdict`, `risk_assessment`, `fraud_analysis`, `authenticity_verdict`, interview questions, micro-brief | Document report: skills, experience, qualifications as stated, each job requirement with verified source excerpts, requirements with no mention found (never read as absence), ambiguous or missing document information |
+| Hiring labels | STRONG_HIRE / HIRE / MAYBE / NO_HIRE | None |
+| Risk labels | AUTHENTIC / SUSPICIOUS / HIGH_RISK | None; no authenticity, honesty or trustworthiness inference |
+| Ranking | Leaderboard, percentile, ranked batch response, bulk applicant ranker, similarity search "Talent Pool" | None. Documents keep upload order; the user can order by date or name only. "Talent Pool" is now a literal keyword search in stored reports ("Document Library") |
+| Human workflow | Approve / Reject / shortlist buttons, client decision RPCs, interview invitation and rejection drafts, workflow events | None. The share link is read-only. Any decision about a person is made by the customer outside the tool |
+| Model use | Free-form evaluation prompts, "hiring manager" persona | Extraction-only prompts with strict JSON schema, temperature 0, validated server-side: every excerpt must appear in the document text, judgment wording is replaced, status per requirement is decided by the server |
+| Browser extension | Rankings flyout with fit score and Shortlist button; CV mode returned pros / cons / overall score | Flyout removed; CV mode returns extracted lists only |
+| Marketing / legal | "rank up to 3,000 resumes", "fraud, fluff and contradiction detection", "instant approval portal" | "analyze up to 3,000 resumes per month", "per-document evidence reports", "read-only document reports"; Terms section 7 and Privacy section 3 describe the report and the no-mention caveat |
+
+Unchanged on purpose: Agency price and plan ids, 10,000 monthly credits, the 3,000-CV monthly capacity wording, bulk PDF / DOCX upload, batch processing, exports, GDPR / KVKK export, team workspace, and all stored customer rows (legacy rows are kept and shown with a note that the earlier automated output is no longer presented as findings).
+
+Remaining concerns for Paddle's review (not solved by code): the Paddle Live catalog still carries the product names and descriptions entered earlier (not edited, Live is read-only here); the affiliate "earn 30% every recurring month" page (AUP item 7); legacy database columns and rows from earlier versions still contain old verdict data (preserved by design); some internal identifiers keep their old names for entitlement compatibility (for example `AI_FRAUD_DETECTOR`); unused database functions `search_talent_pool` and `get_candidates_ranked` still exist in the schema but nothing calls them.
+
+Question to send to Paddle support: the "Employer-side use" paragraph of the draft in section 9 describes the redesigned workflow and asks for a written answer.
 
 ## 4. Website audit (live, 2026-12-21)
 
@@ -148,7 +169,7 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 >
 > **What customers buy.** Subscriptions (Standard, Pro, Elite, Enterprise / Agency, monthly or annual) include a monthly allowance of usage credits (500 / 2,500 / 5,000 / 10,000; each AI action uses 20 credits). The Single Pass is a one-time $1.99 purchase for one AI generation. Customers get access to their account immediately after payment. Credits have no cash value and cannot be transferred. Prices, renewal, cancellation and the 14-day refund policy are at https://sovereignapp.pro/pricing, /terms and /refund. Privacy: /privacy. Contact: /contact.
 >
-> **Employer-side use.** The Enterprise / Agency plan lets a team upload candidate documents it is authorized to process and shows scores, a ranking and recommendation labels as advisory outputs. Sovereign does not hire, reject or screen candidates automatically; every approve or reject action is taken by a person, and the Terms (section 7) require the user to review candidates themselves and follow employment, data-protection and automated-decision laws. I understand your Acceptable Use Policy lists automated decision-making or categorization of people. Please tell me whether this plan is acceptable. If it is not, I will remove the Enterprise / Agency plan from the site and sell only the applicant-facing plans through Paddle.
+> **Employer-side use.** The Enterprise / Agency plan ("Sovereign Agency: AI CV Intelligence & Job Requirements Analysis") lets a team upload CVs it is authorized to process, together with the job requirements it wrote. For each document it produces a neutral report: what the document states (skills, experience, qualifications), where it mentions each requirement with a source excerpt copied from the document, which requirements have no mention in the extracted text (stated as "no mention found", not as a finding about the person), and what the document leaves unclear. The product does not score, rank, categorize, shortlist, approve or reject people, does not give hiring recommendations, and does not assess authenticity or risk. Any decision about a person is made by the customer outside the product. I understand your Acceptable Use Policy lists automated decision-making or categorization of people. Please tell me in writing whether this plan is acceptable. If it is not, I will remove the Enterprise / Agency plan from the site and sell only the applicant-facing plans through Paddle.
 >
 > **Referral programme.** There is a single-level affiliate link for Sovereign subscriptions (https://sovereignapp.pro/affiliates). It is not the product. I can remove it if you advise.
 >

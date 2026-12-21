@@ -6,9 +6,6 @@
  * B2C: analyzeATSMatch()   — score + gap analysis for a single resume vs JD
  *      generateATSFix()    — AI rewrites bullet points, injecting missing keywords
  *
- * B2B: rankApplicants()    — batch score multiple resumes against one JD
- *      generateRejectionEmail() — polite, personalised rejection copy
- *
  * Architecture:
  *  Stage 1 — deterministic keyword matching (instant, zero cost)
  *  Stage 2 — GPT-4o-mini gap narrative + fix suggestions (cheap)
@@ -24,7 +21,7 @@ import { sanitizeAiText, sanitizeList } from "@/lib/ai/sanitizer";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type ApplicantStatus = "Interview" | "Hold" | "Reject";
+
 
 export interface ATSSkillGap {
   keyword: string;
@@ -59,28 +56,6 @@ export interface ATSFixResult {
   rewrittenBullets: string[];
   keywordsInjected: string[];
   coverLetterOpener: string;
-}
-
-export interface BulkApplicant {
-  id: string;
-  name: string;
-  /** Raw plain-text content of the CV */
-  cvText: string;
-  email?: string;
-}
-
-export interface RankedApplicant extends BulkApplicant {
-  matchScore: number;
-  status: ApplicantStatus;
-  topStrengths: string[];
-  missingRequirements: string[];
-  rejectionEmail?: string;
-}
-
-export interface BulkRankResult {
-  ranked: RankedApplicant[];
-  processedCount: number;
-  durationMs: number;
 }
 
 // ─── Keyword extraction (deterministic) ──────────────────────────────────────
@@ -363,106 +338,6 @@ RETURN:
   }
 }
 
-// ─── Public: rankApplicants (B2B bulk) ────────────────────────────────────────
-
-function statusFromScore(score: number): ApplicantStatus {
-  if (score >= 70) return "Interview";
-  if (score >= 45) return "Hold";
-  return "Reject";
-}
-
-/**
- * Scores and ranks a batch of applicants against a single JD.
- * Uses only deterministic Stage 1 (instant, no API cost).
- * Pass `useAI: true` to also get a GPT-4o-mini narrative for each (slower).
- */
-export async function rankApplicants(
-  applicants: BulkApplicant[],
-  jdText: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<BulkRankResult> {
-  const startMs = Date.now();
-  const ranked: RankedApplicant[] = [];
-
-  const jdKeywords = [
-    ...extractKeywords(jdText),
-    ...extractPhrases(jdText),
-  ];
-
-  for (let i = 0; i < applicants.length; i++) {
-    const app = applicants[i];
-    const { score, matched, missing } = deterministicScore(app.cvText, jdText);
-
-    ranked.push({
-      ...app,
-      matchScore: score,
-      status: statusFromScore(score),
-      topStrengths: matched.slice(0, 5),
-      missingRequirements: missing.slice(0, 5),
-    });
-
-    onProgress?.(i + 1, applicants.length);
-  }
-
-  // Sort descending by score
-  ranked.sort((a, b) => b.matchScore - a.matchScore);
-
-  return {
-    ranked,
-    processedCount: applicants.length,
-    durationMs: Date.now() - startMs,
-  };
-}
-
-// ─── Public: generateRejectionEmail ──────────────────────────────────────────
-
-/**
- * Generates a polite, personalised rejection email for a low-score applicant.
- * Uses GPT-4o-mini for warmth and variety.
- */
-export async function generateRejectionEmail(
-  candidateName: string,
-  jobTitle: string,
-  companyName = "our company",
-): Promise<string> {
-  const prompt = `Write a professional, empathetic rejection email for a job applicant.
-
-Candidate: ${candidateName}
-Role: ${jobTitle}
-Company: ${companyName}
-
-Requirements:
-- 3–4 short paragraphs
-- Open with a genuine thank-you
-- Decline graciously without stating a specific reason
-- Encourage them to apply for future roles
-- Close warmly
-- Tone: professional yet human
-- Do NOT use clichés like "We had many qualified candidates"
-- Max 150 words`;
-
-  try {
-    return await callOpenAI(
-      "gpt-4o-mini",
-      [{ role: "user", content: prompt }],
-      300,
-    );
-  } catch {
-    return `Dear ${candidateName},
-
-Thank you for your interest in the ${jobTitle} role at ${companyName} and for taking the time to apply.
-
-After careful consideration, we have decided to move forward with other candidates whose background more closely matches our current needs. This was not an easy decision, and we truly appreciate the effort you put into your application.
-
-We encourage you to keep an eye on our openings and hope you will consider applying again in the future.
-
-We wish you the very best in your job search.
-
-Warm regards,
-The ${companyName} Hiring Team`;
-  }
-}
-
 // ─── Utility: score colour helpers ────────────────────────────────────────────
 
 export function getATSScoreColor(score: number): string {
@@ -477,12 +352,4 @@ export function getATSScoreBg(score: number): string {
   if (score >= 60) return "bg-yellow-500";
   if (score >= 40) return "bg-amber-500";
   return "bg-red-500";
-}
-
-export function getStatusColor(status: ApplicantStatus): string {
-  switch (status) {
-    case "Interview": return "text-emerald-400 bg-emerald-500/10 border-emerald-500/30";
-    case "Hold":      return "text-amber-400 bg-amber-500/10 border-amber-500/30";
-    case "Reject":    return "text-red-400 bg-red-500/10 border-red-500/30";
-  }
 }

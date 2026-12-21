@@ -1,13 +1,19 @@
 /**
  * POST /api/batch/evaluate
- * Server-side multi-CV evaluation for the B2B recruiter tools.
+ * Server-side multi-CV document analysis for Sovereign Agency (AI CV Intelligence & Job Requirements Analysis).
  *
- * Requires a verified account with a B2B / Enterprise entitlement, accepts at
- * most MAX_BATCH_CANDIDATES candidates with bounded field sizes, and is rate
- * limited (see server/_lib/aiGate.ts). Scores that were not produced by the
- * model are labelled `scoreSource: 'heuristic'`; the response says whether it is
- * fully AI generated, mixed, or entirely heuristic. Heuristic scores are never
- * presented as AI output.
+ * For every uploaded document the response carries an evidence report: what the document states (skills,
+ * experience, qualifications) and, for each job requirement the customer wrote, the excerpts that mention it
+ * or a plain statement that nothing was found in the document. The route never scores, ranks, sorts,
+ * categorizes, shortlists or rejects anyone: documents come back in the order they were sent, and the report
+ * contains no hiring label, no overall figure and no risk or authenticity label.
+ *
+ * The model output is untrusted. Every excerpt is checked against the document text here (see
+ * evidenceReport.ts) and the status of each requirement is decided from the verified excerpts only. Where the
+ * model is unavailable the report is built by searching the document text, and it is labelled as such.
+ *
+ * Requires a verified account with a B2B / Enterprise entitlement, accepts at most MAX_BATCH_CANDIDATES
+ * documents with bounded field sizes, and is rate limited (see server/_lib/aiGate.ts).
  */
 import { preflight, json } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
@@ -15,7 +21,15 @@ import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { runWithGate } from '../_lib/aiGate.js';
 import { aiNotConfiguredResponse } from '../_lib/aiFailure.js';
 import { MAX_BATCH_CANDIDATES, MAX_BATCH_JOB_CONTEXT } from '../_lib/aiPolicy.js';
-import { HEURISTIC_FALLBACK_NOTICE } from '../_lib/fallbackMeta.js';
+import {
+  buildExtractionUserPrompt,
+  buildTextMatchReport,
+  EVIDENCE_EXTRACTION_JSON_SCHEMA,
+  EVIDENCE_EXTRACTION_SYSTEM_PROMPT,
+  parseRequirements,
+  validateAiExtraction,
+  type EvidenceReport,
+} from '../_lib/evidenceReport.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -33,19 +47,19 @@ type Candidate = {
   rawContent?: string;
 };
 
-type RankedCandidate = Candidate & {
+type AnalyzedDocument = Candidate & {
   id: string;
   batchId: string;
-  rankPosition: number;
-  overallScore: number;
-  whyThisCandidate: string;
-  keyStrengths: string[];
-  missingSkills: string[];
-  recommendation: 'Top Pick' | 'Strong Fit' | 'Moderate Fit' | 'Not Recommended';
-  scoreSource: 'ai' | 'heuristic';
+  report: EvidenceReport;
+  analysisSource: 'ai' | 'text_match';
 };
 
-const BATCH_SIZE = 10;
+/** Concurrent model calls, and the point after which the remaining documents are read without the model. */
+const CONCURRENCY = 6;
+const MODEL_BUDGET_MS = 40_000;
+
+const TEXT_MATCH_NOTICE =
+  'AI extraction was not available for some documents. Their reports were built by searching the document text for each requirement, so they list only text found in the document. They are labelled "Text search only".';
 
 function str(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -81,76 +95,21 @@ function cleanCandidate(raw: unknown): Candidate {
   };
 }
 
-function heuristicScore(c: Candidate): number {
-  let score = 40;
-  score += Math.min(20, (c.experienceYears ?? 0) * 2);
-  score += Math.min(20, (c.skills?.length ?? 0) * 2);
-  if (c.education) score += 5;
-  if ((c.workHistory?.length ?? 0) > 0) score += 10;
-  if (c.summary && c.summary.length > 100) score += 5;
-  return Math.min(95, score);
+/** The text a report is checked against: the document's own text, or what was extracted from it when that is all there is. */
+function documentTextOf(c: Candidate): string {
+  if (c.rawContent && c.rawContent.length >= 40) return c.rawContent;
+  const work = (c.workHistory ?? []).map((w) => [w.role, w.company, w.period].filter(Boolean).join(' ')).filter(Boolean);
+  return [c.summary, (c.skills ?? []).join(', '), ...work, c.education].filter(Boolean).join('\n');
 }
 
-function parseEvaluations(raw: string): Array<{
-  candidateIndex: number;
-  overallScore: number;
-  whyThisCandidate: string;
-  keyStrengths: string[];
-  missingSkills: string[];
-  recommendation: RankedCandidate['recommendation'];
-}> {
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) return [];
-  try {
-    const parsed = JSON.parse(match[0]) as { evaluations?: unknown[] };
-    if (!Array.isArray(parsed.evaluations)) return [];
-    return parsed.evaluations.map((item) => {
-      const ev = (item ?? {}) as Record<string, unknown>;
-      const rec = String(ev.recommendation ?? 'Moderate Fit');
-      const allowed: RankedCandidate['recommendation'][] = [
-        'Top Pick', 'Strong Fit', 'Moderate Fit', 'Not Recommended',
-      ];
-      return {
-        candidateIndex: Number(ev.candidateIndex ?? 0),
-        overallScore: Math.max(0, Math.min(100, Number(ev.overallScore ?? 50))),
-        whyThisCandidate: String(ev.whyThisCandidate ?? '').slice(0, 1200),
-        keyStrengths: Array.isArray(ev.keyStrengths) ? ev.keyStrengths.map(String).slice(0, 8) : [],
-        missingSkills: Array.isArray(ev.missingSkills) ? ev.missingSkills.map(String).slice(0, 8) : [],
-        recommendation: (allowed.includes(rec as RankedCandidate['recommendation'])
-          ? rec
-          : 'Moderate Fit') as RankedCandidate['recommendation'],
-      };
-    });
-  } catch {
-    return [];
-  }
-}
-
-async function evaluateChunk(
-  chunk: Candidate[],
-  offset: number,
+async function extractWithModel(
+  documentText: string,
+  requirements: string[],
   jobContext: string,
   apiKey: string,
-) {
-  const contextLine = jobContext
-    ? `\nJob/Role Context: ${jobContext.slice(0, 500)}`
-    : '\nEvaluate each candidate on general professional excellence, technical depth, and career progression.';
-
-  const candidateSummaries = chunk.map((c, i) => {
-    const work = c.workHistory?.map(w => `${w.role} @ ${w.company} (${w.period})`).join('; ') || 'Not specified';
-    return `Candidate ${offset + i} (index ${offset + i}):
-  Name: ${c.fullName || 'Unknown'}
-  Title: ${c.title || 'Professional'}
-  Experience: ${c.experienceYears ?? 0} years
-  Skills: ${(c.skills ?? []).slice(0, 15).join(', ')}
-  Summary: ${(c.summary ?? '').slice(0, 300) || 'N/A'}
-  Work History: ${work}
-  Education: ${c.education || 'N/A'}`;
-  }).join('\n\n');
-
+): Promise<unknown> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
-    // Chunks run one after another inside the gate's 52 s deadline, so each call is short.
     signal: AbortSignal.timeout(20_000),
     headers: {
       'Content-Type': 'application/json',
@@ -158,31 +117,27 @@ async function evaluateChunk(
     },
     body: JSON.stringify({
       model: 'gpt-4o-mini',
-      temperature: 0.2,
-      max_tokens: 2500,
+      temperature: 0,
+      max_tokens: 2000,
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'document_evidence_extraction_v1', strict: true, schema: EVIDENCE_EXTRACTION_JSON_SCHEMA },
+      },
       messages: [
-        {
-          role: 'system',
-          content: `You are an expert senior HR director and talent evaluator.
-Evaluate the provided candidates and return ONLY valid JSON. No markdown, no fences.${contextLine}
-
-Return: { "evaluations": [ { "candidateIndex": number, "overallScore": 0-100, "whyThisCandidate": "2-3 sentences", "keyStrengths": ["..."], "missingSkills": ["..."], "recommendation": "Top Pick|Strong Fit|Moderate Fit|Not Recommended" } ] }`,
-        },
-        {
-          role: 'user',
-          content: `Evaluate these ${chunk.length} candidates:\n\n${candidateSummaries}`,
-        },
+        { role: 'system', content: EVIDENCE_EXTRACTION_SYSTEM_PROMPT },
+        { role: 'user', content: buildExtractionUserPrompt(documentText, requirements, jobContext) },
       ],
     }),
   });
-
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(`OpenAI ${res.status}: ${text.slice(0, 200)}`);
   }
-
   const data = await res.json() as { choices?: Array<{ message?: { content?: string } }> };
-  return parseEvaluations(data.choices?.[0]?.message?.content ?? '');
+  const content = data.choices?.[0]?.message?.content ?? '';
+  const match = content.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('empty model output');
+  return JSON.parse(match[0]);
 }
 
 async function handleRequest(req: Request): Promise<Response> {
@@ -190,7 +145,7 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
   return runWithGate(req, { operation: 'batch_evaluate' }, async ({ body }) => {
-    // The platform key only: a caller-supplied key is never used for batch evaluation.
+    // The platform key only: a caller-supplied key is never used for batch analysis.
     const apiKey = getOpenAIApiKey();
     if (!apiKey) {
       console.error('CRITICAL: OpenAI API Key could not be resolved from process.env runtime.');
@@ -205,85 +160,66 @@ async function handleRequest(req: Request): Promise<Response> {
       if (rawCandidates.length > MAX_BATCH_CANDIDATES) {
         return json({
           error: 'too_many_candidates',
-          message: `A batch can contain at most ${MAX_BATCH_CANDIDATES} candidates.`,
+          message: `A batch can contain at most ${MAX_BATCH_CANDIDATES} documents.`,
           maxCandidates: MAX_BATCH_CANDIDATES,
         }, 413);
       }
       const candidates = rawCandidates.map(cleanCandidate);
 
-      const jobContext = str(body.jobContext, MAX_BATCH_JOB_CONTEXT);
+      const jobContext = str(body.jobContext, MAX_BATCH_JOB_CONTEXT).slice(0, 500);
       const batchId = str(body.batchId, 80);
-      const scoreMap = new Map<number, {
-        score: number;
-        why: string;
-        strengths: string[];
-        missing: string[];
-        rec: RankedCandidate['recommendation'];
-        source: 'ai' | 'heuristic';
-      }>();
+      // Requirements are only what the customer wrote. None are invented.
+      const requirements = parseRequirements(body.requirements);
 
-      for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
-        const chunk = candidates.slice(i, i + BATCH_SIZE);
-        try {
-          const evaluations = await evaluateChunk(chunk, i, jobContext, apiKey);
-          evaluations.forEach((ev, localIdx) => {
-            const reported = Number(ev.candidateIndex);
-            const index = reported >= i && reported < i + chunk.length
-              ? reported
-              : reported >= 0 && reported < chunk.length
-                ? i + reported
-                : i + localIdx;
-            if (index < i || index >= i + chunk.length) return;
-            scoreMap.set(index, {
-              score: ev.overallScore,
-              why: ev.whyThisCandidate,
-              strengths: ev.keyStrengths,
-              missing: ev.missingSkills,
-              rec: ev.recommendation,
-              source: 'ai',
-            });
-          });
-        } catch (err) {
-          console.warn('[batch/evaluate] chunk failed', (err as { message?: string })?.message || 'error');
+      const startedAt = Date.now();
+      const reports: Array<{ report: EvidenceReport; source: 'ai' | 'text_match' }> = new Array(candidates.length);
+      let next = 0;
+
+      const worker = async () => {
+        for (;;) {
+          const index = next++;
+          if (index >= candidates.length) return;
+          const c = candidates[index];
+          const documentText = documentTextOf(c);
+          const input = {
+            documentText,
+            requirements,
+            documentLabel: c.fullName || 'Uploaded document',
+            hints: { skills: c.skills, workHistory: c.workHistory },
+          };
+          if (Date.now() - startedAt < MODEL_BUDGET_MS && documentText.trim().length > 0) {
+            try {
+              const raw = await extractWithModel(documentText, requirements, jobContext, apiKey);
+              reports[index] = { report: validateAiExtraction(raw, input), source: 'ai' };
+              continue;
+            } catch (err) {
+              console.warn('[batch/evaluate] extraction failed', (err as { message?: string })?.message || 'error');
+            }
+          }
+          reports[index] = { report: buildTextMatchReport(input), source: 'text_match' };
         }
-      }
+      };
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, candidates.length) }, worker));
 
-      const scored = candidates.map((c, i) => {
-        const ev = scoreMap.get(i) ?? {
-          score: heuristicScore(c),
-          why: `${c.fullName || 'This candidate'} has ${c.experienceYears ?? 0} years of experience. This score is an automatic estimate, not an AI evaluation.`,
-          strengths: (c.skills ?? []).slice(0, 3),
-          missing: [] as string[],
-          rec: 'Moderate Fit' as const,
-          source: 'heuristic' as const,
-        };
-        return { candidate: c, ...ev };
-      });
-      scored.sort((a, b) => b.score - a.score);
-
-      const rankedCandidates: RankedCandidate[] = scored.map((item, rank) => ({
-        ...item.candidate,
+      // Same order as received. Nothing here sorts or ranks.
+      const documents: AnalyzedDocument[] = candidates.map((c, i) => ({
+        ...c,
         id: crypto.randomUUID(),
         batchId,
-        rankPosition: rank + 1,
-        overallScore: item.score,
-        whyThisCandidate: item.why,
-        keyStrengths: item.strengths,
-        missingSkills: item.missing,
-        recommendation: item.rec,
-        scoreSource: item.source,
+        report: reports[i].report,
+        analysisSource: reports[i].source,
       }));
 
-      const heuristicCount = rankedCandidates.filter((c) => c.scoreSource === 'heuristic').length;
-      const source = heuristicCount === 0 ? 'ai' : heuristicCount === rankedCandidates.length ? 'heuristic' : 'mixed';
+      const textMatchCount = documents.filter((d) => d.analysisSource === 'text_match').length;
+      const source = textMatchCount === 0 ? 'ai' : textMatchCount === documents.length ? 'heuristic' : 'mixed';
       return json({
         success: true,
-        rankedCandidates,
+        documents,
         source,
-        aiGenerated: heuristicCount === 0,
-        fallback: heuristicCount > 0,
-        heuristicCount,
-        ...(heuristicCount > 0 ? { message: HEURISTIC_FALLBACK_NOTICE } : {}),
+        aiGenerated: textMatchCount === 0,
+        fallback: textMatchCount > 0,
+        textMatchCount,
+        ...(textMatchCount > 0 ? { message: TEXT_MATCH_NOTICE } : {}),
       });
     } catch (err) {
       console.error('[batch/evaluate]', (err as { message?: string })?.message || 'error');

@@ -1,64 +1,39 @@
 import { supabase, getSupabaseUrl, getSupabaseAnonKey } from "@/integrations/supabase/client";
+import { readStoredReport, type EvidenceReport } from "@/lib/b2b/evidenceReport";
 
 // ─── Type Definitions ────────────────────────────────────────────────────────
 
-export interface StatisticalMetrics {
-  technical_skill_fit: number;
-  experience_depth_fit: number;
-  seniority_alignment: number;
-  culture_and_soft_skills: number;
+/**
+ * What is stored for one uploaded document: the evidence report produced by `b2b-evaluate-cv`
+ * (see src/lib/b2b/evidenceReport.ts). Older records may hold fields from earlier versions of the product;
+ * those are never read by the app (`readStoredReport` ignores them) and are not shown as findings.
+ */
+export interface StoredAnalysis {
+  schema_version?: string;
+  evidence_report?: EvidenceReport;
+  [legacyKey: string]: unknown;
 }
 
-export interface RiskAssessment {
-  risk_level: "LOW" | "MEDIUM" | "HIGH";
-  reasons: string[];
-}
-
-export interface FraudAnalysis {
-  ai_fluff_score: number;
-  timeline_flags: string[];
-  skill_depth_mismatch: string[];
-  authenticity_verdict: "AUTHENTIC" | "SUSPICIOUS" | "HIGH_RISK";
-  fraud_summary: string;
-}
-
-export interface MicroBrief {
-  primary_value_prop: string;
-  primary_red_flag: string;
-  tailored_interview_question: string;
-}
-
-export interface AIAnalysis {
-  key_strengths: string[];
-  critical_gaps: string[];
-  risk_assessment: RiskAssessment;
-  statistical_percentile: string;
-  explainable_reasoning: string;
-  hiring_verdict: "STRONG_HIRE" | "HIRE" | "MAYBE" | "NO_HIRE";
-  // Extended fields (v2)
-  fraud_analysis?: FraudAnalysis;
-  xai_audit_reason?: string;
-  interview_questions?: string[];
-  micro_brief?: MicroBrief;
-}
-
-export interface CandidateEvaluation {
+/** One uploaded document and its analysis state. A label and a report: no score, no rank, no category. */
+export interface DocumentRecord {
   id: string;
   job_posting_id: string;
   organization_id: string;
+  /** Name stated in the document, or the file name. Only a label for the document. */
   candidate_name: string;
   candidate_email: string | null;
   cv_storage_path: string | null;
-  match_score_percentage: number | null;
-  confidence_score: number | null;
-  statistical_metrics: StatisticalMetrics | null;
-  ai_analysis: AIAnalysis | null;
+  ai_analysis: StoredAnalysis | null;
   processing_status: "pending" | "processing" | "completed" | "failed";
   error_message: string | null;
   created_at: string;
   updated_at: string;
 }
 
+/** The current report of a record, or null for a record created before the evidence report existed. */
+export function getDocumentReport(record: Pick<DocumentRecord, "ai_analysis">): EvidenceReport | null {
+  return readStoredReport(record.ai_analysis);
+}
 export interface JobPosting {
   id: string;
   organization_id: string;
@@ -82,7 +57,6 @@ export interface UploadQueueItem {
   evaluationId?: string;
   error?: string;
   candidateName?: string;
-  matchScore?: number;
 }
 
 // ─── Concurrency Queue ───────────────────────────────────────────────────────
@@ -263,7 +237,6 @@ export async function triggerAIEvaluation(params: {
       job_title: params.jobPosting.title,
       job_description: params.jobPosting.description,
       required_skills: params.jobPosting.required_skills,
-      seniority_level: params.jobPosting.seniority_level,
       org_id: params.orgId,
     }),
   });
@@ -320,7 +293,7 @@ export async function processBulkCVs(options: BulkProcessOptions): Promise<void>
         // 5. Fetch result
         const { data } = await supabase
           .from("candidate_evaluations")
-          .select("candidate_name, match_score_percentage")
+          .select("candidate_name")
           .eq("id", evalId)
           .single();
 
@@ -328,7 +301,6 @@ export async function processBulkCVs(options: BulkProcessOptions): Promise<void>
           status: "done",
           progress: 100,
           candidateName: data?.candidate_name,
-          matchScore: data?.match_score_percentage ?? undefined,
         });
       } catch (err) {
         onItemUpdate(index, {
@@ -359,15 +331,15 @@ export async function fetchJobPostings(orgId: string): Promise<JobPosting[]> {
 
 // ─── Fetch candidate evaluations ──────────────────────────────────────────────
 
-export async function fetchCandidateEvaluations(jobPostingId: string): Promise<CandidateEvaluation[]> {
+export async function fetchDocumentRecords(jobPostingId: string): Promise<DocumentRecord[]> {
   const { data, error } = await supabase
     .from("candidate_evaluations")
     .select("*")
     .eq("job_posting_id", jobPostingId)
-    .order("match_score_percentage", { ascending: false });
+    .order("created_at", { ascending: false });
 
   if (error) throw error;
-  return (data ?? []) as unknown as CandidateEvaluation[];
+  return (data ?? []) as unknown as DocumentRecord[];
 }
 
 // ─── Create job posting ────────────────────────────────────────────────────────
@@ -403,60 +375,4 @@ export async function createJobPosting(params: {
 
   if (error) throw error;
   return data as unknown as JobPosting;
-}
-
-// ─── Scoring helpers ──────────────────────────────────────────────────────────
-
-export function getVerdictColor(verdict: AIAnalysis["hiring_verdict"]): string {
-  switch (verdict) {
-    case "STRONG_HIRE": return "text-emerald-400";
-    case "HIRE":        return "text-green-400";
-    case "MAYBE":       return "text-amber-400";
-    case "NO_HIRE":     return "text-red-400";
-    default:            return "text-slate-400";
-  }
-}
-
-export function getRiskColor(risk: RiskAssessment["risk_level"]): string {
-  switch (risk) {
-    case "LOW":    return "text-emerald-400 bg-emerald-400/10";
-    case "MEDIUM": return "text-amber-400 bg-amber-400/10";
-    case "HIGH":   return "text-red-400 bg-red-400/10";
-    default:       return "text-slate-400 bg-slate-400/10";
-  }
-}
-
-export function getScoreColor(score: number): string {
-  if (score >= 80) return "text-emerald-400";
-  if (score >= 65) return "text-green-400";
-  if (score >= 50) return "text-amber-400";
-  return "text-red-400";
-}
-
-export function getScoreBg(score: number): string {
-  if (score >= 80) return "bg-emerald-500";
-  if (score >= 65) return "bg-green-500";
-  if (score >= 50) return "bg-amber-500";
-  return "bg-red-500";
-}
-
-export function getFluffColor(score: number): string {
-  if (score <= 25) return "text-emerald-400 bg-emerald-400/10 border-emerald-500/30";
-  if (score <= 55) return "text-amber-400 bg-amber-400/10 border-amber-500/30";
-  return "text-red-400 bg-red-400/10 border-red-500/30";
-}
-
-export function getFluffLabel(score: number): string {
-  if (score <= 25) return "Authentic";
-  if (score <= 55) return "Some Fluff";
-  return "High AI Fluff";
-}
-
-export function getAuthenticityColor(verdict: FraudAnalysis["authenticity_verdict"]): string {
-  switch (verdict) {
-    case "AUTHENTIC":  return "text-emerald-400 bg-emerald-400/10 border-emerald-500/30";
-    case "SUSPICIOUS": return "text-amber-400 bg-amber-400/10 border-amber-500/30";
-    case "HIGH_RISK":  return "text-red-400 bg-red-400/10 border-red-500/30";
-    default:           return "text-slate-400 bg-slate-400/10 border-slate-500/30";
-  }
 }

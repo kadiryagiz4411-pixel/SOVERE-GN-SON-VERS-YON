@@ -1,13 +1,17 @@
 /**
- * shareLinks.ts — Live client portal links + decision sync.
+ * shareLinks.ts: read-only portal links for a batch of document reports.
+ *
+ * A share link shows the documents of one batch and their document reports. It is read-only: visitors cannot
+ * approve, reject, shortlist or otherwise mark anyone. Earlier versions of the product had approve / reject buttons
+ * on this page; the database functions behind them (`submit_client_decision`, `get_share_decisions`) are no longer
+ * called by the app, and decisions stored earlier are not loaded or shown.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { logActivity } from '@/lib/memory/activityLogger';
-import type { RankedCandidate, Recommendation } from '@/lib/schemas/candidate';
-
-export type DecisionStatus = 'APPROVED' | 'REJECTED' | 'PENDING';
+import { readStoredReport, type EvidenceReport } from '@/lib/b2b/evidenceReport';
+import type { WorkHistoryItem } from '@/lib/schemas/candidate';
 
 export interface ShareLink {
   id: string;
@@ -18,9 +22,21 @@ export interface ShareLink {
   userId?: string | null;
 }
 
-export interface SharedCandidate extends RankedCandidate {
-  decision: DecisionStatus;
-  dbCandidateId?: string;
+/** One shared document: what was extracted from it, plus its report when it has one. No score, rank or decision. */
+export interface SharedDocument {
+  id: string;
+  batchId: string;
+  fullName: string;
+  title: string;
+  email?: string;
+  location?: string;
+  experienceYears: number;
+  summary: string;
+  skills: string[];
+  education?: string;
+  workHistory: WorkHistoryItem[];
+  /** Null for documents analyzed by an earlier version of the product. */
+  report: EvidenceReport | null;
 }
 
 /** The generated types do not list every table or RPC this module uses. */
@@ -46,7 +62,7 @@ export async function createShareLink(opts: {
       batch_id: opts.batchId,
       share_code: shareCode,
       passcode: opts.passcode || null,
-      title: opts.title || 'Candidate Shortlist',
+      title: opts.title || 'Document reports',
       is_active: true,
     })
     .select('id, batch_id, share_code, passcode, title')
@@ -56,9 +72,9 @@ export async function createShareLink(opts: {
   void logActivity({
     userId: opts.userId,
     activityType: 'SHARE_LINK_CREATED',
-    entityName: opts.title || 'Candidate Shortlist',
+    entityName: opts.title || 'Document reports',
     entityId: data.id as string,
-    summary: `Live portal ${shareCode}`,
+    summary: `Read-only report portal ${shareCode}`,
   });
   return {
     id: data.id as string,
@@ -75,7 +91,7 @@ export function shareUrl(code: string): string {
 
 export type SharePortalResult =
   | { locked: true; title: string | null }
-  | { locked: false; link: ShareLink; candidates: SharedCandidate[] };
+  | { locked: false; link: ShareLink; documents: SharedDocument[] };
 
 interface PortalCandidateRow {
   id: string;
@@ -84,22 +100,11 @@ interface PortalCandidateRow {
   email?: string | null;
   location?: string | null;
   experience_years?: number | null;
-  photo_url?: string | null;
   summary?: string | null;
   skills?: string[] | null;
   education?: string | null;
   work_history?: unknown;
   raw_data?: Record<string, unknown> | null;
-}
-
-interface PortalEvaluationRow {
-  candidate_id: string;
-  overall_score?: number | null;
-  rank_position?: number | null;
-  why_this_candidate?: string | null;
-  key_strengths?: string[] | null;
-  missing_skills?: string[] | null;
-  recommendation?: string | null;
 }
 
 interface PortalPayload {
@@ -109,13 +114,13 @@ interface PortalPayload {
   batch_id?: string;
   owner_user_id?: string | null;
   candidates?: PortalCandidateRow[];
-  evaluations?: PortalEvaluationRow[];
-  decisions?: Array<{ candidate_id: string; status: DecisionStatus }>;
 }
 
 /**
- * Loads a shared shortlist through the server-side get_share_portal RPC. The share code and passcode are checked in
+ * Loads a shared batch through the server-side get_share_portal RPC. The share code and passcode are checked in
  * the database; without the right passcode only the title comes back. The browser never reads the share tables.
+ * Only the documents and their reports are used from the payload: evaluation rows and decisions that an earlier
+ * version stored are ignored.
  */
 export async function loadShareByCode(code: string, passcode?: string): Promise<SharePortalResult | null> {
   const { data, error } = await db.rpc('get_share_portal', { p_code: code, p_passcode: passcode ?? null });
@@ -124,36 +129,22 @@ export async function loadShareByCode(code: string, passcode?: string): Promise<
   if (payload.locked) return { locked: true, title: payload.title ?? null };
 
   const batchId = String(payload.batch_id ?? '');
-  const evalByCand = new Map((payload.evaluations ?? []).map((e) => [e.candidate_id, e]));
-  const decByCand = new Map((payload.decisions ?? []).map((d) => [d.candidate_id, d.status]));
 
-  const candidates: SharedCandidate[] = (payload.candidates ?? []).map((row) => {
-    const ev = evalByCand.get(row.id);
-    const rec = (ev?.recommendation as Recommendation) || 'Moderate Fit';
-    return {
-      id: row.id,
-      dbCandidateId: row.id,
-      batchId,
-      fullName: String(row.full_name ?? 'Unknown'),
-      title: String(row.title ?? ''),
-      email: row.email ?? undefined,
-      location: row.location ?? undefined,
-      experienceYears: Number(row.experience_years ?? 0),
-      photoUrl: row.photo_url ?? undefined,
-      summary: String(row.summary ?? ''),
-      skills: row.skills ?? [],
-      education: row.education ?? undefined,
-      workHistory: Array.isArray(row.work_history) ? row.work_history as RankedCandidate['workHistory'] : [],
-      rawContent: String(row.raw_data?.rawContent ?? ''),
-      rankPosition: Number(ev?.rank_position ?? 0),
-      overallScore: Number(ev?.overall_score ?? 0),
-      whyThisCandidate: String(ev?.why_this_candidate ?? ''),
-      keyStrengths: ev?.key_strengths ?? [],
-      missingSkills: ev?.missing_skills ?? [],
-      recommendation: rec,
-      decision: decByCand.get(row.id) ?? 'PENDING',
-    };
-  }).sort((a, b) => a.rankPosition - b.rankPosition || b.overallScore - a.overallScore);
+  // Upload order. Nothing sorts these by suitability.
+  const documents: SharedDocument[] = (payload.candidates ?? []).map((row) => ({
+    id: row.id,
+    batchId,
+    fullName: String(row.full_name ?? 'Unknown'),
+    title: String(row.title ?? ''),
+    email: row.email ?? undefined,
+    location: row.location ?? undefined,
+    experienceYears: Number(row.experience_years ?? 0),
+    summary: String(row.summary ?? ''),
+    skills: row.skills ?? [],
+    education: row.education ?? undefined,
+    workHistory: Array.isArray(row.work_history) ? row.work_history as WorkHistoryItem[] : [],
+    report: readStoredReport(row.raw_data),
+  }));
 
   return {
     locked: false,
@@ -165,52 +156,6 @@ export async function loadShareByCode(code: string, passcode?: string): Promise<
       title: payload.title ?? null,
       userId: payload.owner_user_id ?? null,
     },
-    candidates,
-  };
-}
-
-export async function upsertDecision(opts: {
-  shareCode: string;
-  passcode?: string;
-  candidateId: string;
-  status: DecisionStatus;
-  feedback?: string;
-}): Promise<void> {
-  const { error } = await db.rpc('submit_client_decision', {
-    p_code: opts.shareCode,
-    p_passcode: opts.passcode ?? null,
-    p_candidate_id: opts.candidateId,
-    p_status: opts.status,
-    p_feedback: opts.feedback ?? null,
-  });
-  if (error) throw new Error('Your decision could not be saved. Reload the page and try again.');
-}
-
-const DECISION_POLL_MS = 8000;
-
-/** Anonymous visitors cannot use realtime on the (now private) decisions table, so changes are polled. */
-export function subscribeDecisions(
-  shareCode: string,
-  passcode: string | undefined,
-  onChange: (candidateId: string, status: DecisionStatus) => void,
-): () => void {
-  let stopped = false;
-  const seen = new Map<string, DecisionStatus>();
-  const tick = async () => {
-    const { data } = await db.rpc('get_share_decisions', { p_code: shareCode, p_passcode: passcode ?? null });
-    if (stopped || !Array.isArray(data)) return;
-    for (const row of data as Array<{ candidate_id: string; status: DecisionStatus }>) {
-      if (seen.get(row.candidate_id) !== row.status) {
-        const first = !seen.has(row.candidate_id);
-        seen.set(row.candidate_id, row.status);
-        if (!first) onChange(row.candidate_id, row.status);
-      }
-    }
-  };
-  void tick();
-  const timer = window.setInterval(() => { void tick(); }, DECISION_POLL_MS);
-  return () => {
-    stopped = true;
-    window.clearInterval(timer);
+    documents,
   };
 }

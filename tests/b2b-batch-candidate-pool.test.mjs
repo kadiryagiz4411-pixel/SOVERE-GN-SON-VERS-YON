@@ -21,20 +21,22 @@ describe('batch upload: PDF / DOCX are really read, failures are reported', () =
     assert.doesNotMatch(accept, /msword/);
   });
 
-  test('an empty job description is refused instead of scoring every CV 0 %', () => {
-    assert.match(src, /if \(!jd\.trim\(\)\)/);
+  test('empty requirements are refused instead of producing empty reports', () => {
+    assert.match(src, /requirements\.length === 0/);
+    assert.match(src, /txt\.needReq/);
   });
 
-  test('unreadable files are listed and not scored; the success message counts them', () => {
+  test('unreadable files are listed and not analyzed; the success message counts them', () => {
     assert.match(src, /data-testid="batch-failed-files"/);
     assert.match(src, /failed\.push\(/);
-    assert.match(src, /txt\.ranked\(next\.length, failed\.length\)/);
+    assert.match(src, /txt\.done\(next\.length, failed\.length\)/);
     assert.match(src, /txt\.noneReadable/);
   });
 
-  test('the score is described honestly as a browser-side keyword overlap', () => {
+  test('the report is described honestly: browser-side text matching, no assessment of the person', () => {
     assert.match(src, /data-testid="batch-score-note"/);
-    assert.match(src, /keyword overlap/);
+    assert.match(src, /does not assess, score or rank the person/);
+    assert.match(src, /files are not uploaded/);
   });
 });
 
@@ -45,8 +47,9 @@ describe('batch upload (single file): persistence is honest', () => {
 
   test('a half-saved batch is removed and the failure is thrown, never reported as saved', () => {
     assert.match(evaluator, /from\('batch_uploads'\)\.delete\(\)\.eq\('id', batchId\)/);
-    assert.match(evaluator, /throw new Error\(`Failed to save evaluations:/);
-    assert.doesNotMatch(evaluator, /console\.warn\('\[Evaluator\] batch_evaluations insert failed/);
+    assert.match(evaluator, /throw new Error\(`Failed to save documents:/);
+    assert.match(evaluator, /await removeBatch\(batchId\);\s*throw new Error/);
+    assert.doesNotMatch(evaluator, /batch_evaluations/);
   });
 
   test('when saving fails the user is told the results are not in the history', () => {

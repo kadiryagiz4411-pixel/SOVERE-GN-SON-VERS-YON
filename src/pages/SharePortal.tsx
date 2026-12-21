@@ -1,25 +1,21 @@
 /**
- * Live Client Sharing Portal — unlisted, no login required.
+ * Read-only report portal — unlisted, no login required.
  * Route: /share/:shareCode
+ *
+ * Shows the documents of one batch and their document reports. Visitors cannot approve, reject, shortlist or
+ * mark anyone, and there are no scores or rankings.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Loader2, Lock, CheckCircle2 } from 'lucide-react';
+import { Loader2, Lock, Info, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CandidateCard } from '@/components/dashboard/CandidateCard';
 import { BrandLogo } from '@/components/common/BrandLogo';
-import {
-  loadShareByCode,
-  upsertDecision,
-  subscribeDecisions,
-  type SharedCandidate,
-  type DecisionStatus,
-} from '@/lib/sharing/shareLinks';
+import EvidenceReportView from '@/components/b2b/EvidenceReportView';
+import { loadShareByCode, type SharedDocument } from '@/lib/sharing/shareLinks';
 import { toast } from 'sonner';
 import { SharedPortalFooter } from '@/components/share/SharedPortalFooter';
-import { notifyClientDecision } from '@/lib/actions/workflowEngine';
 import { useHardLoadingTimeout } from '@/hooks/useHardLoadingTimeout';
 
 export default function SharePortal() {
@@ -27,32 +23,27 @@ export default function SharePortal() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   useHardLoadingTimeout(setLoading);
-  const [title, setTitle] = useState('Candidate Shortlist');
-  const [shareId, setShareId] = useState('');
-  const [ownerUserId, setOwnerUserId] = useState<string | null>(null);
+  const [title, setTitle] = useState('Document reports');
   const [locked, setLocked] = useState(false);
-  const [activePasscode, setActivePasscode] = useState<string | undefined>(undefined);
   const [input, setInput] = useState('');
   const [unlocking, setUnlocking] = useState(false);
-  const [candidates, setCandidates] = useState<SharedCandidate[]>([]);
+  const [documents, setDocuments] = useState<SharedDocument[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // The share code and passcode are verified by the database (get_share_portal); this page never sees the passcode.
   const openShare = useCallback(async (code: string, passcode?: string): Promise<boolean> => {
     const data = await loadShareByCode(code, passcode);
     if (!data) {
-      setError('This shortlist is unavailable or has been closed.');
+      setError('These reports are unavailable or have been closed.');
       return false;
     }
     if (!('link' in data)) {
-      setTitle(data.title || 'Candidate Shortlist');
+      setTitle(data.title || 'Document reports');
       setLocked(true);
       return false;
     }
-    setShareId(data.link.id);
-    setOwnerUserId(data.link.userId ?? null);
-    setTitle(data.link.title || 'Candidate Shortlist');
-    setActivePasscode(passcode);
-    setCandidates(data.candidates);
+    setTitle(data.link.title || 'Document reports');
+    setDocuments(data.documents);
     setLocked(false);
     return true;
   }, []);
@@ -71,13 +62,6 @@ export default function SharePortal() {
     })();
   }, [shareCode, openShare]);
 
-  useEffect(() => {
-    if (!shareCode || locked || !shareId) return;
-    return subscribeDecisions(shareCode, activePasscode, (candidateId, status) => {
-      setCandidates(prev => prev.map(c => c.id === candidateId ? { ...c, decision: status } : c));
-    });
-  }, [shareCode, shareId, locked, activePasscode]);
-
   const unlock = async () => {
     if (!shareCode || !input) return;
     setUnlocking(true);
@@ -93,27 +77,6 @@ export default function SharePortal() {
     }
   };
 
-  const decide = async (candidate: SharedCandidate, status: DecisionStatus) => {
-    if (!shareCode) return;
-    const previous = candidate.decision;
-    setCandidates(prev => prev.map(c => c.id === candidate.id ? { ...c, decision: status } : c));
-    try {
-      await upsertDecision({ shareCode, passcode: activePasscode, candidateId: candidate.id, status });
-      if (status === 'APPROVED' || status === 'REJECTED') {
-        void notifyClientDecision({
-          shareId,
-          candidateId: candidate.id,
-          candidateName: candidate.fullName,
-          status,
-          ownerUserId: ownerUserId ?? undefined,
-        });
-      }
-      toast.success(status === 'APPROVED' ? `Approved ${candidate.fullName}` : `Rejected ${candidate.fullName}`);
-    } catch (err) {
-      setCandidates(prev => prev.map(c => c.id === candidate.id ? { ...c, decision: previous } : c));
-      toast.error((err as Error).message);
-    }
-  };
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -135,7 +98,7 @@ export default function SharePortal() {
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 space-y-4 text-center">
           <Lock className="w-8 h-8 mx-auto text-primary" />
-          <h1 className="font-semibold">Protected shortlist</h1>
+          <h1 className="font-semibold">Protected reports</h1>
           <Input
             type="password"
             placeholder="Enter passcode"
@@ -155,38 +118,58 @@ export default function SharePortal() {
     );
   }
 
-  const approved = candidates.filter(c => c.decision === 'APPROVED').length;
-
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border px-4 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
           <BrandLogo size="sm" />
           <div className="text-right">
             <p className="text-sm font-semibold">{title}</p>
-            <p className="text-xs text-muted-foreground">{candidates.length} ranked · {approved} approved</p>
+            <p className="text-xs text-muted-foreground">{documents.length} documents</p>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 flex items-center gap-2 text-sm text-emerald-300">
-          <CheckCircle2 className="w-4 h-4" />
-          Click Approve or Reject on any card. Decisions sync live for the recruiter.
+      <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
+        <div className="rounded-xl border border-border bg-card px-4 py-3 flex items-start gap-2 text-sm text-muted-foreground">
+          <Info className="w-4 h-4 mt-0.5 shrink-0" />
+          Read-only document reports. They list what each document states and are not an assessment of any person.
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {candidates.map(c => (
-            <CandidateCard
-              key={c.id}
-              candidate={c}
-              clientMode
-              decision={c.decision}
-              onApprove={(cand) => void decide(cand as SharedCandidate, 'APPROVED')}
-              onReject={(cand) => void decide(cand as SharedCandidate, 'REJECTED')}
-            />
-          ))}
-        </div>
+        <ul className="space-y-3">
+          {documents.map(doc => {
+            const open = openId === doc.id;
+            return (
+              <li key={doc.id} className="rounded-2xl border border-border bg-card">
+                <button
+                  type="button"
+                  onClick={() => setOpenId(open ? null : doc.id)}
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-3 p-4 text-left"
+                >
+                  {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium truncate">{doc.fullName}</span>
+                    <span className="block text-xs text-muted-foreground truncate">{doc.title || 'Title not stated'}</span>
+                  </span>
+                </button>
+                {open && (
+                  <div className="border-t border-border p-4">
+                    {doc.report ? (
+                      <EvidenceReportView report={doc.report} />
+                    ) : (
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <p>No document report is available for this document. It was processed before document reports existed.</p>
+                        {doc.skills.length > 0 && <p>Skills as extracted: {doc.skills.join(', ')}</p>}
+                        {doc.summary && <p>{doc.summary}</p>}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </main>
 
       <SharedPortalFooter />

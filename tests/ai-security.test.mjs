@@ -150,9 +150,8 @@ function contentFor(be, body) {
   if (be.openaiContent !== null) return typeof be.openaiContent === 'function' ? be.openaiContent(body) : be.openaiContent;
   const sys = String(body.messages?.[0]?.content || '');
   if (/Return JSON: \{ "proposal"/.test(sys)) return JSON.stringify({ proposal: 'Hi, I read the brief and can start with the integration this week.', painPoint: 'slow integration', title: 'Integration' });
-  if (/"evaluations"/.test(sys)) {
-    const n = (String(body.messages?.[1]?.content || '').match(/Candidate \d+/g) || []).length;
-    return JSON.stringify({ evaluations: Array.from({ length: n }, (_, i) => ({ candidateIndex: i, overallScore: 80, whyThisCandidate: 'Strong match.', keyStrengths: ['a'], missingSkills: [], recommendation: 'Strong Fit' })) });
+  if (/extract information from ONE document/.test(sys)) {
+    return JSON.stringify({ name_stated_in_document: '', skills: [], experience: [], qualifications: [], requirements: [], ambiguities: [] });
   }
   if (/follow-up/i.test(sys)) return JSON.stringify({ followUp3: 'Checking in on the role.', followUp7: 'One more practical next step.' });
   if (/jobParsing/.test(sys)) return JSON.stringify({ jobParsing: { requiredSkills: ['react'] }, coverLetter: 'A real model cover letter.', linkedInOutreach: 'A real outreach note.', status: 'analysis_complete' });
@@ -849,16 +848,70 @@ describe('4. batch evaluation is entitled, bounded and honest', () => {
     assert.equal(be.openaiCalls.length, 0);
   });
 
-  test('a B2B account is served and the result says it is AI generated', async () => {
+  test('a B2B account is served: one neutral document report per file, in upload order, labelled as AI generated', async () => {
     const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
-    const res = await batch({ token }, { candidates: [cand(1), cand(2)], jobContext: 'Backend role', batchId: 'b-1' });
+    const res = await batch({ token }, { candidates: [cand(1), cand(2), cand(3)], jobContext: 'Backend role', requirements: ['go', 'sql'], batchId: 'b-1' });
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.aiGenerated, true);
     assert.equal(json.fallback, false);
     assert.equal(json.source, 'ai');
-    assert.ok(json.rankedCandidates.every((c) => c.scoreSource === 'ai'));
+    assert.equal(json.textMatchCount, 0);
+    assert.deepEqual(json.documents.map((d) => d.fullName), ['Candidate 1', 'Candidate 2', 'Candidate 3'], 'documents keep the order they were sent');
+    assert.ok(json.documents.every((d) => d.analysisSource === 'ai' && d.report.source === 'ai_extraction'));
+    assert.equal(json.rankedCandidates, undefined, 'there is no ranked list');
     assert.equal(be.reserveCalls, 0, 'batch is billed to the organisation ledger, never the personal balance');
+    assert.equal(be.openaiCalls.length, 3, 'one extraction call per document');
+  });
+
+  test('the active response carries no hiring label, score, rank, category or recommendation', async () => {
+    const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
+    be.openaiContent = JSON.stringify({
+      name_stated_in_document: 'Candidate 1', skills: [], experience: [], qualifications: [], requirements: [], ambiguities: [],
+      hiring_verdict: 'STRONG_HIRE', overallScore: 97, recommendation: 'Strong Fit', risk_assessment: { risk_level: 'HIGH_RISK' }, rank: 1,
+    });
+    const res = await batch({ token }, { candidates: [cand(1), cand(2)], requirements: ['go'] });
+    const text = JSON.stringify(await res.json());
+    assert.doesNotMatch(text, /STRONG_HIRE|NO_HIRE|HIGH_RISK|SUSPICIOUS|AUTHENTIC|Strong Fit|hiring_verdict|overallScore|match_score|matchScore|rankPosition|"rank"|leaderboard|shortlist/i);
+    assert.doesNotMatch(text, /"score"|percentile|suitab/i);
+  });
+
+  test('evidence references real document content: an invented excerpt is dropped and a missing requirement is not read as absence', async () => {
+    const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
+    const rawContent = 'Mia Stone\nBackend Engineer at Orbit Ltd, 2018-2023\nSkills: Go, PostgreSQL, Docker\nBuilt payment APIs in Go.';
+    be.openaiContent = JSON.stringify({
+      name_stated_in_document: 'Mia Stone',
+      skills: [{ name: 'Go', excerpt: 'Skills: Go, PostgreSQL, Docker' }, { name: 'Haskell', excerpt: 'Ten years of Haskell' }],
+      experience: [],
+      qualifications: [],
+      requirements: [
+        { requirement: 'go', mentions: [{ statement: 'Go is listed under skills.', excerpt: 'Skills: Go, PostgreSQL, Docker' }] },
+        { requirement: 'haskell', mentions: [{ statement: 'Haskell expertise.', excerpt: 'Ten years of Haskell' }] },
+      ],
+      ambiguities: [],
+    });
+    const res = await batch({ token }, { candidates: [{ fullName: 'Mia Stone', rawContent }], requirements: ['go', 'haskell'] });
+    const { documents } = await res.json();
+    const report = documents[0].report;
+    const go = report.requirements.find((r) => r.requirement === 'go');
+    const haskell = report.requirements.find((r) => r.requirement === 'haskell');
+    assert.equal(go.status, 'evidence_found');
+    assert.ok(go.evidence.length > 0 && go.evidence.every((e) => rawContent.includes(e.excerpt)), 'every excerpt is text from the document');
+    assert.equal(haskell.status, 'no_evidence_found');
+    assert.deepEqual(haskell.evidence, []);
+    assert.match(haskell.note, /does not mean the person lacks it/);
+    assert.deepEqual(report.skills.map((s) => s.name), ['Go'], 'a skill the document does not contain is dropped');
+    assert.doesNotMatch(JSON.stringify(documents), /Ten years of Haskell/);
+  });
+
+  test('a requirement the model missed is still found by the document text search', async () => {
+    const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
+    const rawContent = 'Ola Berg\nSkills: SQL, Docker, Kubernetes\nTen years of experience.';
+    be.openaiContent = JSON.stringify({ name_stated_in_document: 'Ola Berg', skills: [], experience: [], qualifications: [], requirements: [{ requirement: 'docker', mentions: [] }], ambiguities: [] });
+    const res = await batch({ token }, { candidates: [{ fullName: 'Ola Berg', rawContent }], requirements: ['docker'] });
+    const report = (await res.json()).documents[0].report;
+    assert.equal(report.requirements[0].status, 'evidence_found');
+    assert.ok(rawContent.includes(report.requirements[0].evidence[0].excerpt));
   });
 
   test('more than the maximum number of candidates is refused before any model call', async () => {
@@ -898,41 +951,39 @@ describe('4. batch evaluation is entitled, bounded and honest', () => {
     assert.ok(!prompt.includes('J'.repeat(501)));
   });
 
-  test('provider failure returns labelled heuristic scores, never AI-looking ones', silence(async () => {
+  test('provider failure returns labelled text-search reports, never AI-looking ones', silence(async () => {
     const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
     be.openaiMode = 'fail';
-    const res = await batch({ token }, { candidates: [cand(1), cand(2)] });
+    const res = await batch({ token }, { candidates: [cand(1), cand(2)], requirements: ['go'] });
     assert.equal(res.status, 200);
     const json = await res.json();
     assert.equal(json.aiGenerated, false);
     assert.equal(json.fallback, true);
     assert.equal(json.source, 'heuristic');
-    assert.equal(json.heuristicCount, 2);
-    assert.ok(json.rankedCandidates.every((c) => c.scoreSource === 'heuristic'));
-    assert.match(json.message, /not generated by AI/i);
+    assert.equal(json.textMatchCount, 2);
+    assert.ok(json.documents.every((d) => d.analysisSource === 'text_match' && d.report.source === 'text_match'));
+    assert.match(json.message, /not available|Text search only/i);
+    assert.ok(json.documents.every((d) => d.report.requirements.length === 1), 'the fallback still produces a requirement report');
   }));
 
-  test('a mixed result marks only the heuristic candidates', silence(async () => {
+  test('a mixed result marks only the documents read without the model', silence(async () => {
     const token = be.addUser(B2B_USER, { profile: { b2b_access: true } });
-    let call = 0;
-    be.openaiContent = (body) => {
-      call += 1;
-      if (call === 1) {
-        const n = (String(body.messages[1].content).match(/Candidate \d+/g) || []).length;
-        return JSON.stringify({ evaluations: Array.from({ length: n }, (_, i) => ({ candidateIndex: i, overallScore: 70, whyThisCandidate: 'ok', keyStrengths: [], missingSkills: [], recommendation: 'Moderate Fit' })) });
-      }
-      throw new Error('unreachable');
-    };
     const orig = globalThis.fetch;
+    let modelCalls = 0;
     globalThis.fetch = async (input, init) => {
       const url = String(input && input.url ? input.url : input);
-      if (url.startsWith('https://api.openai.com/') && call >= 1) { call += 1; return new Response('{}', { status: 500 }); }
+      if (url.startsWith('https://api.openai.com/')) {
+        modelCalls += 1;
+        if (modelCalls > 10) return new Response('{}', { status: 500 });
+      }
       return orig(input, init);
     };
-    const res = await batch({ token }, { candidates: Array.from({ length: 12 }, (_, i) => cand(i)) });
+    const res = await batch({ token }, { candidates: Array.from({ length: 12 }, (_, i) => cand(i)), requirements: ['go'] });
     const json = await res.json();
     assert.equal(json.source, 'mixed');
-    assert.equal(json.heuristicCount, 2);
+    assert.equal(json.textMatchCount, 2);
+    assert.equal(json.documents.filter((d) => d.analysisSource === 'text_match').length, 2);
+    assert.equal(json.documents.length, 12);
   }));
 });
 
@@ -1066,8 +1117,8 @@ describe('6. fallback output is labelled and never charged', () => {
     const optHook = read('src/hooks/useProposalOptimization.ts');
     assert.match(optHook, /aiGenerated === false/);
     assert.match(optHook, /toast\.warning/);
-    assert.match(read('src/components/dashboard/CandidateCard.tsx'), /scoreSource === 'heuristic'/);
-    assert.match(read('src/lib/schemas/candidate.ts'), /scoreSource/);
+    assert.match(read('src/components/dashboard/DocumentCard.tsx'), /analysisSource === 'text_match'/);
+    assert.match(read('src/lib/schemas/candidate.ts'), /analysisSource/);
   });
 });
 

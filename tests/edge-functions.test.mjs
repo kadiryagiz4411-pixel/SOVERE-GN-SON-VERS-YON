@@ -227,17 +227,21 @@ describe('B2B access helper', () => {
 
 // ───────────────────────────────────────────────────────────────────────────────
 describe('b2b-evaluate-cv', () => {
-  const EVAL = {
-    candidate_name: 'Sam Lee', overall_match_percentage: 81, confidence_score: 0.8,
-    breakdown: { technical_skill_fit: 80, experience_depth_fit: 80, seniority_alignment: 80, culture_and_soft_skills: 80 },
-    key_strengths: ['a'], critical_gaps: ['b'], risk_assessment: { risk_level: 'LOW', reasons: [] },
-    statistical_percentile: 'Top 20%', explainable_reasoning: 'r', hiring_verdict: 'HIRE',
-    fraud_analysis: { ai_fluff_score: 5, timeline_flags: [], skill_depth_mismatch: [], authenticity_verdict: 'AUTHENTIC', fraud_summary: 's' },
-    xai_audit_reason: 'x', interview_questions: ['1', '2', '3'],
-    micro_brief: { primary_value_prop: 'v', primary_red_flag: 'f', tailored_interview_question: 'q' },
+  const CV_TEXT = 'Sam Lee\nSenior Backend Engineer, Acme Corp, 2015-2024\nSkills: Go, PostgreSQL, Kubernetes\nTen years of backend work.';
+  // What a model could return. Only the parts the document text backs up may survive validation.
+  const EXTRACTION = {
+    name_stated_in_document: 'Sam Lee',
+    skills: [
+      { name: 'Go', excerpt: 'Skills: Go, PostgreSQL, Kubernetes' },
+      { name: 'Rust', excerpt: 'Expert in Rust and WebAssembly' }, // not in the document: must be dropped
+    ],
+    experience: [{ role: 'Senior Backend Engineer', organization: 'Acme Corp', period: '2015-2024', excerpt: 'Senior Backend Engineer, Acme Corp, 2015-2024' }],
+    qualifications: [],
+    requirements: [{ requirement: 'go', mentions: [{ statement: 'Go is listed under skills.', excerpt: 'Skills: Go, PostgreSQL, Kubernetes' }] }],
+    ambiguities: [],
   };
-  const BODY = { evaluation_id: 'eval-1', cv_text: 'Ten years of backend work.', job_title: 'Engineer', job_description: 'Build APIs.', required_skills: ['go'], seniority_level: 'senior', org_id: 'org-1' };
-  const okOpenAI = () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(EVAL) } }] }), { status: 200 });
+  const BODY = { evaluation_id: 'eval-1', cv_text: CV_TEXT, job_title: 'Engineer', job_description: 'Build APIs.', required_skills: ['go', 'haskell'], org_id: 'org-1' };
+  const okOpenAI = () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(EXTRACTION) } }] }), { status: 200 });
   let handler;
   beforeEach(async () => { handler = await loadHandler('supabase/functions/b2b-evaluate-cv/index.ts'); });
 
@@ -311,6 +315,53 @@ describe('b2b-evaluate-cv', () => {
     assert.deepEqual(done.filters.find((f) => f[1] === 'organization_id'), ['eq', 'organization_id', 'org-1']);
     assert.ok(world.clients.every((c) => c.key !== SERVICE_SENTINEL), 'the service role key is never passed to a client');
     assert.ok(world.openaiCalls[0].init.signal, 'the model call is bounded by a timeout');
+
+    // The response is a document report: verified excerpts only, no score, no category, no recommendation.
+    const { report } = json;
+    assert.equal(report.source, 'ai_extraction');
+    assert.deepEqual(report.skills.map((s) => s.name), ['Go'], 'a skill the document does not contain is dropped');
+    const go = report.requirements.find((r) => r.requirement === 'go');
+    assert.equal(go.status, 'evidence_found');
+    assert.ok(go.evidence.every((e) => CV_TEXT.includes(e.excerpt)), 'every excerpt is text from the document');
+    const haskell = report.requirements.find((r) => r.requirement === 'haskell');
+    assert.equal(haskell.status, 'no_evidence_found');
+    assert.match(haskell.note, /does not mean the person lacks it/);
+    assert.doesNotMatch(JSON.stringify(json), /hiring_verdict|HIRE|risk_assessment|fraud|authentic|overall_match|percentile|score|rank/i);
+
+    // What is stored: the report only. The old score columns stay empty.
+    assert.equal(done.vals.match_score_percentage, null);
+    assert.equal(done.vals.confidence_score, null);
+    assert.equal(done.vals.statistical_metrics, null);
+    assert.deepEqual(Object.keys(done.vals.ai_analysis).sort(), ['evidence_report', 'schema_version']);
+  }));
+
+  test('the model is asked for evidence extraction with a strict schema, deterministically, with no verdict fields', silence(async () => {
+    world.handle = claimHandler([{ id: 'eval-1' }]);
+    world.openai = okOpenAI;
+    await handler(post(BODY));
+    const sent = JSON.parse(world.openaiCalls[0].init.body);
+    assert.equal(sent.response_format.json_schema.name, 'document_evidence_extraction_v1');
+    assert.equal(sent.response_format.json_schema.strict, true);
+    assert.equal(sent.temperature, 0);
+    const schemaText = JSON.stringify(sent.response_format.json_schema.schema);
+    assert.doesNotMatch(schemaText, /verdict|risk|fraud|authentic|score|percent|rank|recommend|strength|weakness/i);
+    assert.match(sent.messages[0].content, /do not evaluate, rate, rank, classify or make recommendations about people/i);
+  }));
+
+  test('a model that invents a verdict or an excerpt cannot get it into the stored report', silence(async () => {
+    world.handle = claimHandler([{ id: 'eval-1' }]);
+    world.openai = () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
+      ...EXTRACTION,
+      hiring_verdict: 'STRONG_HIRE',
+      overall_match_percentage: 97,
+      requirements: [{ requirement: 'haskell', mentions: [{ statement: 'Strong Haskell expert, hire.', excerpt: 'Ten years of Haskell in production' }] }],
+    }) } }] }), { status: 200 });
+    const res = await handler(post(BODY));
+    assert.equal(res.status, 200);
+    const text = JSON.stringify(await res.json());
+    assert.doesNotMatch(text, /STRONG_HIRE|97|Haskell in production/);
+    const done = world.ops.find((o) => o.vals?.processing_status === 'completed');
+    assert.doesNotMatch(JSON.stringify(done.vals), /STRONG_HIRE|97/);
   }));
 
   test('a provider failure releases the claim, leaks nothing and answers 503', silence(async () => {
@@ -351,7 +402,8 @@ describe('b2b-evaluate-cv', () => {
     const res = await handler(post({ ...BODY, cv_text: 'x'.repeat(500_000), required_skills: Array(500).fill('y'.repeat(500)) }));
     assert.equal(res.status, 200);
     const sent = JSON.parse(world.openaiCalls[0].init.body);
-    assert.ok(sent.messages[1].content.length < 12_000, 'the prompt is capped');
+    assert.ok(sent.messages[1].content.length < 20_000, 'the prompt is capped');
+    assert.ok(sent.messages[1].content.length > 12_000, 'the document part is clipped, not dropped');
   }));
 
   test('source: no service role, no client-supplied key, no string error leak', () => {
@@ -363,94 +415,27 @@ describe('b2b-evaluate-cv', () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────────
-describe('b2b-talent-search', () => {
-  let handler;
-  beforeEach(async () => { handler = await loadHandler('supabase/functions/b2b-talent-search/index.ts'); });
-  const BODY = { query: 'senior go engineer', org_id: 'org-1' };
+describe('b2b-talent-search and b2b-embed-candidate are retired', () => {
+  for (const rel of ['supabase/functions/b2b-talent-search/index.ts', 'supabase/functions/b2b-embed-candidate/index.ts']) {
+    test(`${rel} answers 410, reads nothing, calls no model and writes nothing`, silence(async () => {
+      const handler = await loadHandler(rel);
+      for (const auth of ['Bearer user-jwt', null]) {
+        const res = await handler(post({ query: 'senior go engineer', org_id: 'org-1', evaluation_id: 'eval-1' }, { auth }));
+        assert.equal(res.status, 410);
+        assert.equal((await res.json()).error, 'endpoint_retired');
+      }
+      assert.equal(world.openaiCalls.length, 0);
+      assert.equal(world.rpcCalls.length, 0);
+      assert.equal(world.ops.length, 0);
+      assert.equal(world.clients.length, 0);
+    }));
 
-  test('401 without Authorization, 403 without an entitlement', silence(async () => {
-    assert.equal((await handler(post(BODY, { auth: null }))).status, 401);
-    world.profile = { user_id: 'user-1', org_id: 'org-1', plan_type: 'standard' };
-    assert.equal((await handler(post(BODY))).status, 403);
-    assert.equal(world.openaiCalls.length, 0);
-    assert.equal(world.rpcCalls.length, 0);
-  }));
-
-  test('searching another organization is 403 before the embedding call and the RPC', silence(async () => {
-    const res = await handler(post({ ...BODY, org_id: 'org-OTHER' }));
-    assert.equal(res.status, 403);
-    assert.equal(world.openaiCalls.length, 0);
-    assert.equal(world.rpcCalls.length, 0);
-  }));
-
-  test('own organization: one embedding, one RPC for that organization, with clamped parameters', silence(async () => {
-    world.openai = () => new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }), { status: 200 });
-    world.rpcResult = { data: [{ id: 'c1' }], error: null };
-    const res = await handler(post({ ...BODY, match_count: 100000, match_threshold: -5, min_score: 9999 }));
-    assert.equal(res.status, 200);
-    assert.equal(world.openaiCalls.length, 1);
-    assert.equal(world.rpcCalls.length, 1);
-    const { args } = world.rpcCalls[0];
-    assert.equal(args._org_id, 'org-1');
-    assert.ok(args._match_count <= 50 && args._match_count >= 1);
-    assert.ok(args._match_threshold >= 0 && args._min_score <= 100);
-  }));
-
-  test('a database failure is a generic 500', silence(async () => {
-    world.openai = () => new Response(JSON.stringify({ data: [{ embedding: [0.1] }] }), { status: 200 });
-    world.rpcResult = { data: null, error: { message: 'relation "secret_table" does not exist' } };
-    const res = await handler(post(BODY));
-    assert.equal(res.status, 500);
-    assert.doesNotMatch(JSON.stringify(await res.json()), /secret_table|relation/);
-  }));
+    test(`${rel} has no model, database or ranking code left`, () => {
+      const src = read(rel).replace(/\/\*[\s\S]*?\*\//g, '');
+      assert.doesNotMatch(src, /api\.openai\.com|fetch\(|createClient|\.rpc\(|\.from\(|search_talent_pool/);
+    });
+  }
 });
-
-// ───────────────────────────────────────────────────────────────────────────────
-describe('b2b-embed-candidate', () => {
-  let handler;
-  beforeEach(async () => { handler = await loadHandler('supabase/functions/b2b-embed-candidate/index.ts'); });
-  const BODY = { evaluation_id: 'eval-1' };
-  const evalRow = (extra = {}) => ({ id: 'eval-1', organization_id: 'org-1', candidate_name: 'Sam', match_score_percentage: 80, ai_analysis: {}, statistical_metrics: {}, ...extra });
-
-  test('401 / 403 gates run before any evaluation is read or any model is called', silence(async () => {
-    assert.equal((await handler(post(BODY, { auth: null }))).status, 401);
-    world.profile = { user_id: 'user-1', org_id: 'org-1', plan_type: 'standard' };
-    assert.equal((await handler(post(BODY))).status, 403);
-    world.profile = { user_id: 'user-1', org_id: null, plan_type: 'enterprise' };
-    assert.equal((await handler(post(BODY))).status, 403);
-    assert.equal(world.openaiCalls.length, 0);
-    assert.equal(world.ops.filter((o) => o.table === 'candidate_evaluations').length, 0);
-  }));
-
-  test('another organization\'s evaluation is not found: the read is scoped to the caller\'s organization', silence(async () => {
-    world.handle = () => ({ data: null, error: { message: 'no rows' } });
-    const res = await handler(post(BODY));
-    assert.equal(res.status, 404);
-    assert.equal(world.openaiCalls.length, 0);
-    const read = world.ops.find((o) => o.table === 'candidate_evaluations');
-    assert.deepEqual(read.filters.find((f) => f[1] === 'organization_id'), ['eq', 'organization_id', 'org-1']);
-  }));
-
-  test('an evaluation that is already embedded costs no model call', silence(async () => {
-    world.handle = () => ({ data: evalRow({ embedding_generated_at: '2026-01-01T00:00:00Z' }), error: null });
-    const res = await handler(post(BODY));
-    assert.equal(res.status, 200);
-    assert.equal((await res.json()).alreadyEmbedded, true);
-    assert.equal(world.openaiCalls.length, 0);
-  }));
-
-  test('a fresh evaluation is embedded once and written back scoped by organization', silence(async () => {
-    world.handle = (q) => (q.op === 'select' ? { data: evalRow(), error: null } : { data: null, error: null });
-    world.openai = () => new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2] }] }), { status: 200 });
-    const res = await handler(post(BODY));
-    assert.equal(res.status, 200);
-    assert.equal(world.openaiCalls.length, 1);
-    const write = world.ops.find((o) => o.op === 'update');
-    assert.deepEqual(write.filters.find((f) => f[1] === 'organization_id'), ['eq', 'organization_id', 'org-1']);
-    assert.deepEqual(write.filters.find((f) => f[1] === 'id'), ['eq', 'id', 'eval-1']);
-  }));
-});
-
 // ───────────────────────────────────────────────────────────────────────────────
 describe('B2B migration draft', () => {
   const sql = read('supabase/migration-drafts/20261220100000_b2b_rpc_caller_authorization.sql');

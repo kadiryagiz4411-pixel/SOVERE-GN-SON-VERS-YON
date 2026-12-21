@@ -1,22 +1,21 @@
-/**
- * StreamingGrid.tsx — Cards appear as soon as a chunk is scored.
+﻿/**
+ * StreamingGrid.tsx — Cards appear as soon as a chunk is analyzed.
  * No waiting screen for 100+ item batches.
  */
 
 import { useMemo } from 'react';
 import { Loader2 } from 'lucide-react';
-import { CandidateCard } from '@/components/dashboard/CandidateCard';
+import { DocumentCard } from '@/components/dashboard/DocumentCard';
 import { ProposalCard } from '@/components/dashboard/ProposalCard';
-import type { RankedCandidate } from '@/lib/schemas/candidate';
+import type { AnalyzedDocument } from '@/lib/schemas/candidate';
 import type { RankedJob } from '@/lib/schemas/job';
 
 interface CandidateStreamProps {
   mode: 'candidates';
-  items: RankedCandidate[];
+  items: AnalyzedDocument[];
   isStreaming?: boolean;
   totalExpected?: number;
-  onViewFull?: (c: RankedCandidate) => void;
-  onScheduleInterview?: (c: RankedCandidate) => void;
+  onOpenReport?: (c: AnalyzedDocument) => void;
 }
 
 interface JobStreamProps {
@@ -36,29 +35,18 @@ export function StreamingGrid(props: StreamingGridProps) {
 }
 
 function CandidateStream(props: CandidateStreamProps) {
-  const sorted = useMemo(
-    () => [...props.items]
-      .sort((a, b) => b.overallScore - a.overallScore)
-      .map((c, i) => ({ ...c, rankPosition: c.rankPosition || i + 1 })),
-    [props.items],
-  );
-
+  // Documents are shown in the order they arrive. They are never re-ordered by any measure of the person.
   return (
     <div className="space-y-4">
       <StreamStatus
         done={props.items.length}
         total={props.totalExpected}
         isStreaming={props.isStreaming}
-        noun="candidates"
+        noun="documents"
       />
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-        {sorted.map((candidate) => (
-          <CandidateCard
-            key={candidate.id}
-            candidate={candidate}
-            onViewFull={props.onViewFull}
-            onScheduleInterview={props.onScheduleInterview}
-          />
+        {props.items.map((doc) => (
+          <DocumentCard key={doc.id} document={doc} onOpenReport={props.onOpenReport} />
         ))}
       </div>
     </div>
@@ -104,8 +92,8 @@ function StreamStatus({
       {isStreaming && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
       <span>
         {isStreaming
-          ? `Live ranking. ${done}${total ? ` / ${total}` : ''} ${noun} scored`
-          : `${done} ${noun} ranked`}
+          ? `${done}${total ? ` / ${total}` : ''} ${noun} ${noun === 'documents' ? 'analyzed' : 'scored'}`
+          : `${done} ${noun} ${noun === 'documents' ? 'analyzed' : 'ranked'}`}
       </span>
     </div>
   );

@@ -4,13 +4,15 @@ import { supabase } from '@/integrations/supabase/client';
 import { useSession } from '@/contexts/SessionContext';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { fetchOrgTeam, orgMessage, type OrgLanguage, type OrgTeamMember } from '@/lib/organization';
+import { readStoredReport } from '@/lib/b2b/evidenceReport';
+import EvidenceReportView from '@/components/b2b/EvidenceReportView';
 
 /**
- * Batch evaluation results shared inside one organization.
+ * Batch document reports shared inside one organization.
  *
  * Ownership model (see section 10 of the organization migration): a batch belongs to its uploader (user_id) and,
  * when the uploader was a member at upload time, to the organization (organization_id, set by the database).
- * Row-level security lets every member of that organization READ the batch, its candidates and evaluations; only the
+ * Row-level security lets every member of that organization READ the batch and its documents; only the
  * uploader can change or delete it. Batches uploaded before joining stay private and never appear here.
  * Nothing in this component bypasses RLS: it reads with the signed-in user's own session.
  */
@@ -24,43 +26,39 @@ interface BatchRow {
   created_at: string | null;
 }
 
-interface EvaluationRow {
+interface DocumentRow {
   id: string;
-  overall_score: number | null;
-  rank_position: number;
-  recommendation: string | null;
-  why_this_candidate: string;
-  key_strengths: string[] | null;
-  missing_skills: string[] | null;
-  batch_candidates: { full_name: string; title: string | null } | null;
+  full_name: string;
+  title: string | null;
+  raw_data: Record<string, unknown> | null;
 }
 
 const COPY = {
   tr: {
-    title: 'Ekip toplu değerlendirmeleri',
-    note: 'Kuruluşa katıldıktan sonra yüklenen toplu değerlendirmeler tüm üyeler tarafından görüntülenebilir. Yalnızca yükleyen kişi değiştirebilir veya silebilir.',
-    empty: 'Henüz paylaşılan bir toplu değerlendirme yok.',
+    title: 'Ekip toplu belge raporları',
+    note: 'Kuruluşa katıldıktan sonra yüklenen toplu belge raporları tüm üyeler tarafından görüntülenebilir. Yalnızca yükleyen kişi değiştirebilir veya silebilir.',
+    empty: 'Henüz paylaşılan bir toplu belge raporu yok.',
     you: 'Siz',
     colleague: 'Ekip arkadaşı',
-    candidates: 'aday',
-    open: 'Sonuçları göster',
+    candidates: 'belge',
+    open: 'Raporları göster',
     close: 'Kapat',
-    score: 'Puan',
-    loadFailed: 'Toplu değerlendirmeler yüklenemedi.',
-    noResults: 'Bu toplu değerlendirmede sonuç yok.',
+    legacy: 'Bu belge, belge raporlarından önce işlendi; gösterilecek rapor yok.',
+    loadFailed: 'Toplu belge raporları yüklenemedi.',
+    noResults: 'Bu toplu işlemde belge yok.',
   },
   en: {
-    title: 'Team batch evaluations',
-    note: 'Batch evaluations uploaded after joining the organization are visible to every member. Only the uploader can change or delete them.',
-    empty: 'No shared batch evaluations yet.',
+    title: 'Team batch document reports',
+    note: 'Batch document reports uploaded after joining the organization are visible to every member. Only the uploader can change or delete them.',
+    empty: 'No shared batch document reports yet.',
     you: 'You',
     colleague: 'Teammate',
-    candidates: 'candidates',
-    open: 'Show results',
+    candidates: 'documents',
+    open: 'Show reports',
     close: 'Close',
-    score: 'Score',
-    loadFailed: 'Batch evaluations could not be loaded.',
-    noResults: 'This batch has no results.',
+    legacy: 'This document was processed before document reports existed; there is no report to show.',
+    loadFailed: 'Batch document reports could not be loaded.',
+    noResults: 'This batch has no documents.',
   },
 };
 
@@ -75,7 +73,7 @@ export function SharedBatchResults() {
   const [batches, setBatches] = useState<BatchRow[]>([]);
   const [team, setTeam] = useState<OrgTeamMember[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [rows, setRows] = useState<EvaluationRow[]>([]);
+  const [rows, setRows] = useState<DocumentRow[]>([]);
   const [loadingRows, setLoadingRows] = useState(false);
 
   const load = useCallback(async () => {
@@ -114,11 +112,10 @@ export function SharedBatchResults() {
     setOpenId(id);
     setLoadingRows(true);
     const { data, error: rowError } = await supabase
-      .from('batch_evaluations')
-      .select('id, overall_score, rank_position, recommendation, why_this_candidate, key_strengths, missing_skills, batch_candidates(full_name, title)')
-      .eq('batch_id', id)
-      .order('rank_position', { ascending: true });
-    setRows(rowError ? [] : ((data ?? []) as unknown as EvaluationRow[]));
+      .from('batch_candidates')
+      .select('id, full_name, title, raw_data')
+      .eq('batch_id', id);
+    setRows(rowError ? [] : ((data ?? []) as unknown as DocumentRow[]));
     setLoadingRows(false);
   };
 
@@ -167,20 +164,21 @@ export function SharedBatchResults() {
                   ) : rows.length === 0 ? (
                     <p className="text-xs text-slate-500">{t.noResults}</p>
                   ) : (
-                    rows.map((r) => (
-                      <div key={r.id} className="rounded-lg bg-slate-800/40 p-2 text-xs text-slate-300">
-                        <div className="flex justify-between gap-2">
-                          <span className="font-medium">
-                            #{r.rank_position} {r.batch_candidates?.full_name ?? '—'}
-                            {r.batch_candidates?.title ? ` · ${r.batch_candidates.title}` : ''}
-                          </span>
-                          <span>
-                            {t.score}: {r.overall_score ?? '—'} {r.recommendation ? `· ${r.recommendation}` : ''}
-                          </span>
+                    rows.map((r) => {
+                      const report = readStoredReport(r.raw_data);
+                      return (
+                        <div key={r.id} className="rounded-lg bg-slate-800/40 p-2 text-xs text-slate-300">
+                          <p className="font-medium">
+                            {r.full_name}
+                            {r.title ? ` · ${r.title}` : ''}
+                          </p>
+                          <div className="mt-2">
+                            {report ? <EvidenceReportView report={report} /> : <p className="text-slate-400">{t.legacy}</p>}
+                          </div>
                         </div>
-                        {r.why_this_candidate && <p className="mt-1 text-slate-400">{r.why_this_candidate}</p>}
-                      </div>
-                    ))
+                      );
+                    })
+
                   )}
                 </div>
               )}

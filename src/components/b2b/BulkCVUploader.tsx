@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+﻿import { useState, useCallback, useRef } from "react";
 import { Upload, FileText, CheckCircle2, AlertCircle, Loader2, X, Zap, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -9,7 +9,6 @@ import {
   JobPosting,
   UploadQueueItem,
   processBulkCVs,
-  getScoreColor,
 } from "@/services/b2bEvaluationEngine";
 
 interface Props {
@@ -124,11 +123,11 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
         });
       }
       const doneCount = pending.length;
-      toast.success(`✅ ${doneCount} CV${doneCount !== 1 ? 's' : ''} evaluated successfully.`);
+      toast.success(`${doneCount} document${doneCount !== 1 ? 's' : ''} analyzed. Review each report.`);
     } catch (err: any) {
       const isNetwork = err instanceof TypeError || /fetch|network|CORS|failed to fetch/i.test(err?.message ?? '');
       if (isNetwork) {
-        toast.error('Connection Timeout — the evaluation service is temporarily unavailable. Please retry in a moment.');
+        toast.error('Connection Timeout — the analysis service is temporarily unavailable. Please retry in a moment.');
       } else {
         toast.error(`Batch Processing Error — ${err?.message ?? 'Unknown error. Please try again.'}`);
       }
@@ -192,7 +191,7 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           </div>
           <div>
             <p className="text-slate-200 font-medium">
-              {isDragging ? "Drop CVs here" : "Drag & drop up to 50 CVs"}
+              {isDragging ? "Drop CV files here" : "Drag & drop CV files"}
             </p>
             <p className="text-slate-500 text-sm mt-1">PDF, DOCX, or TXT · Max 10 MB each</p>
           </div>
@@ -213,13 +212,13 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-300 flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
-              Processing {stats.done + stats.processing} / {stats.total} CVs...
+              Analyzing {stats.done + stats.processing} / {stats.total} documents...
             </span>
             <span className="text-violet-400 font-mono font-bold">{overallProgress}%</span>
           </div>
           <Progress value={overallProgress} className="h-2 bg-slate-700" />
           <div className="flex gap-4 text-xs text-slate-500">
-            <span className="text-blue-400">{stats.processing} evaluating</span>
+            <span className="text-blue-400">{stats.processing} analyzing</span>
             <span className="text-emerald-400">{stats.done} done</span>
             {stats.error > 0 && <span className="text-red-400">{stats.error} failed</span>}
           </div>
@@ -238,7 +237,7 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
                 className="bg-violet-600 hover:bg-violet-500 text-white gap-2"
               >
                 <Zap className="w-3.5 h-3.5" />
-                Evaluate {stats.queued} CVs
+                Analyze {stats.queued} documents
               </Button>
             )}
           </div>
@@ -298,11 +297,6 @@ function QueueRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-sm text-slate-200 truncate">{displayName}</p>
-          {item.matchScore != null && (
-            <span className={cn("text-xs font-bold font-mono", getScoreColor(item.matchScore))}>
-              {item.matchScore.toFixed(0)}%
-            </span>
-          )}
         </div>
         {(item.status === "uploading" || item.status === "evaluating") && (
           <div className="mt-1">

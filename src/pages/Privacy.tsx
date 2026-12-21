@@ -36,7 +36,7 @@ export default function PrivacyPolicyPage() {
           We do not sell, rent, or share candidate documents or hiring data with data brokers. AI outputs are assistive and may contain errors; review them before use.
         </p>
         <p>
-          Sovereign does not make decisions about you. If you upload your own CV, the scores and suggestions are estimates shown to you to improve your own application. If an employer or agency uploads candidate documents with the Enterprise / Agency tools, the scores, rankings and recommendation labels are advisory outputs for that user; the user, not Sovereign, decides what to do with them and is responsible for informing candidates and for having a lawful basis (see the Terms of Service, section 7).
+          Sovereign does not make decisions about you. If you upload your own CV, the scores and suggestions are estimates shown to you to improve your own application. If an employer or agency uploads documents with the Enterprise / Agency tools, Sovereign produces a document report (what the document states and where it mentions the job requirements entered by that user, with source excerpts). Sovereign does not score, rank, categorize or recommend the people in those documents and does not make decisions about them; the user decides what to do and is responsible for informing candidates and for having a lawful basis (see the Terms of Service, section 7). Reports created by earlier versions of the service are kept, but their earlier automated output is no longer shown as findings.
         </p>
       </LegalSection>
 

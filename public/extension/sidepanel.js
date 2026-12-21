@@ -120,7 +120,7 @@ function applyMode() {
   });
   $('lead').textContent = b2b ? 'Scan CVs on screen.' : 'Scan an Upwork job.';
   $('leadSub').textContent = b2b
-    ? 'Sovereign reads every CV it can see. You review and rank them in your workspace.'
+    ? 'Sovereign reads every CV it can see. Each CV opens as a document report in your workspace.'
     : 'Sovereign reads the page. You write the proposal in your workspace.';
   $('uploadLabel').textContent = b2b ? 'Candidate CVs' : 'Your CV';
   $('dropTitle').textContent = b2b ? 'Upload candidate CVs' : (state.personalCv ? 'Replace your CV' : 'Upload your CV');

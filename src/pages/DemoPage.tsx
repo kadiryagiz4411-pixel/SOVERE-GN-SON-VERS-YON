@@ -61,7 +61,7 @@ I would love to discuss this opportunity.`;
 type DemoBlock = 'candidate' | 'proposal';
 
 const LOAD_STEPS: Record<DemoBlock, string[]> = {
-  candidate: ['Reading the resume…', 'Matching skills…', 'Writing gaps and a score…'],
+  candidate: ['Reading the resume…', 'Matching skills…', 'Comparing skills with the job text…'],
   proposal: ['Reading the brief…', 'Tuning the cover letter…', 'Writing opening hooks…'],
 };
 
@@ -230,7 +230,7 @@ const DemoPage = () => {
     if (block === 'candidate') {
       setProfileText(SAMPLE_RESUME);
       setCandidateJob(SAMPLE_JOB);
-      setCandidateNote('Sample resume loaded into Candidate analysis.');
+      setCandidateNote('Sample resume loaded into the CV check.');
       return;
     }
     setProposalJob(SAMPLE_JOB);
@@ -261,7 +261,7 @@ const DemoPage = () => {
     const clipped = text.slice(0, 4000);
     if (block === 'candidate') setProfileText(clipped);
     else setProposalDraft(clipped);
-    note(`${name} is in ${block === 'candidate' ? 'Candidate analysis' : 'Proposal optimization'} only.`);
+    note(`${name} is in ${block === 'candidate' ? 'CV check' : 'Proposal optimization'} only.`);
   };
 
   const runSandbox = async (overrides?: { block?: DemoBlock; job?: string; profile?: string; draft?: string }) => {
@@ -272,7 +272,7 @@ const DemoPage = () => {
     const source = nextBlock === 'candidate' ? nextProfile : `${nextJob}\n${nextDraft}`;
     if (source.trim().length < 20 || (nextBlock === 'proposal' && nextJob.trim().length < 20)) {
       (nextBlock === 'candidate' ? setCandidateNote : setProposalNote)(nextBlock === 'candidate'
-        ? 'Load a sample resume or paste one before scoring.'
+        ? 'Load a sample resume or paste your own CV before checking.'
         : 'Load a sample brief or paste a job before tuning.');
       return;
     }
@@ -444,7 +444,7 @@ const DemoPage = () => {
                 onClick={() => setBlock('candidate')}
                 className={`rounded-lg px-4 py-2 text-sm font-medium ${block === 'candidate' ? 'bg-amber-400 text-zinc-950' : 'text-zinc-300'}`}
               >
-                Candidate Analysis
+                My CV vs a job
               </button>
               <button
                 type="button"
@@ -468,7 +468,7 @@ const DemoPage = () => {
               >
                 <p className="text-sm font-medium text-amber-200">Files for this block</p>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                  Drop a TXT or HTML file. It fills only the {block === 'candidate' ? 'candidate' : 'proposal'} tab.
+                  Drop a TXT or HTML file. It fills only the {block === 'candidate' ? 'CV check' : 'proposal'} tab.
                 </p>
                 <label className="mt-3 inline-block text-sm text-amber-100 underline cursor-pointer">
                   Choose file
@@ -496,7 +496,7 @@ const DemoPage = () => {
                     </label>
                     <label className="block text-sm text-zinc-200">
                       Job to match
-                      <textarea value={candidateJob} onChange={(event) => setCandidateJob(event.target.value)} rows={8} placeholder="Paste the role this candidate is being scored against." className="mt-2 w-full rounded-xl border border-amber-500/30 bg-black px-4 py-3 text-base leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
+                      <textarea value={candidateJob} onChange={(event) => setCandidateJob(event.target.value)} rows={8} placeholder="Paste the job text you want to compare your own CV with." className="mt-2 w-full rounded-xl border border-amber-500/30 bg-black px-4 py-3 text-base leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
                     </label>
                   </div>
                 ) : (
@@ -513,7 +513,7 @@ const DemoPage = () => {
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button type="button" variant="gold" className="text-base px-5" disabled={streaming} onClick={() => { void runSandbox(); }}>
-                    {streaming ? loadLabel || 'Working…' : block === 'candidate' ? 'Score candidate' : 'Tune proposal'}
+                    {streaming ? loadLabel || 'Working…' : block === 'candidate' ? 'Check my CV' : 'Tune proposal'}
                   </Button>
                   <span className="text-sm text-zinc-400" aria-live="polite">
                     {runningBlock === block ? loadLabel : 'Local preview. No sign-in and no credits.'}
@@ -526,7 +526,7 @@ const DemoPage = () => {
                 <p className="text-base text-amber-200">{loadLabel}</p>
               )}
               {runningBlock !== block && block === 'candidate' && !candidateResult && (
-                <p className="text-base text-zinc-400">Candidate score, skill match, gaps, and recommendations appear here.</p>
+                <p className="text-base text-zinc-400">A match estimate for your own CV, matched skills and missing skills appear here.</p>
               )}
               {runningBlock !== block && block === 'proposal' && !proposal && (
                 <p className="text-base text-zinc-400">Opening hooks and the tuned cover letter appear here.</p>

@@ -1,40 +1,46 @@
 /**
  * evaluator.ts
  * ─────────────────────────────────────────────────────────────────────────────
- * Multi-CV batch evaluator & ranker for single-file uploads.
+ * Multi-CV batch document analysis for single-file uploads.
  *
- * Evaluation runs only on the server (`POST /api/batch/evaluate`), which verifies
+ * Analysis runs only on the server (`POST /api/batch/evaluate`), which verifies
  * the account and its B2B / Enterprise entitlement, bounds the batch, and rate
  * limits the caller. This module never calls OpenAI from the browser: not with a
  * stored BYOK key, not with an environment key, and not as a fallback after the
  * server refused the request. A refusal (sign-in, plan, rate limit, outage) is
- * surfaced to the user as an error and nothing is scored locally.
+ * surfaced to the user as an error and nothing is analyzed locally.
  *
- * Candidates the server could not score with the model come back labelled
- * `scoreSource: 'heuristic'`; they are never presented as AI output.
+ * The result for each document is an evidence report (see src/lib/b2b/evidenceReport.ts):
+ * what the document states, with excerpts, next to the job requirements the customer wrote.
+ * Nothing here scores, ranks or categorizes a person.
  */
 
-import {
-  type CandidateProfile,
-  type RankedCandidate,
-} from '@/lib/schemas/candidate';
+import type { CandidateProfile, AnalyzedDocument } from '@/lib/schemas/candidate';
+import type { EvidenceReport } from '@/lib/b2b/evidenceReport';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface BatchEvaluateOptions {
+export interface BatchAnalyzeOptions {
   candidates:   CandidateProfile[];
   jobContext?:  string;
+  /** Job requirements as the customer wrote them, one per line or as a list. */
+  requirements?: string[];
   userId?:      string;
   batchId?:     string;
   /** Called after the batch completes (progress: 0–1) */
-  onProgress?:  (progress: number, evaluated: number, total: number) => void;
-  /** Stream a candidate as soon as it is scored */
-  onItem?:      (candidate: RankedCandidate) => void;
+  onProgress?:  (progress: number, analyzed: number, total: number) => void;
+  /** Called once per document when its report is available */
+  onItem?:      (document: AnalyzedDocument) => void;
 }
 
-export interface EvaluatorResult {
-  rankedCandidates: RankedCandidate[];
+export interface AnalysisResult {
+  /** In the order the documents were sent. */
+  documents: AnalyzedDocument[];
+  /** True when some reports were built by searching the text instead of by the model. */
+  partialTextSearch: boolean;
+  message?: string;
 }
 
 /** A server-side refusal or failure. `code` is the server's error code when there is one. */
@@ -50,21 +56,21 @@ export class BatchEvaluationError extends Error {
 }
 
 const FALLBACK_MESSAGES: Record<number, string> = {
-  401: 'Please sign in to evaluate candidates.',
-  402: 'Candidate evaluation needs an active Business plan.',
-  403: 'Candidate evaluation is not included in your current plan.',
+  401: 'Please sign in to analyze documents.',
+  402: 'Document analysis needs an active Business plan.',
+  403: 'Document analysis is not included in your current plan.',
   413: 'This batch is too large. Split it into smaller batches.',
   429: 'Too many requests. Please wait a moment and try again.',
 };
 
-// ─── Main evaluator ───────────────────────────────────────────────────────────
+// ─── Main analyzer ────────────────────────────────────────────────────────────
 
-export async function evaluateCandidatesBatch(opts: BatchEvaluateOptions): Promise<EvaluatorResult> {
-  if (opts.candidates.length === 0) return { rankedCandidates: [] };
-  return evaluateViaApi(opts);
+export async function analyzeDocumentsBatch(opts: BatchAnalyzeOptions): Promise<AnalysisResult> {
+  if (opts.candidates.length === 0) return { documents: [], partialTextSearch: false };
+  return analyzeViaApi(opts);
 }
 
-async function evaluateViaApi(opts: BatchEvaluateOptions): Promise<EvaluatorResult> {
+async function analyzeViaApi(opts: BatchAnalyzeOptions): Promise<AnalysisResult> {
   const { data: sessionData } = await supabase.auth.getSession();
   const accessToken = sessionData.session?.access_token;
   if (!accessToken) {
@@ -79,43 +85,50 @@ async function evaluateViaApi(opts: BatchEvaluateOptions): Promise<EvaluatorResu
       body: JSON.stringify({
         candidates: opts.candidates,
         jobContext: opts.jobContext ?? '',
+        requirements: opts.requirements ?? [],
         batchId: opts.batchId ?? '',
       }),
     });
   } catch {
-    throw new BatchEvaluationError('network', 'Could not reach the evaluation service. Check your connection and try again.', 0);
+    throw new BatchEvaluationError('network', 'Could not reach the analysis service. Check your connection and try again.', 0);
   }
 
   const payload = await res.json().catch(() => ({})) as {
     error?: string;
     message?: string;
-    rankedCandidates?: RankedCandidate[];
+    documents?: AnalyzedDocument[];
+    fallback?: boolean;
   };
 
   if (!res.ok) {
     throw new BatchEvaluationError(
       payload.error || 'request_failed',
-      payload.message || FALLBACK_MESSAGES[res.status] || 'Candidate evaluation is unavailable right now. Please try again shortly.',
+      payload.message || FALLBACK_MESSAGES[res.status] || 'Document analysis is unavailable right now. Please try again shortly.',
       res.status,
     );
   }
-  if (!Array.isArray(payload.rankedCandidates) || payload.rankedCandidates.length === 0) {
-    throw new BatchEvaluationError('empty', 'The evaluation returned no results. Please try again.', res.status);
+  if (!Array.isArray(payload.documents) || payload.documents.length === 0) {
+    throw new BatchEvaluationError('empty', 'The analysis returned no results. Please try again.', res.status);
   }
 
-  opts.onProgress?.(1, payload.rankedCandidates.length, opts.candidates.length);
-  payload.rankedCandidates.forEach((c) => opts.onItem?.(c));
-  return { rankedCandidates: payload.rankedCandidates };
+  opts.onProgress?.(1, payload.documents.length, opts.candidates.length);
+  payload.documents.forEach((d) => opts.onItem?.(d));
+  return {
+    documents: payload.documents,
+    partialTextSearch: payload.fallback === true,
+    message: payload.fallback ? payload.message : undefined,
+  };
 }
 
 // ─── Supabase persistence ─────────────────────────────────────────────────────
 
 export interface PersistBatchOptions {
-  userId:           string;
-  fileName:         string;
-  fileType:         string;
-  jobContext?:      string;
-  rankedCandidates: RankedCandidate[];
+  userId:    string;
+  fileName:  string;
+  fileType:  string;
+  jobContext?: string;
+  /** Parse-only intake has no report yet; analyzed documents carry theirs. */
+  documents: Array<CandidateProfile & { report?: EvidenceReport }>;
 }
 
 export interface PersistBatchResult {
@@ -132,17 +145,20 @@ async function removeBatch(batchId: string): Promise<void> {
   }
 }
 
+/**
+ * Stores a batch: one `batch_uploads` row and one `batch_candidates` row per document, with the document report in
+ * `raw_data.evidence_report`. No evaluation rows are written: there is no score, rank or recommendation to store.
+ */
 export async function persistBatchResults(opts: PersistBatchOptions): Promise<PersistBatchResult> {
-  const { userId, fileName, fileType, jobContext, rankedCandidates } = opts;
+  const { userId, fileName, fileType, jobContext, documents } = opts;
 
-  // 1. Insert batch_upload record
   const { data: batch, error: batchErr } = await supabase
     .from('batch_uploads')
     .insert({
       user_id:          userId,
       file_name:        fileName,
       file_type:        fileType,
-      total_candidates: rankedCandidates.length,
+      total_candidates: documents.length,
       status:           'completed',
       job_context:      jobContext ?? null,
     })
@@ -152,8 +168,7 @@ export async function persistBatchResults(opts: PersistBatchOptions): Promise<Pe
   if (batchErr || !batch) throw new Error(`Failed to save batch: ${batchErr?.message}`);
   const batchId: string = batch.id as string;
 
-  // 2. Insert candidates
-  const candidateRows = rankedCandidates.map(c => ({
+  const candidateRows = documents.map(c => ({
     batch_id:         batchId,
     full_name:        c.fullName,
     title:            c.title ?? '',
@@ -165,7 +180,10 @@ export async function persistBatchResults(opts: PersistBatchOptions): Promise<Pe
     skills:           c.skills ?? [],
     education:        c.education ?? null,
     work_history:     c.workHistory ?? [],
-    raw_data:         { rawContent: c.rawContent?.slice(0, 2000) ?? '' },
+    raw_data:         ({
+      rawContent: c.rawContent?.slice(0, 2000) ?? '',
+      ...(c.report ? { evidence_report: c.report } : {}),
+    }) as unknown as Json,
   }));
 
   const { data: savedCandidates, error: candErr } = await supabase
@@ -176,30 +194,11 @@ export async function persistBatchResults(opts: PersistBatchOptions): Promise<Pe
   if (candErr || !savedCandidates) {
     // Do not leave an empty batch behind (best effort; the row belongs to the caller).
     await removeBatch(batchId);
-    throw new Error(`Failed to save candidates: ${candErr?.message}`);
+    throw new Error(`Failed to save documents: ${candErr?.message}`);
   }
-  if (savedCandidates.length !== rankedCandidates.length) {
+  if (savedCandidates.length !== documents.length) {
     await removeBatch(batchId);
-    throw new Error('Failed to save candidates: the number of saved rows does not match.');
-  }
-
-  // 3. Insert evaluations (map by rank position)
-  const evalRows = rankedCandidates.map((c, i) => ({
-    candidate_id:       (savedCandidates[i] as Record<string, unknown>)?.id as string,
-    batch_id:           batchId,
-    overall_score:      c.overallScore,
-    rank_position:      c.rankPosition,
-    why_this_candidate: c.whyThisCandidate,
-    key_strengths:      c.keyStrengths,
-    missing_skills:     c.missingSkills,
-    recommendation:     c.recommendation,
-  }));
-
-  const { error: evalErr } = await supabase.from('batch_evaluations').insert(evalRows);
-  if (evalErr) {
-    // Scores that were not stored must not be reported as saved.
-    await removeBatch(batchId);
-    throw new Error(`Failed to save evaluations: ${evalErr.message}`);
+    throw new Error('Failed to save documents: the number of saved rows does not match.');
   }
 
   return { batchId };

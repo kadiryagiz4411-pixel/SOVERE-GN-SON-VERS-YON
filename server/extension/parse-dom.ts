@@ -32,7 +32,7 @@ function platformLabel(url: string, mode: DetectedMode): string {
   if (u.includes('linkedin.com/in')) return 'LinkedIn Profile';
   if (u.includes('linkedin.com/jobs')) return 'LinkedIn Job Post';
   if (u.includes('linkedin.com/company')) return 'LinkedIn Company';
-  if (mode === 'CV_EVALUATION') return 'Candidate Profile';
+  if (mode === 'CV_EVALUATION') return 'CV Document';
   if (mode === 'B2B_COMMAND') return 'B2B / Company Page';
   return 'Job Post';
 }
@@ -303,10 +303,10 @@ async function handleRequest(req: Request): Promise<Response> {
       `=== JOB DESCRIPTION ===\n${pageText.slice(0, 4000)}`,
       `=== FREELANCER PROFILE ===\nProfession: ${String(body.profession || '').trim() || 'not specified'}\nSkills: ${(Array.isArray(body.skills) ? body.skills : []).join(', ') || 'not specified'}\nPast wins: ${String(body.pastWins || body.experience || '').trim().slice(0, 600) || 'not specified'}\nHourly rate: ${body.hourlyRate ? `$${body.hourlyRate}/hr` : 'not specified'}\nPortfolio: ${String(body.portfolio || '').trim() || 'not specified'}`,
       analysisMode === 'candidate' && uploadedText
-        ? `=== CANDIDATE DOCUMENT ===\nUse this only for resume parsing, skill matching, gap analysis, and candidate scoring. Do not write a client proposal.\n${uploadedText}`
+        ? `=== CV DOCUMENT ===\nUse this only to extract what the document states. Do not score, rank or assess the person. Do not write a client proposal.\n${uploadedText}`
         : '',
       analysisMode === 'proposal' && uploadedText
-        ? `=== PROPOSAL SOURCE ===\nUse this only to tune the client proposal, cover letter, and opening hooks. Do not score a candidate resume.\n${uploadedText}`
+        ? `=== PROPOSAL SOURCE ===\nUse this only to tune the client proposal, cover letter, and opening hooks. Do not analyze a resume.\n${uploadedText}`
         : '',
     ].filter(Boolean).join('\n\n');
     const depth = body.matchDepth === 'deep' || body.deepMatch ? 'deep' : 'basic';
@@ -343,6 +343,20 @@ async function handleRequest(req: Request): Promise<Response> {
       clientFit: match.clientFit || 0,
     };
 
+    if (body.scoreOnly && detectedMode === 'CV_EVALUATION') {
+      // A CV page is a document, not a job: there is nothing to score. Report only what was detected.
+      return jsonNoStore({
+        success: true,
+        detectedMode,
+        type: detectedMode,
+        intent: 'CANDIDATE_POOL',
+        platformLabel: label,
+        title: pageTitle,
+        url: pageUrl,
+        scoreOnly: true,
+      }, 200, guestPeekHeaders(req, quota));
+    }
+
     if (body.scoreOnly) {
       return jsonNoStore({
         success: true,
@@ -377,7 +391,7 @@ async function handleRequest(req: Request): Promise<Response> {
         `Keep it punchy and short enough for an instant reply. No markdown. No headers. Do not invent tools, budgets, employers, or metrics.`,
         `If the brief is unclear, ask one specific clarifying question instead of guessing.`,
         analysisMode === 'proposal'
-          ? 'This is the Proposal Analysis block. Optimize the cover letter and return hooks: exactly 3 short opening lines that name the bottleneck. Do not include candidate scoring or resume gaps.'
+          ? 'This is the Proposal Analysis block. Optimize the cover letter and return hooks: exactly 3 short opening lines that name the bottleneck. Do not include resume analysis.'
           : '',
         `Return JSON: { proposal, painPoint, title, contentDomain, hooks }`,
       ].join('\n');
@@ -457,41 +471,28 @@ async function handleRequest(req: Request): Promise<Response> {
       }, 200, guestHeaders);
     }
 
-    let summary = 'Candidate parsed from the active tab.';
-    let whyThisCandidate = '';
-    let overallScore = match.complete ? match.matchScore : 0;
-    let title = pageTitle || 'Candidate';
-    let role = '';
-    let pros: string[] = [];
-    let cons: string[] = [];
+    // Document extraction only. The model restates what the document says, with no score, no ranking,
+    // no recommendation and no judgement of the person. Any requirement comparison happens in the
+    // Agency workspace, where each finding carries a verified excerpt.
     const cvSystemPrompt = [
       SCREEN_ANALYST_RULES,
       langDirective,
-      `You act as an expert ATS resume optimizer and hiring manager. Restructure the candidate against the job description, surfacing high-impact keywords, action verbs, and metric-shaped achievements that are already supported by the profile. Do not invent employers, dates, or numbers. Use ONLY the structured content provided.`,
-      `- fullName: candidate's full name (or empty string if not found).`,
-      `- title: their current or most recent role.`,
-      `- summary: 2 sentences on their profile. Be specific — reference actual skills or companies mentioned.`,
-      `- whyThisCandidate: 2 sentences on their unique strengths for this type of role.`,
-      `- pros: array of 3 concrete strengths from their profile.`,
-      `- cons: array of 2 honest gaps.`,
-      `- overallScore: 0-100 based on the actual content.`,
-      analysisMode === 'candidate'
-        ? 'This is the Candidate Analysis block. Return skillMatches (skills found on the resume), gaps (missing skills), and recommendations (what to improve). Do not write a cover letter or client proposal.'
-        : '',
-      `If the text is UI chrome (no resume content), return all empty strings and overallScore 0.`,
-      `Return JSON: { fullName, title, summary, overallScore, whyThisCandidate, pros, cons, skillMatches, gaps, recommendations }`,
+      `You extract information from a CV or profile text. You describe the document, not the person. Use ONLY the text provided. Do not invent employers, dates, skills or numbers.`,
+      `- fullName: the name written in the document (empty string if not found).`,
+      `- title: the most recent role title as written in the document.`,
+      `- summary: 1-2 neutral sentences describing what the document contains (sections, roles and skills it states). No praise, no criticism, no suitability judgement.`,
+      `- skillsListed: skills exactly as the document lists or names them.`,
+      `- experienceStated: employers, roles and date ranges exactly as written.`,
+      `- qualificationsStated: degrees, certifications and courses exactly as written.`,
+      `- unclear: things the document leaves ambiguous or missing (for example a date range without an employer). Not a judgement of the person.`,
+      `Never output scores, rankings, hire / reject recommendations, strengths or weaknesses, fit or risk labels, or statements about authenticity or trustworthiness.`,
+      `If the text is UI chrome (no CV content), return empty values.`,
+      `Return JSON: { fullName, title, summary, skillsListed, experienceStated, qualificationsStated, unclear }`,
     ].join('\n');
     const parsed = await completeJson(apiKey, cvSystemPrompt, context);
-    summary = sanitizeAiText(String(parsed.summary || summary));
-    whyThisCandidate = sanitizeAiText(String(parsed.whyThisCandidate || ''));
-    overallScore = match.complete ? match.matchScore : 0;
-    title = sanitizeAiText(String(parsed.fullName || title));
-    role = sanitizeAiText(String(parsed.title || ''));
-    pros = listField(parsed.pros);
-    cons = listField(parsed.cons);
-    const skillMatches = listField(parsed.skillMatches);
-    const candidateGaps = listField(parsed.gaps);
-    const recommendations = listField(parsed.recommendations);
+    const summary = sanitizeAiText(String(parsed.summary || 'Document read from the active tab.'));
+    const title = sanitizeAiText(String(parsed.fullName || pageTitle || 'CV document'));
+    const role = sanitizeAiText(String(parsed.title || ''));
 
     return jsonNoStore({
       success: true,
@@ -503,20 +504,11 @@ async function handleRequest(req: Request): Promise<Response> {
       role,
       url: pageUrl,
       summary,
-      whyThisCandidate,
-      pros,
-      cons,
-      skillMatches,
-      candidateGaps,
-      recommendations,
-      painPoint: whyThisCandidate || summary,
-      overallScore,
-      compatibilityScore: overallScore,
-      proposalText: [summary, whyThisCandidate, pros.length ? `Pros: ${pros.join('; ')}` : '', cons.length ? `Watch: ${cons.join('; ')}` : ''].filter(Boolean).join('\n\n'),
-      ...matchPayload,
+      skillsListed: listField(parsed.skillsListed),
+      experienceStated: listField(parsed.experienceStated),
+      qualificationsStated: listField(parsed.qualificationsStated),
+      unclear: listField(parsed.unclear),
       ...guestFields,
-      match_score: overallScore,
-      matchScore: overallScore,
     }, 200, guestHeaders);
   } catch (error: unknown) {
     const details = openaiErrorDetails(error);

@@ -314,7 +314,7 @@ describe('credit wording, contact consistency and key safety', () => {
   });
 
   test('B2B screens and exports do not claim an unenforced 365-day retention', () => {
-    for (const file of ['src/utils/b2bExport.ts', 'src/components/b2b/XAIAuditModal.tsx', 'src/services/b2b/fraudDetector.ts']) {
+    for (const file of ['src/utils/b2bExport.ts', 'src/components/b2b/DocumentReportList.tsx', 'src/components/b2b/EvidenceReportView.tsx']) {
       const source = read(file);
       assert.equal(/365 days|Retained for 365|data_retention_days: 365/i.test(source), false, file);
     }

@@ -112,7 +112,7 @@ export default function CreditMeter({ orgId, compact = false }: Props) {
 
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-slate-500">
-              <span>≈ {remaining} evaluations left</span>
+              <span>≈ {remaining} analyses left</span>
               <span>{CREDIT_COSTS.cv_evaluation} credits per CV</span>
             </div>
             <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
@@ -191,7 +191,7 @@ function CreditPanel({
           <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-500/10 border border-violet-500/20 mb-4">
             <Info className="w-4 h-4 text-violet-400 flex-shrink-0 mt-0.5" />
             <div className="text-xs text-slate-300 space-y-0.5">
-              <p><span className="text-violet-300 font-medium">{CREDIT_COSTS.cv_evaluation} credits</span> per CV evaluation · <span className="text-violet-300 font-medium">{CREDIT_COSTS.talent_search} credits</span> per talent search</p>
+              <p><span className="text-violet-300 font-medium">{CREDIT_COSTS.cv_evaluation} credits</span> per CV analysis · searching your document library is free</p>
               <p className="text-slate-500">Credits come with your plan. Monthly credits refresh each month; unused monthly credits do not carry over.</p>
             </div>
           </div>

@@ -26,7 +26,7 @@ export const PricingSection = () => {
             {t.pricing?.title ?? 'Plans that match your workflow'}
           </h2>
           <p className="text-lg text-slate-400 max-w-2xl mx-auto">
-            {t.pricing?.subtitle ?? 'From individual freelancers to enterprise hiring teams. Pick a plan and start drafting.'}
+            {t.pricing?.subtitle ?? 'From individual freelancers to agencies and enterprise teams. Pick a plan and start drafting.'}
           </p>
           <p className="mt-3 text-xs text-slate-500 max-w-xl mx-auto">
             Prices shown in USD. Subscriptions renew automatically until cancelled. Digital services only. See the Refund Policy for the 14-day money-back guarantee.

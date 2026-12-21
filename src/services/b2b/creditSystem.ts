@@ -2,7 +2,7 @@
  * B2B Pay-As-You-Go Credit System
  * Manages org-level credit balances, transactions, and package catalog.
  */
-import { supabase, getSupabaseUrl, getSupabaseAnonKey } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -138,36 +138,4 @@ export function formatCredits(n: number): string {
 
 export function estimateEvaluationsRemaining(balance: number): number {
   return Math.floor(balance / CREDIT_COSTS.cv_evaluation);
-}
-
-// ─── Trigger embedding generation after evaluation ─────────────────────────
-
-export async function triggerEmbedding(evaluationId: string): Promise<void> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-  const supabaseUrl = getSupabaseUrl();
-
-  if (!token || !supabaseUrl) {
-    console.warn('[Auth Check] triggerEmbedding: missing token or supabaseUrl — skipping embedding.');
-    return; // Non-blocking: don't break the evaluation UX
-  }
-
-  const anonKey = getSupabaseAnonKey();
-
-  console.log('[AI Engine Request]', { functionName: 'b2b-embed-candidate', hasKey: !!anonKey });
-
-  const response = await fetch(`${supabaseUrl}/functions/v1/b2b-embed-candidate`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token}`,
-      "Content-Type": "application/json",
-      ...(anonKey ? { "apikey": anonKey } : {}),
-    },
-    body: JSON.stringify({ evaluation_id: evaluationId }),
-  });
-
-  if (!response.ok) {
-    // Non-blocking: embedding failure should not fail the evaluation UX
-    console.warn('[SOVEREIGN_ERR] Embedding generation failed:', response.status, await response.text().catch(() => ''));
-  }
 }

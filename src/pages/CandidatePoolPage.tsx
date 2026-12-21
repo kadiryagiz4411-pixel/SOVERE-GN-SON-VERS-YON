@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
-import { CandidateAvatar } from '@/components/dashboard/CandidateCard';
+import { DocumentAvatar } from '@/components/dashboard/DocumentCard';
 import type { CandidateProfile } from '@/lib/schemas/candidate';
 
 export default function CandidatePoolPage() {
@@ -22,24 +22,24 @@ export default function CandidatePoolPage() {
   return (
     <GatedAppPage
       required="enterprise"
-      featureName="Candidate Pool Intake"
-      description="Drop one file of CVs. Profiles land in the pool without ranking."
+      featureName="CV Intake"
+      description="Drop one file of CVs. Profiles are stored as documents, without scoring or ranking."
     >
       <div className="min-h-screen bg-background">
         <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
           <div>
             <p className="text-xs uppercase tracking-widest text-emerald-400 font-semibold">Intake</p>
             <h1 className="text-2xl font-bold flex items-center gap-2 mt-1">
-              <Users className="w-6 h-6 text-emerald-400" /> Candidate Pool
+              <Users className="w-6 h-6 text-emerald-400" /> CV Intake
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">Parse now. Evaluate or audit later from Command Center.</p>
+            <p className="text-sm text-muted-foreground mt-1">Parse now. Run a document analysis against your job requirements from the Agency dashboard.</p>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-6">
             <UniversalBatchUpload
               mode="parse"
               hideJobContext
-              ctaLabel="Intake into pool"
+              ctaLabel="Intake documents"
               onBatchComplete={handleComplete}
             />
           </div>
@@ -50,7 +50,7 @@ export default function CandidatePoolPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {profiles.map((p, i) => (
                   <div key={`${p.fullName}-${i}`} className="rounded-xl border border-border bg-card p-3 flex items-center gap-3">
-                    <CandidateAvatar name={p.fullName} photoUrl={p.photoUrl} size="sm" />
+                    <DocumentAvatar name={p.fullName} photoUrl={p.photoUrl} size="sm" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{p.fullName}</p>
                       <p className="text-xs text-muted-foreground truncate">{p.title}</p>

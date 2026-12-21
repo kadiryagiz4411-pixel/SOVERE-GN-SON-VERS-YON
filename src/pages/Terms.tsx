@@ -36,13 +36,13 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="4. User Responsibilities and Acceptable Use">
         <p>
-          You agree not to use Sovereign to process unlawful, defamatory, or fraudulent content. Rankings and drafts produced by the software assist decisions and must not be used for malicious spamming.
+          You agree not to use Sovereign to process unlawful, defamatory, or fraudulent content. Drafts produced by the software assist your own decisions and must not be used for malicious spamming.
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>You must have a lawful basis to upload resumes and candidate data (including employer instructions and applicable privacy law).</li>
           <li>You will not run unauthorized mass scraping, credential stuffing, or platform abuse against Upwork, LinkedIn, Indeed, or any third party site.</li>
           <li>The Chrome extension may be used only on pages you are permitted to view and only on your explicit click.</li>
-          <li>You remain responsible for every message, proposal, or ranking you send or rely on.</li>
+          <li>You remain responsible for every message, proposal, or document report you send or rely on.</li>
         </ul>
       </LegalSection>
 
@@ -81,16 +81,16 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="6. Intellectual Property">
         <p>
-          Sovereign owns the platform, branding, and software. You retain ownership of resumes and job text you upload. Subject to these terms, we grant you a limited license to use generated evaluations and proposals for your own recruiting or job search workflow. You may not resell the service, scrape our APIs, or reverse engineer the product.
+          Sovereign owns the platform, branding, and software. You retain ownership of resumes and job text you upload. Subject to these terms, we grant you a limited license to use generated reports and proposals for your own recruiting or job search workflow. You may not resell the service, scrape our APIs, or reverse engineer the product.
         </p>
       </LegalSection>
 
       <LegalSection title="7. Generated outputs. Not professional advice">
         <p>
-          Evaluations, ATS scores, fit scores, rankings, and cover letters are assistive outputs generated with AI. They are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
+          Document reports, ATS scores for your own CV, fit scores for your own job search, and cover letters are assistive outputs generated with AI. They are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
         </p>
         <p>
-          Employer and agency tools (Enterprise / Agency plan). If you upload other people's CVs, the scores, rankings, hire recommendation labels and authenticity-risk indicators are advisory outputs produced by AI from the documents you provide. They are not decisions, and they can be wrong or biased. Sovereign does not hire, reject or screen anyone on its own: any approve, reject or shortlist action is taken by you, and you must review each candidate yourself before relying on an output. You are responsible for having a lawful basis and giving candidates any required notice, and for complying with employment, anti-discrimination, data-protection and AI laws that apply to you, including rules on automated decision-making.
+          Employer and agency tools (Enterprise / Agency plan). If you upload other people's CVs, Sovereign produces a document report for each file: what the document states (skills, experience, qualifications), where it mentions each job requirement you entered, with a source excerpt, and which requirements have no mention in the extracted text. A requirement with no mention is not a finding that the person lacks that skill, because documents are incomplete and text extraction can miss content. Sovereign does not score, rank, categorize or recommend people, does not label documents as suitable or unsuitable, does not detect fraud or assess authenticity, and does not hire, reject, shortlist or screen anyone. Any decision about a person is made by you and by people you appoint, outside the service, after reviewing the original documents. Reports can contain errors. You are responsible for having a lawful basis and giving candidates any required notice, and for complying with employment, anti-discrimination, data-protection and AI laws that apply to you.
         </p>
       </LegalSection>
 

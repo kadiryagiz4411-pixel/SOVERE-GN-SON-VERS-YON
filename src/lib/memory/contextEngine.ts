@@ -88,7 +88,8 @@ export function memoryToPrompt(memory: SovereignMemory | null | undefined): stri
   if (memory.industry) lines.push(`Industry: ${memory.industry}`);
   if (memory.techStack.length) lines.push(`Tech stack: ${memory.techStack.join(', ')}`);
   if (memory.culturalValues.length) lines.push(`Culture: ${memory.culturalValues.join(', ')}`);
-  if (memory.idealCandidatePersona) lines.push(`Ideal candidate: ${memory.idealCandidatePersona}`);
+  // The stored "ideal candidate persona" is intentionally not injected into any prompt: nothing in the product
+  // compares people with a persona. The column is kept so existing data is preserved.
   if (memory.winningProposalPatterns.length) {
     lines.push(`Winning patterns: ${memory.winningProposalPatterns.slice(0, 5).join(' | ')}`);
   }

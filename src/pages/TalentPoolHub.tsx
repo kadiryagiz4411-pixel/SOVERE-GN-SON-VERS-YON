@@ -5,8 +5,8 @@ export default function TalentPoolHub() {
   return (
     <GatedAppPage
       required="enterprise"
-      featureName="Talent Pool Vector Search"
-      description="Sub-3s candidate pool search is locked to Enterprise."
+      featureName="Document Library Search"
+      description="Search across stored document reports is locked to Enterprise."
     >
       <TalentPoolPanel />
     </GatedAppPage>

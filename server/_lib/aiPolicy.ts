@@ -14,7 +14,7 @@ import type { GuestKind } from './guestQuota.js';
  *    extension page parser are not charged today. They stay uncharged, but they
  *    now need a verified identity (follow-up) or the guest quota, and are rate
  *    limited. To start charging one of them, change its `credits` below.
- *  - batch candidate evaluation is billed to an organisation's B2B credit
+ *  - batch document analysis is billed to an organisation's B2B credit
  *    ledger, not the personal credit balance (see the documented limitation).
  */
 export const SERVER_COST_PER_ACTION = 20;

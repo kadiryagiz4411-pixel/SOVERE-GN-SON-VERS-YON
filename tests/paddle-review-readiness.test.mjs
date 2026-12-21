@@ -112,18 +112,22 @@ describe('pre-checkout disclosure', () => {
 });
 
 describe('employer-facing outputs are disclosed as advisory (Paddle AUP: automated decision-making about people)', () => {
-  test('Terms say outputs are not decisions and that Sovereign does not hire or reject anyone', () => {
+  test('Terms describe the document report and say Sovereign does not score, rank, categorize or decide', () => {
     const terms = read('src/pages/Terms.tsx');
     assert.match(terms, /Employer and agency tools/);
-    assert.match(terms, /They are not decisions/);
-    assert.match(terms, /does not hire, reject or screen anyone on its own/);
+    assert.match(terms, /document report for each file/);
+    assert.match(terms, /does not score, rank, categorize or recommend people/);
+    assert.match(terms, /does not hire, reject, shortlist or screen anyone/);
+    assert.match(terms, /no mention is not a finding that the person lacks that skill/);
     assert.match(read('src/pages/Privacy.tsx'), /Sovereign does not make decisions about you/);
   });
 
-  test('the real feature is not hidden: the candidate verdict function still exists and is described, not renamed', () => {
+  test('the described behavior is the real behavior: the evaluation function extracts evidence and keeps no verdict', () => {
     const fn = read('supabase/functions/b2b-evaluate-cv/index.ts');
-    assert.match(fn, /hiring_verdict/);
-    assert.match(read('src/pages/Terms.tsx'), /hire recommendation labels/);
+    assert.match(fn, /document_evidence_extraction_v1/);
+    assert.match(fn, /validateAiExtraction/);
+    assert.equal(/hiring_verdict|risk_assessment|fraud_analysis/.test(fn.replace(/\/\*[\s\S]*?\*\//g, '')), false);
+    assert.equal(/hire recommendation labels|authenticity-risk indicators/.test(read('src/pages/Terms.tsx')), false);
   });
 });
 

@@ -3,6 +3,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Drag-and-drop uploader for a SINGLE file (PDF, HTML, TXT) containing 1–200+
  * CVs. Shows real-time 3-step progress and calls onBatchComplete when done.
+ * The result is one document report per CV: no score, rank or recommendation.
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
@@ -13,8 +14,9 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { parseSingleFileToCandidates } from '@/lib/parsers/multiCvParser';
-import { evaluateCandidatesBatch, persistBatchResults } from '@/lib/ai/evaluator';
-import type { CandidateProfile, RankedCandidate } from '@/lib/schemas/candidate';
+import { analyzeDocumentsBatch, persistBatchResults } from '@/lib/ai/evaluator';
+import type { CandidateProfile, AnalyzedDocument } from '@/lib/schemas/candidate';
+import { parseRequirements } from '@/lib/b2b/evidenceReport';
 import { useSession } from '@/contexts/SessionContext';
 import { analyzeFileIntent } from '@/lib/router/smartIntent';
 import { logActivity } from '@/lib/memory/activityLogger';
@@ -23,20 +25,20 @@ import { logActivity } from '@/lib/memory/activityLogger';
 
 export interface BatchCompleteData {
   batchId:         string;
-  rankedCandidates: RankedCandidate[];
+  documents:        AnalyzedDocument[];
   parsedCandidates: CandidateProfile[];
   totalCandidates: number;
   fileName:        string;
   jobContext:      string;
-  mode: 'evaluate' | 'parse';
+  mode: 'analyze' | 'parse';
 }
 
 interface Props {
   onBatchComplete: (data: BatchCompleteData) => void;
-  onItem?:         (candidate: RankedCandidate) => void;
+  onItem?:         (document: AnalyzedDocument) => void;
   className?:      string;
-  /** evaluate = rank #1–#N. parse = extract only (Analyzer, Builder, Pool). */
-  mode?:           'evaluate' | 'parse';
+  /** analyze = a document report per CV. parse = extract only (Analyzer, Builder, Pool). */
+  mode?:           'analyze' | 'parse';
   hideJobContext?: boolean;
   ctaLabel?:       string;
   /** Preloaded file (for example CVs scanned by the browser extension). The user still starts the run. */
@@ -55,8 +57,8 @@ interface Step {
 
 const INITIAL_STEPS: Step[] = [
   { label: 'Parsing Single Document…',          status: 'idle' },
-  { label: 'Detecting Candidates in File…',      status: 'idle' },
-  { label: 'AI Evaluating & Ranking Candidates…', status: 'idle' },
+  { label: 'Detecting CVs in File…',      status: 'idle' },
+  { label: 'Analyzing Documents Against Job Requirements…', status: 'idle' },
 ];
 
 const ACCEPTED = '.pdf,.docx,.html,.htm,.txt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html';
@@ -67,7 +69,7 @@ export default function UniversalBatchUpload({
   onBatchComplete,
   onItem,
   className,
-  mode = 'evaluate',
+  mode = 'analyze',
   hideJobContext = false,
   ctaLabel,
   initialFile,
@@ -76,6 +78,7 @@ export default function UniversalBatchUpload({
   const [isDragging,   setIsDragging]   = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [jobContext,   setJobContext]    = useState('');
+  const [requirementsText, setRequirementsText] = useState('');
   const [isRunning,    setIsRunning]     = useState(false);
   const [steps,        setSteps]         = useState<Step[]>(INITIAL_STEPS);
   const [evalProgress, setEvalProgress]  = useState(0);
@@ -145,41 +148,33 @@ export default function UniversalBatchUpload({
         detail: `Detected ${candidates.length} candidate${candidates.length !== 1 ? 's' : ''}`,
       });
 
-      let rankedCandidates: RankedCandidate[] = [];
-      if (mode === 'evaluate') {
-        updateStep(2, { status: 'active', detail: `Evaluating ${candidates.length} candidates…` });
+      let documents: AnalyzedDocument[] = [];
+      let toPersist: Array<CandidateProfile & { report?: AnalyzedDocument['report'] }> = candidates;
+      if (mode === 'analyze') {
+        updateStep(2, { status: 'active', detail: `Analyzing ${candidates.length} documents…` });
         setEvalCount({ done: 0, total: candidates.length });
-        const result = await evaluateCandidatesBatch({
+        const result = await analyzeDocumentsBatch({
           candidates,
           jobContext,
+          requirements: parseRequirements(requirementsText),
           userId: user?.id,
           onProgress: (progress, done, total) => {
             setEvalProgress(Math.round(progress * 100));
             setEvalCount({ done, total });
             updateStep(2, {
               status: 'active',
-              detail: `Evaluated ${done}/${total} candidates…`,
+              detail: `Analyzed ${done}/${total} documents…`,
             });
           },
           onItem,
         });
-        rankedCandidates = result.rankedCandidates;
-        updateStep(2, { status: 'done', detail: `Ranked ${rankedCandidates.length} candidates #1–#${rankedCandidates.length}` });
+        documents = result.documents;
+        toPersist = documents;
+        if (result.partialTextSearch && result.message) toast.message(result.message);
+        updateStep(2, { status: 'done', detail: `${documents.length} document reports ready` });
       } else {
-        updateStep(2, { status: 'done', detail: 'Parse complete — no ranking (Analyzer / intake mode)' });
-        rankedCandidates = candidates.map((c, i) => ({
-          ...c,
-          id: crypto.randomUUID(),
-          batchId: '',
-          rankPosition: i + 1,
-          overallScore: 0,
-          whyThisCandidate: '',
-          keyStrengths: c.skills.slice(0, 3),
-          missingSkills: [],
-          recommendation: 'Moderate Fit' as const,
-        }));
+        updateStep(2, { status: 'done', detail: 'Parse complete — no analysis (Analyzer / intake mode)' });
       }
-
       let batchId: string = crypto.randomUUID();
       let persistFailed = false;
       if (user?.id) {
@@ -189,7 +184,7 @@ export default function UniversalBatchUpload({
             fileName:         selectedFile.name,
             fileType:         selectedFile.type || 'unknown',
             jobContext,
-            rankedCandidates,
+            documents: toPersist,
           });
           batchId = persisted.batchId;
         } catch (err) {
@@ -198,7 +193,7 @@ export default function UniversalBatchUpload({
         }
         void logActivity({
           userId: user.id,
-          activityType: mode === 'evaluate' ? 'CANDIDATE_EVALUATED' : 'CV_PARSED',
+          activityType: mode === 'analyze' ? 'CANDIDATE_EVALUATED' : 'CV_PARSED',
           entityName: selectedFile.name,
           entityId: batchId,
           summary: `${candidates.length} profiles from ${selectedFile.name}`,
@@ -211,13 +206,13 @@ export default function UniversalBatchUpload({
         toast.warning('Results are shown below but could not be saved to your history. Export them before leaving this page.');
       }
       toast.success(
-        mode === 'evaluate'
-          ? `Batch complete! ${rankedCandidates.length} candidates ranked.`
+        mode === 'analyze'
+          ? `Analysis complete. ${documents.length} document reports are ready.`
           : `Parsed ${candidates.length} profile${candidates.length === 1 ? '' : 's'}.`,
       );
       onBatchComplete({
         batchId,
-        rankedCandidates,
+        documents,
         parsedCandidates: candidates,
         totalCandidates: candidates.length,
         fileName: selectedFile.name,
@@ -284,27 +279,45 @@ export default function UniversalBatchUpload({
               </p>
             </div>
             <p className="text-xs text-muted-foreground">
-              The AI will detect candidate boundaries and split automatically
+              CV boundaries are detected and split automatically
             </p>
           </div>
         )}
       </div>
 
-      {mode === 'evaluate' && !hideJobContext && (
-        <div>
-          <label className="text-sm font-medium text-foreground block mb-2">
-            Job Description <span className="text-muted-foreground font-normal">(optional — improves evaluation accuracy)</span>
-          </label>
-          <Textarea
-            value={jobContext}
-            onChange={e => setJobContext(e.target.value)}
-            placeholder="Paste the job description or role requirements here. The AI will evaluate each candidate against these criteria…"
-            className="min-h-[100px] resize-none text-sm"
-            disabled={isRunning}
-          />
+      {mode === 'analyze' && !hideJobContext && (
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="batch-requirements" className="text-sm font-medium text-foreground block mb-2">
+              Job requirements <span className="text-muted-foreground font-normal">(one per line, as you wrote them)</span>
+            </label>
+            <Textarea
+              id="batch-requirements"
+              value={requirementsText}
+              onChange={e => setRequirementsText(e.target.value)}
+              placeholder={'e.g.\n5 years of PostgreSQL\nAWS certification\nTeam leadership'}
+              className="min-h-[90px] resize-none text-sm"
+              disabled={isRunning}
+            />
+            <p className="text-xs text-muted-foreground mt-1.5">
+              Each report shows where a document mentions each requirement. A requirement with no mention is reported as “no mention found”, which is not a finding about the person.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="batch-job-context" className="text-sm font-medium text-foreground block mb-2">
+              Job description <span className="text-muted-foreground font-normal">(optional context)</span>
+            </label>
+            <Textarea
+              id="batch-job-context"
+              value={jobContext}
+              onChange={e => setJobContext(e.target.value)}
+              placeholder="Paste the job description here. It helps the extraction read the documents in context."
+              className="min-h-[80px] resize-none text-sm"
+              disabled={isRunning}
+            />
+          </div>
         </div>
       )}
-
       {/* Run Button */}
       <Button
         variant="gold"
@@ -315,7 +328,7 @@ export default function UniversalBatchUpload({
         {isRunning ? (
           <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>
         ) : (
-          <><Sparkles className="w-4 h-4" /> {ctaLabel || (mode === 'parse' ? 'Parse CVs (no ranking)' : 'Parse, Evaluate & Rank Candidates')}</>
+          <><Sparkles className="w-4 h-4" /> {ctaLabel || (mode === 'parse' ? 'Parse CVs' : 'Analyze documents')}</>
         )}
       </Button>
 
@@ -380,7 +393,7 @@ function StepRow({
       {step.status === 'active' && evalProgress !== undefined && evalCount && (
         <div className="ml-8 space-y-1">
           <Progress value={evalProgress} className="h-1.5" />
-          <p className="text-xs text-muted-foreground">{evalCount.done} / {evalCount.total} evaluated</p>
+          <p className="text-xs text-muted-foreground">{evalCount.done} / {evalCount.total} analyzed</p>
         </div>
       )}
     </div>

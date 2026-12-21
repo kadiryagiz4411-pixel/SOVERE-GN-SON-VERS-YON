@@ -159,8 +159,9 @@ describe('share portal', () => {
 
   test('visitors reach shares only through the passcode-checked RPCs', () => {
     assert.match(links, /rpc\('get_share_portal'/);
-    assert.match(links, /rpc\('submit_client_decision'/);
-    assert.match(links, /rpc\('get_share_decisions'/);
+    // The portal is read-only: the client approve / reject calls were removed with the hiring redesign.
+    assert.doesNotMatch(links, /rpc\('submit_client_decision'/);
+    assert.doesNotMatch(links, /rpc\('get_share_decisions'/);
     assert.match(proposal, /rpc\('get_shared_proposal'/);
     assert.doesNotMatch(links, /from\('client_decisions'\)/);
     assert.doesNotMatch(proposal, /from\('proposals'\)/);

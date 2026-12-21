@@ -89,7 +89,7 @@ export default function CommandCenter() {
             <Input
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Search candidates, proposals, share links, rationale…"
+              placeholder="Search documents, proposals, share links…"
               className="pl-9"
             />
           </div>
