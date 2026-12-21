@@ -3,7 +3,7 @@
  * Proposals and CV reviews are written in the web app, never here.
  * Nothing on the host page is filled in or submitted.
  */
-const SITE = typeof API_BASE_URL === 'string' ? canonicalizeApiBase(API_BASE_URL) : 'https://www.sovereignapp.pro';
+const SITE = typeof API_BASE_URL === 'string' ? canonicalizeApiBase(API_BASE_URL) : 'https://sovereignapp.pro';
 const STORE = {
   SETTINGS: 'sovereign.settings.v1',
   SESSION: 'sovereign.session.v1',

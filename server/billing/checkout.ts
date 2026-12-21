@@ -14,10 +14,19 @@ import { validateCheckoutRequest } from '../_lib/checkoutRequest.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
-function originFrom(req: Request): string {
+/** The single canonical production origin. */
+export const CANONICAL_ORIGIN = 'https://sovereignapp.pro';
+
+/**
+ * Origin used for links the server hands back (the pricing fallback).
+ * In production it is always the canonical origin: never a Host header, an old
+ * deployment URL or the www host. Preview and local builds keep the request host.
+ */
+export function originFrom(req: Request): string {
+  if (firstEnv('PADDLE_ENV') === 'production') return CANONICAL_ORIGIN;
   const url = new URL(req.url);
-  let host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host).split(',')[0].trim();
-  if (host === 'sovereignapp.pro') host = 'www.sovereignapp.pro';
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host).split(',')[0].trim();
+  if (host === 'www.sovereignapp.pro' || host === 'sovereignapp.pro') return CANONICAL_ORIGIN;
   const proto = host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https';
   return `${proto}://${host}`;
 }

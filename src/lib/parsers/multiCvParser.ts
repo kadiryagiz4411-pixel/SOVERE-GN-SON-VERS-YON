@@ -14,6 +14,7 @@
 import { CandidateSchema, type CandidateProfile } from '@/lib/schemas/candidate';
 import { getActiveApiKey } from '@/lib/apiKeyResolver';
 import { parseLLMJson } from '@/utils/llmJson';
+import { readDocumentText } from '@/lib/documentText';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,8 @@ export interface ParseResult {
   candidates: CandidateProfile[];
   method: 'html' | 'txt' | 'pdf' | 'ai-fallback';
   rawText?: string;
+  /** True when the file had no recognisable structure and the AI fallback could not run because no API key is set. */
+  aiSkipped?: boolean;
 }
 
 /**
@@ -43,7 +46,7 @@ export async function parseSingleFileToCandidates(file: File): Promise<ParseResu
     // fall through to AI if HTML had no matching structure
     const raw = htmlToPlainText(html);
     const aiCandidates = await parseViaAI(raw);
-    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw };
+    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
   }
 
   // ── PDF ─────────────────────────────────────────────────────────────────────
@@ -52,15 +55,23 @@ export async function parseSingleFileToCandidates(file: File): Promise<ParseResu
     const parsed = parseTxt(raw);
     if (parsed.length > 0) return { candidates: parsed, method: 'pdf', rawText: raw };
     const aiCandidates = await parseViaAI(raw);
-    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw };
+    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
   }
 
+  // ── DOCX ────────────────────────────────────────────────────────────────────
+  if (name.endsWith('.docx') || type.includes('wordprocessingml')) {
+    const raw = await readDocumentText(file);
+    const parsed = parseTxt(raw);
+    if (parsed.length > 0) return { candidates: parsed, method: 'txt', rawText: raw };
+    const aiCandidates = await parseViaAI(raw);
+    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
+  }
   // ── TXT / CSV / anything else ───────────────────────────────────────────────
   const raw = await file.text();
   const parsed = parseTxt(raw);
   if (parsed.length > 0) return { candidates: parsed, method: 'txt', rawText: raw };
   const aiCandidates = await parseViaAI(raw);
-  return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw };
+  return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
 }
 
 // ─── HTML Parser ──────────────────────────────────────────────────────────────

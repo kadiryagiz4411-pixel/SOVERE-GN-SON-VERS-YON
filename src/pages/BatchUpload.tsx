@@ -10,6 +10,8 @@ import { downloadXlsx } from '@/lib/xlsxExport';
 import { logComplianceEvent, downloadComplianceExport, fetchComplianceLogs } from '@/lib/complianceAudit';
 import { analyzeTextLocally } from '@/services/b2b/fraudDetector';
 import { toast } from 'sonner';
+import { useLanguage } from '@/i18n/LanguageContext';
+import { readDocumentText } from '@/lib/documentText';
 
 interface RankedCv {
   name: string;
@@ -32,14 +34,24 @@ function scoreAgainstJd(cv: string, jd: string): number {
   return Math.round((hits / jdKeys.length) * 100);
 }
 
-async function readFileText(file: File): Promise<string> {
-  try {
-    return await file.text();
-  } catch {
-    return file.name;
-  }
-}
-
+const BATCH_TEXT = {
+  tr: {
+    needJd: 'Önce iş ilanını yapıştırın; CV\'ler bu ilana göre puanlanır.',
+    unreadable: 'Dosya okunamadı.',
+    ranked: (ok: number, bad: number) => (bad > 0 ? `${ok} CV puanlandı, ${bad} dosya okunamadı.` : `${ok} CV puanlandı.`),
+    noneReadable: 'Hiçbir dosyadan metin okunamadı. PDF, DOCX veya TXT yükleyin.',
+    failedTitle: 'Okunamayan dosyalar (puanlanmadı)',
+    note: 'Puan, CV ile iş ilanı arasındaki anahtar kelime örtüşmesidir ve tarayıcınızda hesaplanır; dosyalar sunucuya gönderilmez.',
+  },
+  en: {
+    needJd: 'Paste the job description first; CVs are scored against it.',
+    unreadable: 'The file could not be read.',
+    ranked: (ok: number, bad: number) => (bad > 0 ? `Scored ${ok} CVs, ${bad} files could not be read.` : `Scored ${ok} CVs.`),
+    noneReadable: 'No text could be read from any file. Upload PDF, DOCX or TXT files.',
+    failedTitle: 'Files that could not be read (not scored)',
+    note: 'The score is the keyword overlap between the CV and the job description, calculated in your browser; files are not uploaded.',
+  },
+};
 export default function BatchUpload() {
   const eliteExport = useTierAccess('elite');
   const enterpriseAudit = useTierAccess('enterprise');
@@ -47,28 +59,42 @@ export default function BatchUpload() {
   const [rows, setRows] = useState<RankedCv[]>([]);
   const [busy, setBusy] = useState(false);
   const [exportLock, setExportLock] = useState(false);
+  const [failedFiles, setFailedFiles] = useState<string[]>([]);
+  const { language } = useLanguage();
+  const txt = language === 'tr' ? BATCH_TEXT.tr : BATCH_TEXT.en;
 
   const ranked = useMemo(() => [...rows].sort((a, b) => b.score - a.score), [rows]);
 
   const handleFiles = async (files: FileList | null) => {
     if (!files?.length) return;
+    if (!jd.trim()) {
+      toast.error(txt.needJd);
+      return;
+    }
     setBusy(true);
     const next: RankedCv[] = [];
+    const failed: string[] = [];
     for (const file of Array.from(files)) {
-      const text = await readFileText(file);
-      const fluff = analyzeTextLocally(text);
-      next.push({
-        name: file.name.replace(/\.[^.]+$/, ''),
-        score: scoreAgainstJd(text, jd),
-        fluffHits: fluff.signals.length,
-        excerpt: text.slice(0, 180).replace(/\s+/g, ' '),
-      });
+      try {
+        // Real PDF / DOCX text extraction. A file that cannot be read is reported, never scored as if it were read.
+        const text = await readDocumentText(file);
+        const fluff = analyzeTextLocally(text);
+        next.push({
+          name: file.name.replace(/\.[^.]+$/, ''),
+          score: scoreAgainstJd(text, jd),
+          fluffHits: fluff.signals.length,
+          excerpt: text.slice(0, 180).replace(/\s+/g, ' '),
+        });
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : txt.unreadable}`);
+      }
     }
     setRows(next);
+    setFailedFiles(failed);
     setBusy(false);
-    toast.success(`Ranked ${next.length} CVs`);
+    if (next.length > 0) toast.success(txt.ranked(next.length, failed.length));
+    else toast.error(txt.noneReadable);
   };
-
   const exportCsv = () => {
     if (!eliteExport.requireAccess('elite')) {
       setExportLock(true);
@@ -119,7 +145,7 @@ export default function BatchUpload() {
             <Upload className="w-6 h-6 text-yellow-400" /> Batch Upload & Rank
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Upload PDF, Word, or text CVs, score them against a job description, and export the leaderboard.
+            Upload PDF, DOCX, or text CVs, score them against a job description, and export the leaderboard.
           </p>
         </div>
 
@@ -129,13 +155,23 @@ export default function BatchUpload() {
           <input
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+            accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
             className="hidden"
             onChange={(e) => void handleFiles(e.target.files)}
           />
           <Upload className="w-8 h-8 mx-auto text-yellow-400" />
-          <p className="mt-2 font-medium">{busy ? 'Scoring CVs…' : 'Drop or click to upload multiple CVs'}</p>
+          <p className="mt-2 font-medium">{busy ? (language === 'tr' ? 'CV\'ler puanlanıyor…' : 'Scoring CVs…') : (language === 'tr' ? 'Birden fazla CV yüklemek için tıklayın veya sürükleyin' : 'Drop or click to upload multiple CVs')}</p>
         </label>
+
+        <p className="text-xs text-muted-foreground" data-testid="batch-score-note">{txt.note}</p>
+        {failedFiles.length > 0 && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm" data-testid="batch-failed-files">
+            <p className="mb-1 font-medium">{txt.failedTitle}</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+              {failedFiles.map((f) => <li key={f}>{f}</li>)}
+            </ul>
+          </div>
+        )}
 
         {ranked.length > 0 && (
           <div className="rounded-2xl border border-border overflow-hidden">

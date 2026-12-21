@@ -59,7 +59,7 @@ const INITIAL_STEPS: Step[] = [
   { label: 'AI Evaluating & Ranking Candidates…', status: 'idle' },
 ];
 
-const ACCEPTED = '.pdf,.html,.htm,.txt,text/plain,application/pdf,text/html';
+const ACCEPTED = '.pdf,.docx,.html,.htm,.txt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/html';
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -87,10 +87,10 @@ export default function UniversalBatchUpload({
   }, []);
 
   const handleFile = useCallback((file: File) => {
-    const allowed = ['pdf', 'html', 'htm', 'txt'];
+    const allowed = ['pdf', 'docx', 'html', 'htm', 'txt'];
     const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-    if (!allowed.includes(ext) && !file.type.match(/pdf|html|text/)) {
-      toast.error('Unsupported file type. Please upload a PDF, HTML, or TXT file.');
+    if (!allowed.includes(ext) && !file.type.match(/pdf|html|text|wordprocessingml/)) {
+      toast.error('Unsupported file type. Please upload a PDF, DOCX, HTML, or TXT file.');
       return;
     }
     setSelectedFile(file);
@@ -134,7 +134,9 @@ export default function UniversalBatchUpload({
       const candidates = parseResult.candidates;
       if (candidates.length === 0) {
         updateStep(1, { status: 'error', detail: 'No candidates detected in this file.' });
-        toast.error('Could not detect any candidates in this file. Try a different format or paste job context.');
+        toast.error(parseResult.aiSkipped
+          ? 'This file has no clear candidate structure and automatic extraction needs an API key. Add your key in Settings or upload a structured file (one CV per page or separated by a divider).'
+          : 'Could not detect any candidates in this file. Try a different format or paste job context.');
         setIsRunning(false);
         return;
       }
@@ -179,6 +181,7 @@ export default function UniversalBatchUpload({
       }
 
       let batchId = crypto.randomUUID();
+      let persistFailed = false;
       if (user?.id) {
         try {
           const persisted = await persistBatchResults({
@@ -190,7 +193,8 @@ export default function UniversalBatchUpload({
           });
           batchId = persisted.batchId;
         } catch (err) {
-          console.warn('[BatchUpload] Persist failed (non-fatal):', err);
+          console.warn('[BatchUpload] Persist failed:', err instanceof Error ? err.message : 'unknown');
+          persistFailed = true;
         }
         void logActivity({
           userId: user.id,
@@ -202,6 +206,10 @@ export default function UniversalBatchUpload({
         });
       }
 
+      if (persistFailed) {
+        // Honest outcome: the results are on screen but were NOT stored, so they will not appear in history.
+        toast.warning('Results are shown below but could not be saved to your history. Export them before leaving this page.');
+      }
       toast.success(
         mode === 'evaluate'
           ? `Batch complete! ${rankedCandidates.length} candidates ranked.`

@@ -353,7 +353,7 @@ const Admin = () => {
             <div>
               <p className="text-sm font-semibold text-primary">SuperAdmin: {OWNER_EMAIL}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Unlimited credits · Enterprise B2B · All paywalls bypassed · {OWNER_PRIVILEGES.monthly_credit_limit.toLocaleString()} credits/mo
+                Owner entitlement · Enterprise B2B · Paywalls bypassed (no credit charge)
               </p>
             </div>
           </div>

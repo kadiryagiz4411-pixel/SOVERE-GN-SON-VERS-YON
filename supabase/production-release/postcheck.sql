@@ -47,7 +47,32 @@ WITH checks(name, ok) AS (
   ('browser roles cannot write appsumo_codes', to_regclass('public.appsumo_codes') IS NULL
                                           OR (NOT has_table_privilege('anon', 'public.appsumo_codes', 'INSERT,UPDATE,DELETE')
                                               AND NOT has_table_privilege('authenticated', 'public.appsumo_codes', 'INSERT,UPDATE,DELETE'))),
-  -- public share links keep working  ('anon can run get_share_portal',     EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_share_portal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
+  -- Paddle subscription details (S13)
+  ('columns profiles.paddle_price_id / paddle_product_id / paddle_scheduled_change_action / paddle_scheduled_change_at', (SELECT count(*) FROM information_schema.columns
+                                          WHERE table_schema='public' AND table_name='profiles'
+                                            AND column_name IN ('paddle_price_id','paddle_product_id','paddle_scheduled_change_action','paddle_scheduled_change_at')) = 4),
+  ('trigger yz_guard_paddle_subscription_details', EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='yz_guard_paddle_subscription_details' AND NOT tgisinternal)),
+  ('record_paddle_subscription_details: service_role only', EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                                          WHERE n.nspname='public' AND p.proname='record_paddle_subscription_details'
+                                            AND has_function_privilege('service_role', p.oid,'EXECUTE')
+                                            AND NOT has_function_privilege('anon', p.oid,'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid,'EXECUTE'))),
+  -- Credit ledger completeness (S14)
+  ('S14: credit_transactions has unit / idempotency_key / metadata', (SELECT count(*) FROM information_schema.columns
+                                          WHERE table_schema='public' AND table_name='credit_transactions'
+                                            AND column_name IN ('unit','idempotency_key','metadata')) = 3),
+  ('S14: the credit history is append-only (trigger present, browser roles cannot write)', EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='credit_transactions_no_rewrite' AND NOT tgisinternal)
+                                          AND NOT has_table_privilege('anon', 'public.credit_transactions', 'INSERT,UPDATE,DELETE')
+                                          AND NOT has_table_privilege('authenticated', 'public.credit_transactions', 'INSERT,UPDATE,DELETE')),
+  ('S14: the profile credit trigger and the AI ledger triggers are installed', EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='zzz_profiles_credit_ledger' AND NOT tgisinternal)
+                                          AND (to_regclass('public.ai_action_ledger') IS NULL
+                                               OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='ai_action_credit_rows_ins' AND NOT tgisinternal))),
+  ('S14: credit_admin_adjust and credit_ledger_reconciliation are service_role only', (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                                          WHERE n.nspname='public' AND p.proname IN ('credit_admin_adjust','credit_ledger_reconciliation')
+                                            AND has_function_privilege('service_role', p.oid,'EXECUTE')
+                                            AND NOT has_function_privilege('anon', p.oid,'EXECUTE') AND NOT has_function_privilege('authenticated', p.oid,'EXECUTE')) = 2),
+  ('S14: at most one signup bonus per account (unique index present, or no duplicates exist)', EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='public' AND indexname='credit_transactions_signup_once')
+                                          OR NOT EXISTS (SELECT 1 FROM public.credit_transactions WHERE transaction_type='signup_bonus' GROUP BY user_id HAVING count(*) > 1)),  -- public share links keep working
+  ('anon can run get_share_portal',     EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_share_portal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   ('anon can run submit_client_decision', EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='submit_client_decision' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   ('anon can run get_shared_proposal',  EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='get_shared_proposal' AND has_function_privilege('anon', p.oid,'EXECUTE'))),
   -- anonymous table access is gone
@@ -57,6 +82,30 @@ WITH checks(name, ok) AS (
                                             AND COALESCE(qual,'') NOT ILIKE '%auth.uid()%' AND COALESCE(with_check,'') NOT ILIKE '%auth.uid()%')),
   -- avatars
   ('avatars bucket excludes SVG and is capped', EXISTS (SELECT 1 FROM storage.buckets WHERE id='avatars' AND file_size_limit IS NOT NULL AND NOT ('image/svg+xml' = ANY(COALESCE(allowed_mime_types, ARRAY[]::text[]))))),
+  -- S0 baseline catch-up: the schema S10 / S11 / S9 depend on exists
+  ('S0: profiles.paddle_customer_id / paddle_subscription_id / byok_unlocked exist', (SELECT count(*) FROM information_schema.columns
+                                          WHERE table_schema='public' AND table_name='profiles'
+                                            AND column_name IN ('paddle_customer_id','paddle_subscription_id','byok_unlocked')) = 3),
+  ('S0: share / batch tables and proposals.share_token exist', to_regclass('public.share_links') IS NOT NULL
+                                          AND to_regclass('public.client_decisions') IS NOT NULL
+                                          AND to_regclass('public.batch_uploads') IS NOT NULL
+                                          AND to_regclass('public.batch_candidates') IS NOT NULL
+                                          AND to_regclass('public.batch_evaluations') IS NOT NULL
+                                          AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='proposals' AND column_name='share_token')),
+  ('S0: share / batch tables have RLS enabled', NOT EXISTS (
+                                          SELECT 1 FROM unnest(ARRAY['share_links','client_decisions','batch_uploads','batch_candidates','batch_evaluations']) AS t
+                                           WHERE to_regclass('public.' || t) IS NULL
+                                              OR NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = to_regclass('public.' || t) AND relrowsecurity))),
+  ('S0: billing tables exist (credit_transactions, pending_pass_grants, pending_upgrades, billing_events)', to_regclass('public.credit_transactions') IS NOT NULL
+                                          AND to_regclass('public.pending_pass_grants') IS NOT NULL
+                                          AND to_regclass('public.pending_upgrades') IS NOT NULL
+                                          AND to_regclass('public.billing_events') IS NOT NULL),
+  ('S0: expire_stale_b2b_trials() and purge_expired_job_cache() exist; purge is service-role only and expire is not callable by anon (signed-in users call it for the trial banner)', EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='expire_stale_b2b_trials')
+                                          AND EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='purge_expired_job_cache')
+                                          AND NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                                                           WHERE n.nspname='public' AND p.proname IN ('expire_stale_b2b_trials','purge_expired_job_cache')
+                                                             AND (p.proname='purge_expired_job_cache' OR has_function_privilege('anon', p.oid,'EXECUTE'))
+                                                             AND (has_function_privilege('anon', p.oid,'EXECUTE') OR (p.proname='purge_expired_job_cache' AND has_function_privilege('authenticated', p.oid,'EXECUTE'))))),
   -- plan values the webhook writes are accepted
   ('profiles CHECK constraints allow paid plan values', NOT EXISTS (SELECT 1 FROM pg_constraint
                                           WHERE contype='c' AND conrelid='public.profiles'::regclass

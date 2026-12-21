@@ -123,12 +123,16 @@ describe('client state', () => {
 describe('vercel.json', () => {
   const cfg = JSON.parse(read('vercel.json'));
 
-  test('the apex host redirects to the canonical www host with the path kept', () => {
-    const rule = cfg.redirects.find((r) => r.has?.some((h) => h.type === 'host' && h.value === 'sovereignapp.pro'));
-    assert.ok(rule, 'apex redirect missing');
-    assert.equal(rule.destination, 'https://www.sovereignapp.pro/$1');
+  test('the www host redirects permanently to the canonical apex with the path kept', () => {
+    const rule = cfg.redirects.find((r) => r.has?.some((h) => h.type === 'host' && h.value === 'www.sovereignapp.pro'));
+    assert.ok(rule, 'www redirect missing');
+    assert.equal(rule.destination, 'https://sovereignapp.pro/$1');
     assert.equal(rule.source, '/(.*)');
-    assert.equal(rule.permanent, false, 'stay temporary until the domain is verified');
+    assert.equal(rule.permanent, true, 'www is permanently retired in favour of the apex');
+    assert.ok(
+      !cfg.redirects.some((r) => r.has?.some((h) => h.type === 'host' && h.value === 'sovereignapp.pro')),
+      'the apex must never redirect (that would loop with the www rule)',
+    );
   });
 
   test('baseline security headers are present on every route', () => {

@@ -6,12 +6,15 @@ before it is applied to Production**.
 
 | File | What it is |
 | --- | --- |
-| `manifest.json` | Ordered steps S1-S12, what each does, when it can be skipped, owner decisions. Source of truth. |
-| `production-bundle.sql` | Generated from the manifest. S1-S12 concatenated, with a sha256 per step. |
+| `manifest.json` | Ordered steps S0-S14, what each does, when it can be skipped, owner decisions. Source of truth. |
+| `production-bundle.sql` | Generated from the manifest. S0-S14 concatenated, with a sha256 per step. |
 | `production-bundle-held-for-owner.sql` | Empty. H1 (revoke every AppSumo holder) is superseded by S12 and kept under `migration-drafts/superseded/`; it is in no bundle. |
 | `appsumo-inventory.sql` | Read-only counts of AppSumo codes, redeemed codes, flagged profiles. Run it before S12. |
 | `preflight.sql` | Read-only. Shows what Production already has, so skippable steps can be identified. |
 | `postcheck.sql` | Read-only. Every row must be `true` after the bundle is applied. |
+| `baseline-requirements.sql` | Read-only. Which baseline objects S0 requires (hard), creates when missing, or adds. Run it before the rehearsal. |
+| `s3-constraint-diagnostics.sql` | Read-only. Constraint definitions and the existing values that would violate the CHECK sets S3 installs (labels and counts only). |
+| `credit-reconciliation.sql` | Read-only, run after S14. Accounts whose balance is not explained by their credit history (ids and numbers only) and the manual correction procedure (`credit_admin_adjust`, one account at a time, never a batch update). |
 
 Regenerate after any migration change: `npm run build:migration-bundle` (the test suite fails when the committed bundle is stale).
 
@@ -28,6 +31,17 @@ Regenerate after any migration change: `npm run build:migration-bundle` (the tes
 | Bundle applied to a **real Production clone** | **NOT DONE. Required.** The rehearsals above use the repository baseline, not Production's actual schema. |
 | Production schema baseline | **UNKNOWN.** Run `preflight.sql`. |
 
+## S0: Production baseline catch-up (new, runs first)
+
+S1-S13 were written against the Sandbox schema. A static analysis (`scripts/analyzeMigrationBaseline.mjs`, no database) found
+objects they read or alter that an older Production baseline may lack: `profiles.paddle_customer_id`, `paddle_subscription_id`,
+`byok_unlocked` (S10), the batch / share-link / client-decision tables and `proposals.share_token` (S11), and the functions
+`expire_stale_b2b_trials()` / `purge_expired_job_cache()` that S9 grants on. S0 adds exactly those, idempotently, with owner-only
+RLS. S1-S13 are unchanged. S0 never deletes or rewrites data, and it aborts the whole single transaction first, with names and
+counts only, when (a) the B2B / organisation tables, `has_role` or pgvector are missing, or (b) existing values would violate the
+CHECK constraints S3 installs. Details and the exact dependency map: the header of
+`supabase/migration-drafts/20261218060000_production_baseline_catchup.sql`.
+
 ## Procedure
 
 ### 0. Read-only inspection of Production (before anything else)
@@ -38,7 +52,8 @@ rights**, from your own shell (the connection string stays with you; never paste
 1. Confirm the target: the host in the connection string must contain `tgexkepjmxydhmahhcnd` and must not contain the Sandbox ref `wnhbcljjbsmdjyyrhljd`.
 2. `psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 -f supabase/production-release/preflight.sql > preflight-production.txt`
 3. `psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 -f supabase/production-release/appsumo-inventory.sql > appsumo-inventory-production.txt`
-4. Sections 1 and 12 show which of S1-S12 are already applied; sections 13-16 are the schema, index, grant and policy facts to compare with the bundle.
+   `psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 -f supabase/production-release/baseline-requirements.sql > baseline-requirements-production.txt` (section A must be all `true`; otherwise S0 will abort by design) and `psql ... -f supabase/production-release/s3-constraint-diagnostics.sql` (section 3 must be empty).
+4. Sections 1 and 12 show which of S1-S12 are already applied (S13 is new: it is not in the preflight lists, so a missing S13 there is expected); sections 13-16 are the schema, index, grant and policy facts to compare with the bundle.
    Both output files contain counts and object names only, no e-mail address, name or code value.
 
 ### 1. Rehearsal (no Production data is changed)

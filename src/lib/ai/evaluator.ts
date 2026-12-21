@@ -122,6 +122,16 @@ export interface PersistBatchResult {
   batchId: string;
 }
 
+/** Best-effort cleanup of a batch the caller just created (the row is theirs; failures are ignored). */
+async function removeBatch(batchId: string): Promise<void> {
+  try {
+    const client = supabase as unknown as { from: (table: string) => { delete: () => { eq: (column: string, value: string) => PromiseLike<unknown> } } };
+    await client.from('batch_uploads').delete().eq('id', batchId);
+  } catch {
+    /* nothing more to do */
+  }
+}
+
 export async function persistBatchResults(opts: PersistBatchOptions): Promise<PersistBatchResult> {
   const { userId, fileName, fileType, jobContext, rankedCandidates } = opts;
 
@@ -163,7 +173,15 @@ export async function persistBatchResults(opts: PersistBatchOptions): Promise<Pe
     .insert(candidateRows)
     .select('id');
 
-  if (candErr || !savedCandidates) throw new Error(`Failed to save candidates: ${candErr?.message}`);
+  if (candErr || !savedCandidates) {
+    // Do not leave an empty batch behind (best effort; the row belongs to the caller).
+    await removeBatch(batchId);
+    throw new Error(`Failed to save candidates: ${candErr?.message}`);
+  }
+  if (savedCandidates.length !== rankedCandidates.length) {
+    await removeBatch(batchId);
+    throw new Error('Failed to save candidates: the number of saved rows does not match.');
+  }
 
   // 3. Insert evaluations (map by rank position)
   const evalRows = rankedCandidates.map((c, i) => ({
@@ -179,7 +197,9 @@ export async function persistBatchResults(opts: PersistBatchOptions): Promise<Pe
 
   const { error: evalErr } = await supabase.from('batch_evaluations').insert(evalRows);
   if (evalErr) {
-    console.warn('[Evaluator] batch_evaluations insert failed:', evalErr.message);
+    // Scores that were not stored must not be reported as saved.
+    await removeBatch(batchId);
+    throw new Error(`Failed to save evaluations: ${evalErr.message}`);
   }
 
   return { batchId };

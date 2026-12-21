@@ -362,7 +362,7 @@ export default function ApplicationsCRM() {
   }), [proposals]);
 
   return (
-    <GatedAppPage>
+    <GatedAppPage required="elite" featureName="Proposals CRM">
       <div className="min-h-screen bg-background">
         {/* Header */}
         <div className="border-b border-border bg-card/50 px-6 py-5">

@@ -10,8 +10,9 @@ import { checkRateLimit, clientAddressKey, type RateLimitDecision } from './rate
 import { readBoundedJson } from './requestBody.js';
 import { OperationRejectedError } from './operationRoute.js';
 import {
-  guestLimitPayload, guestPeekHeaders, guestPublicFields, guestSuccessHeaders, inspectGuestQuota,
-  withGuestHeaders,
+  claimGuestAction, guestCanUse, guestConfigErrorPayload, guestLimitPayload, guestPeekHeaders,
+  guestPublicFields, guestSuccessHeaders, inspectGuestQuota, logGuestConfigError, withGuestHeaders,
+  type GuestKind,
 } from './guestQuota.js';
 import {
   isByokEligible, isB2BEntitled, isProPlusEntitled, loadProfile, reserveAiAction, settleAiAction,
@@ -37,8 +38,11 @@ export type GateOptions = {
   readLimitBytes?: number;
   /** Let the route attach guest cookies/fields itself (parse-dom). */
   manageGuestResponse?: boolean;
-  /** Overrides whether a successful call uses up a guest action (parse-dom scoreOnly). */
-  countsAsGuestAction?: (body: Record<string, unknown>) => boolean;
+  /**
+   * Overrides which guest allowance (cv or proposal) a successful call spends,
+   * or null for none (parse-dom scoreOnly). Defaults to the policy's guestKind.
+   */
+  guestKind?: (body: Record<string, unknown>) => GuestKind | null;
 };
 
 export type GateContext = {
@@ -145,7 +149,8 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   }
 
   const requestId = requestIdFrom(req);
-  const countsGuest = options.countsAsGuestAction ? options.countsAsGuestAction(body) : policy.guestCounts;
+  const guestKind: GuestKind | null = options.guestKind ? options.guestKind(body) : policy.guestKind;
+  const countsGuest = guestKind !== null;
   const manageGuest = options.manageGuestResponse !== false;
 
   // 5a. Anonymous caller.
@@ -155,10 +160,12 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
     }
     const quota = inspectGuestQuota(req, false);
     if (quota.misconfigured) {
-      return { ok: false, response: jsonNoStore({ error: 'guest_unavailable', code: 'guest_quota_not_configured', reason: quota.secretStatus || 'missing', message: 'Guest access is unavailable because the server is not configured for it (GUEST_QUOTA_SECRET). Please sign in.' }, 503) };
+      // A deployment problem, reported as one. It names the variable, never its value.
+      logGuestConfigError(quota.secretStatus);
+      return { ok: false, response: jsonNoStore(guestConfigErrorPayload(quota.secretStatus), 503) };
     }
-    if (countsGuest && !quota.allowed) {
-      return { ok: false, response: jsonNoStore(guestLimitPayload(quota), 401, guestPeekHeaders(req, quota)) };
+    if (guestKind && !guestCanUse(quota, guestKind)) {
+      return { ok: false, response: jsonNoStore(guestLimitPayload(quota, guestKind), 401, guestPeekHeaders(req, quota)) };
     }
     const rate = checkRateLimit(`guest-op:${operation}:${ip}`, policy.userRate);
     if (!rate.allowed) return { ok: false, response: deny(rate) };
@@ -166,22 +173,47 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
       const freeDaily = checkRateLimit(`guest-free-day:${operation}:${ip}`, policy.guestFreeDaily);
       if (!freeDaily.allowed) return { ok: false, response: deny(freeDaily) };
     }
-    if (countsGuest) {
+    let releaseClaim: (() => void) | null = null;
+    if (guestKind) {
       const daily = checkRateLimit(`guest-day:${ip}`, GUEST_IP_DAILY);
       if (!daily.allowed) {
-        return { ok: false, response: jsonNoStore(guestLimitPayload({ ...quota, used: quota.used }), 401, guestPeekHeaders(req, quota)) };
+        // The address ceiling is a flood limit, not this visitor's allowance: say so.
+        const retryAfterSec = (daily as { retryAfterSec?: number }).retryAfterSec ?? 3600;
+        return {
+          ok: false,
+          response: jsonNoStore({
+            error: 'guest_ip_limit',
+            message: 'Too many free generations have been made from this network today. Sign in to continue, or try again later.',
+            retryAfterSec,
+          }, 429, { 'Retry-After': String(retryAfterSec) }),
+        };
+      }
+      // One guest cannot spend the same allowance twice with two parallel requests.
+      releaseClaim = claimGuestAction(quota.id, guestKind);
+      if (!releaseClaim) {
+        return {
+          ok: false,
+          response: jsonNoStore({
+            error: 'guest_busy',
+            message: 'Your previous request is still being processed. Please wait for it to finish.',
+          }, 409, guestPeekHeaders(req, quota)),
+        };
       }
     }
     const charge = { reserved: false, exempt: false, creditsCharged: 0, usedFreeAllowance: false, remaining: null };
     return {
       ok: true, body, policy, principal: 'guest', userId: null, email: '', quota, requestId, charge,
       finish: async (res) => {
-        if (!manageGuest) return res;
-        const { genuine } = await isGenuineAiResult(res);
-        if (genuine && countsGuest) {
-          return decorate(withGuestHeaders(res, guestSuccessHeaders(req, quota)), guestPublicFields(quota));
+        try {
+          if (!manageGuest) return res;
+          const { genuine } = await isGenuineAiResult(res);
+          if (genuine && guestKind) {
+            return decorate(withGuestHeaders(res, guestSuccessHeaders(req, quota, guestKind)), guestPublicFields(quota, guestKind));
+          }
+          return withGuestHeaders(res, guestPeekHeaders(req, quota));
+        } finally {
+          releaseClaim?.();
         }
-        return withGuestHeaders(res, guestPeekHeaders(req, quota));
       },
     };
   }

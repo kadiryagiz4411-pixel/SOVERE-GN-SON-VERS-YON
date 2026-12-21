@@ -298,14 +298,14 @@ describe('webhook signature at the handler', () => {
     assert.deepEqual(store.calls, []);
   });
 
-  test('the timestamp tolerance is 300 seconds in both directions', async () => {
+  test('the timestamp window is the SDK\'s (5 seconds) in both directions', async () => {
+    // paddle.webhooks.unmarshal rejects a signature whose timestamp is more than 5 seconds from now.
     const raw = body();
     const now = Math.floor(Date.now() / 1000);
-    assert.equal(paddle.PADDLE_SIGNATURE_TOLERANCE_SEC, 300);
-    assert.equal((await postRaw(raw, sign(raw, { ts: now - 290 }))).status, 200);
+    assert.equal((await postRaw(raw, sign(raw, { ts: now - 2 }))).status, 200);
     store = createStore();
-    assert.equal((await postRaw(raw, sign(raw, { ts: now - 320 }))).status, 401);
-    assert.equal((await postRaw(raw, sign(raw, { ts: now + 320 }))).status, 401);
+    assert.equal((await postRaw(raw, sign(raw, { ts: now - 30 }))).status, 401);
+    assert.equal((await postRaw(raw, sign(raw, { ts: now + 30 }))).status, 401);
     assert.deepEqual(store.calls, []);
   });
 
@@ -339,11 +339,11 @@ describe('webhook signature at the handler', () => {
     assert.deepEqual(store.calls, []);
   });
 
-  test('verification uses the raw body, a constant-time compare and multi-h1 (spec check)', () => {
-    const src = readFileSync(join(ROOT, 'server/_lib/paddle.ts'), 'utf8');
-    assert.match(src, /createHmac\('sha256', secret\)\.update\(`\$\{ts\}:\$\{rawBody\}`\)/);
-    assert.match(src, /timingSafeEqual/);
+  test('verification goes through the SDK on the raw body, trying every h1 of a rotating header (spec check)', () => {
+    const src = readFileSync(join(ROOT, 'server/_lib/paddleWebhookVerify.ts'), 'utf8');
+    assert.match(src, /webhooks\.unmarshal\(rawBody, signingSecret, candidate\)/);
     assert.match(src, /key === 'h1'/);
+    assert.doesNotMatch(src, /createHmac|timingSafeEqual/);
   });
 });
 

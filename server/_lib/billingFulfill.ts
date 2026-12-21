@@ -293,6 +293,51 @@ export async function setSubscriptionStatus(opts: {
 }
 
 /**
+ * Mirrors what Paddle says about the subscription item (price id, product id) and a scheduled change onto the profile
+ * (migration S13). Informational only: access and credits are decided elsewhere, and a scheduled cancellation or pause
+ * does not change the status. The database writes it only for the subscription the profile currently runs on and only
+ * when the snapshot is not older than the stored one.
+ *
+ * Best effort by design: the entitlement work for the event has already succeeded when this runs, so a failure here
+ * (or a database that does not have S13 yet) is logged and never turns the event into a 5xx retry.
+ */
+export async function recordSubscriptionDetails(opts: {
+  userId: string;
+  subscriptionId: string;
+  version?: string | null;
+  priceId?: string | null;
+  productId?: string | null;
+  scheduledAction?: string | null;
+  scheduledAt?: string | null;
+}): Promise<'recorded' | 'stale' | 'not_current_subscription' | 'skipped'> {
+  try {
+    const res = await rest('/rest/v1/rpc/record_paddle_subscription_details', {
+      method: 'POST',
+      headers: headers('return=representation'),
+      body: JSON.stringify({
+        user_id_input: opts.userId,
+        subscription_id_input: opts.subscriptionId,
+        version_input: opts.version || null,
+        price_id_input: opts.priceId || null,
+        product_id_input: opts.productId || null,
+        scheduled_action_input: opts.scheduledAction || null,
+        scheduled_at_input: opts.scheduledAt || null,
+      }),
+    });
+    if (!res.ok) {
+      // 404 = the function is not installed yet (S13 not applied): nothing to record, nothing to retry.
+      console.warn('[billing] subscription details not recorded', res.status);
+      return 'skipped';
+    }
+    const result = String(asObject(res.json).result || '');
+    return result === 'recorded' || result === 'stale' || result === 'not_current_subscription' ? result : 'skipped';
+  } catch (err) {
+    console.warn('[billing] subscription details not recorded', err instanceof Error ? err.message : err);
+    return 'skipped';
+  }
+}
+
+/**
  * Refund / chargeback of a paid transaction. Closes the access that purchase bought (the current
  * subscription period, or one Single Pass credit) without clawing back unrelated credits.
  * Safe to repeat: the database records a marker per grant key / transaction.

@@ -1,12 +1,23 @@
-import { useEffect, useState } from 'react';
-import { Building2, Crown, Mail, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Building2, Crown, Loader2, Mail, UserPlus, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { supabase } from '@/integrations/supabase/client';
 import { useSession } from '@/contexts/SessionContext';
+import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { FeatureGuard } from '@/components/auth/FeatureGuard';
-import { OWNER_EMAIL } from '@/lib/superadmin';
+import {
+  fetchMyOrganization,
+  fetchOrgInvites,
+  inviteMember,
+  fetchOrgTeam,
+  orgMessage,
+  revokeInvite,
+  type MyOrganization,
+  type OrgInvite,
+  type OrgLanguage,
+} from '@/lib/organization';
 
 const HR_SEATS = 5;
 
@@ -17,116 +28,223 @@ export interface TeamSeat {
   status: 'active' | 'pending';
 }
 
+const COPY = {
+  tr: {
+    eyebrow: 'Kurumsal',
+    title: 'Ekip çalışma alanı',
+    seatsLine: (hr: number) => `1 yönetici + ${hr}/${HR_SEATS} İK koltuğu`,
+    owner: 'Yönetici',
+    member: 'Üye',
+    pending: 'Davet bekliyor',
+    active: 'Aktif',
+    inviteLabel: 'İK ekip arkadaşının e-postası',
+    invite: 'Davet et',
+    revoke: 'Daveti iptal et',
+    noOrg: 'Ekip yönetimi için önce bir kuruluşa bağlanmanız gerekir.',
+    connect: 'Kuruluşu bağla',
+    adminOnly: 'Davetleri yalnızca kuruluş yöneticisi gönderebilir.',
+    seatsFull: 'Tüm İK koltukları dolu.',
+    loadFailed: 'Ekip bilgileri yüklenemedi.',
+    retry: 'Tekrar dene',
+  },
+  en: {
+    eyebrow: 'Enterprise',
+    title: 'Team workspace',
+    seatsLine: (hr: number) => `1 owner + ${hr}/${HR_SEATS} HR seats`,
+    owner: 'Owner',
+    member: 'Member',
+    pending: 'Invitation pending',
+    active: 'Active',
+    inviteLabel: 'HR teammate email',
+    invite: 'Invite',
+    revoke: 'Revoke invitation',
+    noOrg: 'Connect to an organization first to manage your team.',
+    connect: 'Connect organization',
+    adminOnly: 'Only the organization admin can send invitations.',
+    seatsFull: 'All HR seats are used.',
+    loadFailed: 'The team could not be loaded.',
+    retry: 'Try again',
+  },
+};
+
 export function TeamManager() {
-  const { user, session, isByokUnlimited, hasBYOKAccess } = useSession();
-  // SuperAdmin is always recognized as the workspace owner with full permissions.
-  const isSuperAdmin = user?.email === OWNER_EMAIL || isByokUnlimited || hasBYOKAccess;
-  console.log('[Auth Check]', { component: 'TeamManager', userId: user?.id, email: user?.email, isSuperAdmin, hasSession: !!session });
-  const [orgName, setOrgName] = useState('Your organization');
-  const [orgId, setOrgId] = useState<string | null>(null);
+  const { user } = useSession();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const lang: OrgLanguage = language === 'tr' ? 'tr' : 'en';
+  const t = COPY[lang];
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [org, setOrg] = useState<MyOrganization | null>(null);
+  const [seats, setSeats] = useState<TeamSeat[]>([]);
+  const [invites, setInvites] = useState<OrgInvite[]>([]);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [seats, setSeats] = useState<TeamSeat[]>([
-    { email: user?.email || 'owner@company.com', role: 'owner', status: 'active' },
-  ]);
+  const [sending, setSending] = useState(false);
+
+  const loadTeam = useCallback(async () => {
+    if (!user?.id) return;
+    setLoading(true);
+    setLoadError(null);
+    const { org: myOrg, errorCode } = await fetchMyOrganization();
+    if (errorCode) {
+      setLoadError(orgMessage(errorCode, lang));
+      setLoading(false);
+      return;
+    }
+    setOrg(myOrg);
+    if (!myOrg) {
+      setSeats([]);
+      setInvites([]);
+      setLoading(false);
+      return;
+    }
+
+    // get_org_team: administrators see every member's address; a member sees their own address and the others' names.
+    const { team, errorCode: teamError } = await fetchOrgTeam();
+    if (teamError) {
+      setLoadError(orgMessage(teamError, lang));
+      setLoading(false);
+      return;
+    }
+    setSeats(
+      team.map((m) => ({
+        id: m.user_id,
+        email: m.email || m.full_name || t.member,
+        role: m.member_role === 'owner' || m.member_role === 'org_admin' ? 'owner' : 'hr_seat',
+        status: 'active' as const,
+      })),
+    );
+
+    if (myOrg.role === 'admin') {
+      const { invites: pending } = await fetchOrgInvites();
+      setInvites(pending);
+    } else {
+      setInvites([]);
+    }
+    setLoading(false);
+  }, [user?.id, user?.email, lang, t.member]);
 
   useEffect(() => {
     void loadTeam();
-  }, [user?.id]);
+  }, [loadTeam]);
 
-  const loadTeam = async () => {
-    if (!user?.id) return;
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('org_id, full_name')
-      .or(`user_id.eq.${user.id},id.eq.${user.id}`)
-      .maybeSingle();
-    const id = (profile as { org_id?: string | null } | null)?.org_id ?? null;
-    setOrgId(id);
-    if (!id) return;
-
-    const { data: org } = await supabase.from('organizations' as never).select('name').eq('id', id).maybeSingle();
-    if ((org as { name?: string } | null)?.name) setOrgName((org as { name: string }).name);
-
-    const { data: members } = await supabase
-      .from('organization_members')
-      .select('id, user_id, role, invited_email')
-      .eq('organization_id', id);
-
-    const next: TeamSeat[] = [{ email: user.email || 'owner@company.com', role: 'owner', status: 'active' }];
-    ((members ?? []) as Array<{ id: string; role?: string; invited_email?: string | null }>).forEach((m) => {
-      if (m.role === 'owner') return;
-      next.push({
-        id: m.id,
-        email: m.invited_email || 'hr@seat',
-        role: 'hr_seat',
-        status: m.invited_email ? 'pending' : 'active',
-      });
-    });
-    setSeats(next.slice(0, 1 + HR_SEATS));
-  };
+  const hrUsed = seats.filter((s) => s.role === 'hr_seat').length + invites.length;
+  const isAdmin = org?.role === 'admin';
 
   const invite = async () => {
-    if (!user) {
-      toast.error('Please sign in to continue.');
-      return;
-    }
     const email = inviteEmail.trim().toLowerCase();
-    if (!email.includes('@')) {
-      toast.error('Enter a valid email');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error(orgMessage('invalid_email', lang));
       return;
     }
-    const hrCount = seats.filter((s) => s.role === 'hr_seat').length;
-    if (hrCount >= HR_SEATS) {
-      toast.error('All 5 HR seats are used');
+    if (hrUsed >= HR_SEATS) {
+      toast.error(t.seatsFull);
       return;
     }
-    setSeats((prev) => [...prev, { email, role: 'hr_seat', status: 'pending' }]);
+    setSending(true);
+    // The invitation is stored by the database; nothing is shown as sent unless the database confirms it.
+    const result = await inviteMember(email, 'recruiter', lang);
+    setSending(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    // result.message states the real delivery outcome (sent / not connected / failed), never a blanket "sent".
+    toast.success(result.message);
     setInviteEmail('');
-    toast.success(`Invitation sent to ${email}`);
-    if (!orgId || !user?.id) return;
-    await supabase.from('organization_members').insert({
-      organization_id: orgId,
-      user_id: user.id,
-      role: 'hr_seat',
-      invited_email: email,
-      invited_by: user.id,
-    } as never);
+    void loadTeam();
   };
 
-  const hrUsed = seats.filter((s) => s.role === 'hr_seat').length;
+  const revoke = async (inviteId: string) => {
+    const result = await revokeInvite(inviteId, lang);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    void loadTeam();
+  };
 
   return (
     <FeatureGuard feature="team_workspace">
       <div className="space-y-5">
         <div>
-          <p className="text-xs uppercase tracking-widest text-yellow-400 font-semibold">Enterprise</p>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-yellow-400" /> Team Workspace
+          <p className="text-xs font-semibold tracking-wide text-yellow-400">{t.eyebrow}</p>
+          <h2 className="flex items-center gap-2 text-xl font-semibold">
+            <Building2 className="h-5 w-5 text-yellow-400" /> {t.title}
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">{orgName} · 1 Owner + {hrUsed}/{HR_SEATS} HR seats</p>
+          {org && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {org.name} · {t.seatsLine(hrUsed)}
+            </p>
+          )}
         </div>
-        <div className="rounded-2xl border border-border divide-y divide-border">
-          {seats.map((seat, i) => (
-            <div key={seat.email + i} className="flex items-center gap-3 p-4">
-              {seat.role === 'owner' ? <Crown className="w-4 h-4 text-amber-400" /> : <Mail className="w-4 h-4 text-muted-foreground" />}
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">{seat.email}</p>
-                <p className="text-xs text-muted-foreground uppercase">{seat.role} · {seat.status}</p>
-              </div>
+
+        {loading ? (
+          <div className="flex justify-center p-8">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : loadError ? (
+          <div className="space-y-3 rounded-2xl border border-border p-5" data-testid="team-load-error">
+            <p className="text-sm text-foreground">{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void loadTeam()}>
+              {t.retry}
+            </Button>
+          </div>
+        ) : !org ? (
+          <div className="space-y-3 rounded-2xl border border-border p-5" data-testid="team-no-org">
+            <p className="text-sm text-muted-foreground">{t.noOrg}</p>
+            <Button size="sm" onClick={() => navigate('/organization')}>
+              {t.connect}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-border rounded-2xl border border-border">
+              {seats.map((seat, i) => (
+                <div key={(seat.id ?? seat.email) + i} className="flex items-center gap-3 p-4">
+                  {seat.role === 'owner' ? <Crown className="h-4 w-4 text-amber-400" /> : <Mail className="h-4 w-4 text-muted-foreground" />}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{seat.email}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {seat.role === 'owner' ? t.owner : t.member} · {t.active}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              {invites.map((inv) => (
+                <div key={inv.id} className="flex items-center gap-3 p-4" data-testid="team-pending-invite">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{inv.email}</p>
+                    <p className="text-xs text-muted-foreground">{t.pending}</p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => void revoke(inv.id)} aria-label={t.revoke} title={t.revoke}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          <Input
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="Invite HR email"
-            disabled={hrUsed >= HR_SEATS}
-          />
-          <Button type="button" onClick={() => void invite()} disabled={hrUsed >= HR_SEATS}>
-            <UserPlus className="w-4 h-4 mr-2" /> Invite
-          </Button>
-        </div>
+
+            {isAdmin ? (
+              <div className="flex gap-2">
+                <Input
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder={t.inviteLabel}
+                  aria-label={t.inviteLabel}
+                  disabled={hrUsed >= HR_SEATS || sending}
+                />
+                <Button type="button" onClick={() => void invite()} disabled={hrUsed >= HR_SEATS || sending}>
+                  {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
+                  {t.invite}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t.adminOnly}</p>
+            )}
+          </>
+        )}
       </div>
     </FeatureGuard>
   );

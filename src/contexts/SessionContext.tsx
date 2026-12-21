@@ -16,7 +16,6 @@ import { firstPaidPlanLabel, resolveDisplayTier, type DisplayTier } from '@/lib/
 import { syncPreOnboardingMemory } from '@/utils/syncOnboardingMemory';
 import { COST_PER_ACTION, resolveRemainingCredits } from '@/lib/credits';
 import { QUEUE_REFILL_EVENT, refillApplyQueue, requestQueueRefill } from '@/lib/queueRefill';
-import { isPaidPlan } from '@/lib/plans';
 import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { BOOT_TIMEOUT_EVENT } from '@/lib/resetAppState';
 
@@ -27,8 +26,14 @@ interface SessionState {
   session: Session | null;
   sessionReady: boolean;
   isLoading: boolean;
+  /** Real monthly credit balance read from the profile. Never a placeholder; see creditsStatus. */
   creditsBalance: number;
+  /** Spendable credits: monthly balance plus Single Pass credits valued at one action each. */
   remainingCredits: number;
+  /** 'loading' until the profile was read, 'error' when it could not be read (then the numbers are NOT valid). */
+  creditsStatus: 'loading' | 'ready' | 'error';
+  /** True only for the verified owner. A privilege, never a number of credits. */
+  isOwnerEntitlement: boolean;
   monthlyCreditLimit: number;
   subscriptionPlan: string;
   subscriptionTier: string;
@@ -71,6 +76,8 @@ const SessionContext = createContext<SessionState>({
   isLoading: true,
   creditsBalance: 0,
   remainingCredits: 0,
+  creditsStatus: 'loading',
+  isOwnerEntitlement: false,
   monthlyCreditLimit: 0,
   subscriptionPlan: 'free',
   subscriptionTier: 'free',
@@ -100,6 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [sessionReady, setSessionReady] = useState(false);
   const [creditsBalance, setCreditsBalance] = useState(0);
   const [remainingCredits, setRemainingCredits] = useState(0);
+  const [creditsStatus, setCreditsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [monthlyCreditLimit, setMonthlyCreditLimit] = useState(0);
   const [subscriptionPlan, setSubscriptionPlan] = useState('free');
   const [subscriptionTier, setSubscriptionTier] = useState('free');
@@ -143,6 +151,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (error) {
         console.error(LOG, 'session profile/credits query failed', error.message);
       }
+      // The numbers below are valid only when the row was really read. A failed or empty read shows an error state;
+      // it is never turned into 0 and never into a default balance.
+      const creditsRead = !error && Boolean(data);
       const planRank = planFeatureRank(data ?? null);
       const remaining = resolveRemainingCredits(data);
       const passCredits = Number(data?.single_pass_credits ?? 0) || 0;
@@ -150,10 +161,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 0;
       const hasKey = Boolean(String(data?.encrypted_openai_key ?? data?.custom_openai_key ?? '').trim());
 
+      if (creditsRead) {
+        setCreditsBalance(remaining);
+        setRemainingCredits(remaining + (passCredits > 0 ? COST_PER_ACTION * passCredits : 0));
+        setMonthlyCreditLimit(limit);
+        setCreditsStatus('ready');
+      } else {
+        setCreditsStatus('error');
+      }
+
       if (superAdmin) {
-        setCreditsBalance(OWNER_PRIVILEGES.credits_remaining);
-        setRemainingCredits(OWNER_PRIVILEGES.credits_remaining);
-        setMonthlyCreditLimit(OWNER_PRIVILEGES.monthly_credit_limit);
         setSubscriptionPlan('enterprise');
         setSubscriptionTier('enterprise');
         setPlanType(SUPERADMIN_PLAN_TYPE);
@@ -171,9 +188,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } else {
         const slice = data as TrialProfileSlice;
         const access = resolveB2BAccess({ email, user, profile: slice });
-        setCreditsBalance(remaining);
-        setRemainingCredits(remaining + (passCredits > 0 ? COST_PER_ACTION * passCredits : 0));
-        setMonthlyCreditLimit(limit);
         const paidLabel = firstPaidPlanLabel(
           data?.plan_type,
           data?.subscription_plan,
@@ -214,17 +228,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Plan and credit state is never written to Auth user_metadata: users can edit it themselves, and the
       // server (/api/extension/me) derives plan, credits and admin from the database profile instead.
 
-      console.log('[Sovereign Auth]', {
-        email: email ?? null,
-        tier: nextTier,
-        hasB2B: superAdmin || planRank >= 3,
-      });
+      void nextTier;
     } catch (err) {
       console.error(LOG, 'session profile/credits threw', err);
+      if (mounted.current) setCreditsStatus('error');
       if (superAdmin && mounted.current) {
-        setCreditsBalance(OWNER_PRIVILEGES.credits_remaining);
-        setRemainingCredits(OWNER_PRIVILEGES.credits_remaining);
-        setMonthlyCreditLimit(OWNER_PRIVILEGES.monthly_credit_limit);
         setSubscriptionPlan('enterprise');
         setSubscriptionTier('enterprise');
         setPlanType(SUPERADMIN_PLAN_TYPE);
@@ -451,8 +459,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const liveTrial = owner || isTrialWindowOpen(isTrialActive, trialEndsAt);
   const paidB2B = owner || b2bSubscriptionStatus === 'active';
-  const paidWorkspace = owner || isByokUnlimited || isPaidPlan(planType);
-  const hasB2BAccessValue = owner || paidB2B || liveTrial || b2bAccessFlag || paidWorkspace;
+  // B2B access is the same rule the server applies (resolveB2BAccess: active B2B subscription, live trial or an
+  // Enterprise / agency plan, and not lapsed). Owning ANY paid plan or a personal API key is not B2B access.
+  const hasB2BAccessValue = owner || paidB2B || liveTrial || b2bAccessFlag;
   const displayTier = resolveDisplayTier({
     isSuperAdmin: owner,
     hasB2BAccess: hasB2BAccessValue,
@@ -468,9 +477,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         session,
         sessionReady,
         isLoading: !sessionReady,
-        creditsBalance: owner ? OWNER_PRIVILEGES.credits_remaining : creditsBalance,
-        remainingCredits: owner ? OWNER_PRIVILEGES.credits_remaining : remainingCredits,
-        monthlyCreditLimit: owner ? OWNER_PRIVILEGES.monthly_credit_limit : monthlyCreditLimit,
+        creditsBalance,
+        remainingCredits,
+        creditsStatus,
+        isOwnerEntitlement: owner,
+        monthlyCreditLimit,
         subscriptionPlan: owner ? 'enterprise' : subscriptionPlan,
         subscriptionTier: owner ? 'enterprise' : subscriptionTier,
         planType: owner || paidB2B || liveTrial ? SUPERADMIN_PLAN_TYPE : planType,

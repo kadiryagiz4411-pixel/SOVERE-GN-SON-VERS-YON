@@ -69,7 +69,8 @@ export async function assertActionCredits(
   referenceType = "",
 ): Promise<{ ok: true; balance: number } | { ok: false; balance: number }> {
   if (isOwnerEmail(email)) {
-    return { ok: true, balance: 999999 };
+    // Owner is exempt from the charge; the balance reported is the owner's real stored one, not a placeholder.
+    return { ok: true, balance: await getCreditBalance(supabase, userId) };
   }
   const balance = await getCreditBalance(supabase, userId);
   if (referenceType && await readFreeAllowance(supabase, userId, referenceType) > 0) {
@@ -99,7 +100,7 @@ export async function deductActionCredits(
   email?: string | null,
 ): Promise<ActionCharge> {
   if (isOwnerEmail(email)) {
-    return { remaining: 999999, usedFreeAllowance: false, creditsCharged: 0 };
+    return { remaining: null, usedFreeAllowance: false, creditsCharged: 0 };
   }
 
   const kind = allowanceKind(referenceType);

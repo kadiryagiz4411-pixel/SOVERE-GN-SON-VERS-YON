@@ -86,7 +86,7 @@ export const CVOptimizerModal = ({
 
   const session = useSession();
   const { isByokUnlimited, hasBYOKAccess, user: sessionUser } = session;
-  const isModalUnlimited = isByokUnlimited || hasBYOKAccess || sessionUser?.email === OWNER_EMAIL;
+  const isModalUnlimited = isByokUnlimited || sessionUser?.email === OWNER_EMAIL;
   const isPaid = userPlan !== 'free';
   // Bypass credit check for superadmin / BYOK users.
   const hasCredits = isModalUnlimited || hasActionCredits(creditsBalance);
@@ -205,7 +205,7 @@ export const CVOptimizerModal = ({
   const handleUnlockFull = async () => {
     const { data: { user: liveUser } } = await supabase.auth.getUser();
     if (!liveUser) {
-      if (!guestCanAct()) {
+      if (!guestCanAct('cv')) {
         stashGuestDraft({ kind: 'cv', path: '/dashboard', cvText });
         openGuestGate({ kind: 'cv' });
         return;
@@ -226,7 +226,7 @@ export const CVOptimizerModal = ({
         }
         setOptimizedCV(text);
         setStep('diff');
-        recordGuestAction();
+        recordGuestAction('cv');
         toast.success('CV optimized.');
       } finally {
         setIsOptimizing(false);
@@ -499,7 +499,7 @@ export const CVOptimizerModal = ({
                   </Button>
                   {!sessionUser && (
                     <div className="flex justify-center">
-                      <GuestRemainingBadge />
+                      <GuestRemainingBadge kind="cv" />
                     </div>
                   )}
                   {optimizeError && !isOptimizing && (

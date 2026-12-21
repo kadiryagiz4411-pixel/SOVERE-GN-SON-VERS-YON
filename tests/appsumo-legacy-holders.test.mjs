@@ -111,7 +111,9 @@ describe('redemption is closed, history and holders are kept (migration S12)', (
 
   test('the revoke-everyone draft is kept as superseded and is in no bundle', () => {
     const manifest = JSON.parse(read('supabase/production-release/manifest.json'));
-    assert.deepEqual(manifest.held, []);
+    // Only the unrehearsed organization draft (H2) is held; the AppSumo revoke-everyone draft is not.
+    assert.deepEqual(manifest.held.map((h) => h.id), ['H2']);
+    assert.ok(!manifest.held.some((h) => /appsumo/i.test(h.file)));
     assert.ok(manifest.steps.some((s) => s.file.endsWith('20261221010000_appsumo_close_redemption_preserve_holders.sql')));
     assert.ok(manifest.superseded.some((s) => s.file.includes('superseded/20261220130000_appsumo_deactivation.sql')));
     assert.equal(/is_appsumo_lifetime_profile[^;]{0,300}SELECT false/.test(read('supabase/production-release/production-bundle.sql')), false);

@@ -73,3 +73,11 @@ export function isLapsedStatus(status: unknown, pastDueSince?: unknown, now: num
 export function isInPastDueGrace(status: unknown, pastDueSince?: unknown, now: number = Date.now()): boolean {
   return isPastDueStatus(status) && !isLapsedStatus(status, pastDueSince, now);
 }
+
+/**
+ * Same answer as server/_lib/subscriptionPolicy.ts grantsPaidAccess: active / trialing / scheduled cancellation yes,
+ * past_due yes inside the 7-day grace, paused / canceled / unpaid / expired no. Display only; the server decides.
+ */
+export function grantsPaidAccess(status: unknown, pastDueSince?: unknown, now: number = Date.now()): boolean {
+  return String(status ?? '').trim().toLowerCase() !== 'paused' && !isLapsedStatus(status, pastDueSince, now);
+}

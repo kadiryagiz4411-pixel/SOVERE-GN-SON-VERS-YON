@@ -13,6 +13,9 @@ import { Zap, RefreshCw } from 'lucide-react';
 import { fetchCreditStatus, daysUntilReset, tierLabel, type CreditStatus } from '@/services/creditService';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/contexts/SessionContext';
+import { useLanguage } from '@/i18n/LanguageContext';
+import { hasFullWorkspaceAccess } from '@/lib/superadmin';
+import { LEGACY_UNLIMITED_MARKER } from '@/lib/dashboardEntitlements';
 
 interface CreditCounterWidgetProps {
   userId: string | null;
@@ -25,10 +28,11 @@ export function CreditCounterWidget({
   variant = 'sidebar',
   className,
 }: CreditCounterWidgetProps) {
+  const { language } = useLanguage();
   const {
-    hasBYOKAccess,
-    isByokUnlimited,
+    user: sessionUser,
     remainingCredits,
+    creditsStatus,
     monthlyCreditLimit,
     refreshCredits,
     featureRank,
@@ -58,12 +62,21 @@ export function CreditCounterWidget({
 
   useEffect(() => { load(); }, [load]);
 
-  const unlimited = hasBYOKAccess || isByokUnlimited || Boolean(status?.isByokUnlimited);
+  // "Unlimited" is shown only for the owner. A stored personal key does not change what the balance is,
+  // and the key itself is never named here.
+  const unlimited = hasFullWorkspaceAccess(sessionUser);
+  // Until the profile was read (or when reading failed) no number is shown: never 0, never a default.
+  const creditsKnown = creditsStatus === 'ready';
+  // 999,999 is the old unlimited marker, not a count of credits.
+  const legacyMarker = creditsKnown && shownRemaining >= LEGACY_UNLIMITED_MARKER;
+  const labels = language === 'tr'
+    ? { credits: 'Aylık kredi', unlimited: 'Yönetici yetkisi', legacy: 'Eski plan', unknown: '–', refresh: 'Yenile', resets: 'yenilenmesine' }
+    : { credits: 'Monthly credits', unlimited: 'Owner entitlement', legacy: 'Legacy plan', unknown: '–', refresh: 'Refresh', resets: 'resets in' };
 
   const tierName = status?.subscriptionTier || subscriptionTier || 'free';
   const hasCreditPlan = featureRank >= 1 || (tierName !== 'free' && tierName !== '');
   // Don't render for plans with no credit balance
-  if (!unlimited && !hasCreditPlan && shownRemaining <= 0) {
+  if (!unlimited && creditsKnown && !hasCreditPlan && shownRemaining <= 0) {
     return null;
   }
 
@@ -73,7 +86,15 @@ export function CreditCounterWidget({
       return (
         <span className={cn('inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border bg-emerald-500/10 border-emerald-500/30 text-emerald-400', className)}>
           <Zap className="w-3 h-3" />
-          Your OpenAI API key
+          {labels.unlimited}
+        </span>
+      );
+    }
+    if (!creditsKnown || legacyMarker) {
+      return (
+        <span className={cn('inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border bg-muted/40 border-border text-muted-foreground', className)}>
+          <Zap className="w-3 h-3" />
+          {legacyMarker ? labels.legacy : labels.unknown}
         </span>
       );
     }
@@ -102,15 +123,28 @@ export function CreditCounterWidget({
         <div className="flex items-center gap-1.5 mb-1">
           <Zap className="w-3.5 h-3.5 text-emerald-400" />
           <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
-            Monthly Credits
+            {labels.credits}
           </span>
         </div>
-        <span className="text-sm font-bold leading-none text-emerald-400">Your OpenAI API key</span>
+        <span className="text-sm font-bold leading-none text-emerald-400">{labels.unlimited}</span>
       </div>
     );
   }
 
   /* ── Sidebar variant (desktop) ── */
+  if (!creditsKnown || legacyMarker) {
+    return (
+      <div className={cn('px-5 py-3 border-b border-border', className)}>
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">{labels.credits}</span>
+          <button onClick={load} disabled={loading} className="p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors" title={labels.refresh}>
+            <RefreshCw className={cn('w-3 h-3', loading && 'animate-spin')} />
+          </button>
+        </div>
+        <span className="text-sm font-bold leading-none text-muted-foreground">{legacyMarker ? labels.legacy : labels.unknown}</span>
+      </div>
+    );
+  }
   const barWidth = `${shownPct}%`;
   const exhausted = !unlimited && shownRemaining <= 0;
 
@@ -121,14 +155,14 @@ export function CreditCounterWidget({
         <div className="flex items-center gap-1.5">
           <Zap className="w-3.5 h-3.5 text-muted-foreground" />
           <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
-            Monthly Credits
+            {labels.credits}
           </span>
         </div>
         <button
           onClick={load}
           disabled={loading}
           className="p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors"
-          title="Refresh"
+          title={labels.refresh}
         >
           <RefreshCw className={cn('w-3 h-3', loading && 'animate-spin')} />
         </button>
@@ -136,9 +170,7 @@ export function CreditCounterWidget({
 
       {/* Count */}
       <div className="flex items-end gap-1 mb-1">
-        {status.isByokUnlimited ? (
-          <span className="text-sm font-bold leading-none text-emerald-400">Your OpenAI API key</span>
-        ) : (
+        {(
           <>
             <span className={cn('text-lg font-bold leading-none', exhausted ? 'text-red-400' : shownPct <= 20 ? 'text-amber-400' : 'text-emerald-400')}>
               {shownRemaining}

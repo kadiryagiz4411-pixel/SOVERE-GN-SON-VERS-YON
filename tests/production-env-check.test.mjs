@@ -34,7 +34,7 @@ function goodEnv() {
     OPENAI_API_KEY: 'sk-fixture-openai-key-0123456789',
     GUEST_QUOTA_SECRET: 'guest-fixture-secret-0123456789-abcdefghij',
     OWNER_EMAILS: 'owner@example.test',
-    VITE_APP_URL: 'https://www.sovereignapp.pro',
+    VITE_APP_URL: 'https://sovereignapp.pro',
   };
 }
 

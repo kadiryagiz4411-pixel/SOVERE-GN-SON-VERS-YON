@@ -1,6 +1,7 @@
 import test, { describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,7 +37,7 @@ describe('guest quota signing secret', () => {
     assert.equal(quota.allowed, false);
     assert.equal(quota.secretStatus, 'missing');
     assert.equal(quota.id, '');
-    assert.throws(() => guest.guestToken('abc-12345', 1), /GUEST_QUOTA_SECRET is not configured/);
+    assert.throws(() => guest.guestToken('abc-12345', { cv: 1, proposal: 0 }), /GUEST_QUOTA_SECRET is not configured/);
   });
 
   test('the service role key and the OpenAI key are never a fallback', () => {
@@ -65,27 +66,82 @@ describe('guest quota signing secret', () => {
     }
   });
 
+  const quotaFor = (headers) => guest.inspectGuestQuota(new Request('https://app.example.test/x', { headers }));
+  const NONE = { cv: 0, proposal: 0 };
+
   test('valid: guests are served, tokens verify, and a tampered token is not trusted', () => {
     process.env.GUEST_QUOTA_SECRET = GOOD;
     assert.equal(guest.guestSecretStatus(), 'ok');
     const quota = guest.inspectGuestQuota(guestReq());
     assert.equal(quota.misconfigured, undefined);
     assert.equal(quota.allowed, true);
-    const token = guest.guestToken('guest-id-12345', 1);
-    const trusted = guest.inspectGuestQuota(new Request('https://app.example.test/x', { headers: { 'x-sovereign-guest': token } }));
-    assert.equal(trusted.used, 1);
-    const forged = guest.inspectGuestQuota(new Request('https://app.example.test/x', { headers: { 'x-sovereign-guest': 'guest-id-12345.0.deadbeef' } }));
-    assert.equal(forged.used, 0);
-    const reset = `guest-id-12345.0.${token.split('.')[2]}`;
-    assert.equal(guest.inspectGuestQuota(new Request('https://app.example.test/x', { headers: { 'x-sovereign-guest': reset } })).used, 0, 'a signature for used=1 cannot be replayed as used=0 to gain quota');
+    assert.deepEqual(quota.remainingByKind, { cv: 1, proposal: 1 });
+
+    const cvUsed = guest.guestToken('guest-id-12345', { cv: 1, proposal: 0 });
+    const trusted = quotaFor({ 'x-sovereign-guest': cvUsed });
+    assert.deepEqual(trusted.usage, { cv: 1, proposal: 0 });
+    assert.equal(guest.guestCanUse(trusted, 'cv'), false);
+    assert.equal(guest.guestCanUse(trusted, 'proposal'), true, 'using the CV allowance leaves the proposal allowance alone');
+
+    const proposalUsed = guest.guestToken('guest-id-12345', { cv: 0, proposal: 1 });
+    const other = quotaFor({ 'x-sovereign-guest': proposalUsed });
+    assert.equal(guest.guestCanUse(other, 'cv'), true, 'using the proposal allowance leaves the CV allowance alone');
+    assert.equal(guest.guestCanUse(other, 'proposal'), false);
+  });
+
+  test('forged or modified guest quota tokens are rejected', () => {
+    process.env.GUEST_QUOTA_SECRET = GOOD;
+    const used = guest.guestToken('guest-id-12345', { cv: 1, proposal: 1 });
+    const [id, body, sig] = used.split('.');
+    assert.equal(body, 'c1p1');
+
+    // A made-up signature earns nothing.
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': `${id}.c0p0.deadbeef` }).usage, NONE);
+    // Editing the counters of a valid token invalidates it: the used signature cannot be replayed as unused.
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': `${id}.c0p0.${sig}` }).usage, NONE);
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': `${id}.c0p1.${sig}` }).usage, NONE);
+    // Swapping the id of a valid token invalidates it too.
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': `other-guest-9999.${body}.${sig}` }).usage, NONE);
+    // A modified token is not trusted as a cookie either: it is dropped, so it can never lower a counter.
+    const forgedCookie = encodeURIComponent(`${id}.c0p0.${sig}`);
+    const viaCookie = quotaFor({ cookie: `sovereign_guest=${forgedCookie}` });
+    assert.notEqual(viaCookie.id, id, 'a forged cookie does not even keep its identity');
+    assert.deepEqual(viaCookie.usage, NONE);
+    // A forged token cannot reduce what a genuine one already spent.
+    const merged = quotaFor({ cookie: `sovereign_guest=${encodeURIComponent(used)}`, 'x-sovereign-guest': `${id}.c0p0.deadbeef` });
+    assert.deepEqual(merged.usage, { cv: 1, proposal: 1 });
+    // Non-numeric, oversized and malformed counters are refused outright.
+    for (const bad of [`${id}.c-1p0.${sig}`, `${id}.cxp0.${sig}`, `${id}.c1p0`, `${id}.c1p0.${sig}.extra`, `${id}..${sig}`]) {
+      assert.deepEqual(quotaFor({ 'x-sovereign-guest': bad }).usage, NONE, bad);
+    }
+  });
+
+  test('legacy single-counter tokens still verify: fully used stays used, a forged one earns nothing', () => {
+    process.env.GUEST_QUOTA_SECRET = GOOD;
+    const { createHmac } = crypto;
+    const legacy = (id, used) => `${id}.${used}.${createHmac('sha256', GOOD).update(`${id}.${used}`).digest('hex').slice(0, 32)}`;
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': legacy('legacy-guest-1', 2) }).usage, { cv: 1, proposal: 1 });
+    assert.deepEqual(quotaFor({ 'x-sovereign-guest': `legacy-guest-1.0.${legacy('legacy-guest-1', 2).split('.')[2]}` }).usage, NONE);
   });
 
   test('a token signed under one secret is worthless under another', () => {
     process.env.GUEST_QUOTA_SECRET = GOOD;
-    const token = guest.guestToken('guest-id-12345', 2);
+    const token = guest.guestToken('guest-id-12345', { cv: 1, proposal: 1 });
     process.env.GUEST_QUOTA_SECRET = `${GOOD}-rotated`;
-    const quota = guest.inspectGuestQuota(new Request('https://app.example.test/x', { headers: { 'x-sovereign-guest': token } }));
-    assert.equal(quota.used, 0);
+    const quota = quotaFor({ 'x-sovereign-guest': token });
+    assert.deepEqual(quota.usage, NONE);
+  });
+
+  test('the missing-secret message is a configuration error, not an instruction to sign in', () => {
+    for (const status of ['missing', 'too_short', 'reused_credential']) {
+      const payload = guest.guestConfigErrorPayload(status);
+      assert.equal(payload.code, 'guest_quota_not_configured');
+      assert.equal(payload.configError, true);
+      assert.equal(payload.reason, status);
+      assert.match(payload.message, /GUEST_QUOTA_SECRET/);
+      assert.match(payload.message, /server configuration/i);
+      assert.doesNotMatch(payload.message, /please sign in/i);
+    }
   });
 
   test('source: only GUEST_QUOTA_SECRET is read', () => {

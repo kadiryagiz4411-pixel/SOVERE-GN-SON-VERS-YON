@@ -16,6 +16,7 @@ import { TierBadge } from '@/components/ui/TierBadge';
 import { saveProposal, getRecentProposals } from '@/lib/proposals';
 import { getDailyLimit, isPaidPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
 import { COST_PER_ACTION, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
+import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolvePlanStatus, type ProfileLoadState } from '@/lib/dashboardEntitlements';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { paidOperationError } from '@/lib/paidOperations';
 import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
@@ -51,7 +52,7 @@ import {
   stashGuestDraft,
 } from '@/lib/guestMode';
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
-import { CreditActivityPanel, type CreditActivityItem } from '@/components/dashboard/CreditActivityPanel';
+import { CreditActivityPanel, type CreditActivityItem, type CreditHistoryStatus } from '@/components/dashboard/CreditActivityPanel';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -115,6 +116,8 @@ interface Profile {
   free_proposals_left?: number | null;
   free_cvs_left?: number | null;
   credits_remaining?: number | null;
+  /** True when this object is the in-memory stand-in used after a failed profile read. Its numbers are NOT real. */
+  _fallback?: boolean;
 }
 
 interface Proposal {
@@ -125,10 +128,13 @@ interface Proposal {
   created_at: string;
 }
 
-const CREDIT_ACTIVITY_LIMIT = 8;
+/** Ledger rows loaded for the history. Totals are exact only while fewer rows than this exist (the panel says so). */
+const CREDIT_ACTIVITY_LIMIT = 500;
 
 const Dashboard = () => {
   const { t, language } = useLanguage();
+  /** Small two-language helper for status messages (Turkish when the UI is Turkish, English otherwise). */
+  const tt = (en: string, tr: string) => (language === 'tr' ? tr : en);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { session, sessionReady, remainingCredits, isByokUnlimited, hasBYOKAccess, hasB2BAccess, user: sessionUser, displayTier, featureRank, planType, subscriptionStatus, b2bSubscriptionStatus, isTrialActive, trialEndsAt } = useSession();
@@ -137,6 +143,7 @@ const Dashboard = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [recentProposals, setRecentProposals] = useState<Proposal[]>([]);
   const [creditActivity, setCreditActivity] = useState<CreditActivityItem[]>([]);
+  const [creditActivityStatus, setCreditActivityStatus] = useState<CreditHistoryStatus>('loading');
   const [jobDescription, setJobDescription] = useState('');
   const [generatedProposal, setGeneratedProposal] = useState('');
   const [proposalVariants, setProposalVariants] = useState<Array<{id: string; label: string; badge: string; description: string; text: string}> | null>(null);
@@ -178,13 +185,13 @@ const Dashboard = () => {
       url.searchParams.delete('handoff');
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       if (!handoff || handoff.kind !== 'job') {
-        toast.error('The scan from the extension expired. Scan the job again.');
+        toast.error(tt('The scan from the extension expired. Scan the job again.', 'Eklentiden gelen tarama süresi doldu. İlanı yeniden tarayın.'));
         return;
       }
       const brief = jobBriefFromHandoff(handoff.job);
       if (!brief) return;
       setJobDescription(brief);
-      toast.success(handoff.job.title ? `Job loaded: ${handoff.job.title}` : 'Job loaded from the extension.');
+      toast.success(handoff.job.title ? tt(`Job loaded: ${handoff.job.title}`, `İlan yüklendi: ${handoff.job.title}`) : tt('Job loaded from the extension.', 'İlan eklentiden yüklendi.'));
     });
     return () => { cancelled = true; };
   }, []);
@@ -212,37 +219,62 @@ const Dashboard = () => {
   // ATS Analyzer
   const [showATSAnalyzer, setShowATSAnalyzer] = useState(false);
 
-  // Check subscription expiry on frontend
-  const checkSubscriptionExpiry = () => {
-    if (!profile) return profile?.subscription_plan || 'free';
-    const plan = profile.subscription_plan || 'free';
-    if ((plan === 'pro' || plan === 'elite') && (profile as any).subscription_expires_at) {
-      const expiry = new Date((profile as any).subscription_expires_at);
-      if (new Date() > expiry) {
-        return 'free'; // Expired, treat as free
-      }
-    }
-    return plan;
-  };
-
   const isSuperAdmin =
     hasFullWorkspaceAccess(user) ||
     hasFullWorkspaceAccess(sessionUser) ||
     hasFullWorkspaceAccess(session?.user) ||
     contextSuperAdmin;
-  const currentPlan = isSuperAdmin || hasB2BAccess
-    ? SUPERADMIN_PLAN_TYPE
-    : checkSubscriptionExpiry();
+
+  // The plan used for feature gating comes from the SAME resolved tier the badge shows (session -> database),
+  // not from a separate guess. Only the owner is mapped to the top plan; a paid plan, a trial or a stored API key
+  // does not raise it.
+  const currentPlan = (() => {
+    if (isSuperAdmin) return SUPERADMIN_PLAN_TYPE;
+    let plan: string;
+    switch (displayTier?.id) {
+      case 'superadmin':
+      case 'enterprise':
+        plan = SUPERADMIN_PLAN_TYPE;
+        break;
+      case 'tier_3':
+      case 'elite':
+        plan = 'elite';
+        break;
+      case 'tier_2':
+      case 'pro':
+        plan = 'pro';
+        break;
+      case 'tier_1':
+      case 'standard':
+        plan = 'standard';
+        break;
+      default:
+        plan = 'free';
+    }
+    // A legacy fixed-term plan that has run out is treated as free.
+    const expiresAt = profile?.subscription_expires_at;
+    if ((plan === 'pro' || plan === 'elite') && expiresAt && new Date() > new Date(expiresAt)) return 'free';
+    return plan;
+  })();
   const isFreePlan = !isSuperAdmin && !displayTier?.isPaid;
-  const dailyLimit = getDailyLimit(currentPlan);
   const proposalsUsed = profile?.daily_proposals_used || 0;
-  const bonusCredits = profile?.bonus_credits || 0;
-  const proposalsLeft = dailyLimit === Infinity ? 'No daily cap' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits);
+  // The server does not enforce a daily proposal count: it spends credits (see dashboardEntitlements.ts).
+  // These two are kept only for the legacy Edge Function usage report further down.
+  const dailyLimit = getDailyLimit(currentPlan);
   const hasUnlimitedProposals = dailyLimit === Infinity;
+
+  /** "May skip the credit check" = owner, or a personal key that really is stored. Never just "has an Elite plan". */
+  const bypassesCredits = isSuperAdmin || isByokUnlimited;
+
+  const profileState: ProfileLoadState = loading
+    ? 'loading'
+    : sessionUser && (!profile || profile._fallback)
+      ? 'error'
+      : 'ready';
 
   const generationPaywall = () => paywallFromSession({
     isOwner: isSuperAdmin,
-    isUnlimited: isSuperAdmin || isByokUnlimited || hasBYOKAccess,
+    isUnlimited: bypassesCredits,
     planType,
     subscriptionTier: currentPlan,
     subscriptionStatus,
@@ -275,7 +307,7 @@ const Dashboard = () => {
         downloadsRemaining: 'Downloads',
         creditsReady: 'Credits',
         usageToday: 'Today\'s usage',
-        monthlyBilling: 'Annual billing',
+        monthlyBilling: 'Monthly billing',
         monthlyPlan: 'Monthly billing',
         freePlanHint: 'Unlock more proposal capacity and advanced matching with Pro.',
         proPlanHint: 'Step up to Elite for deeper strategy and outreach features.',
@@ -293,7 +325,9 @@ const Dashboard = () => {
         freelancerMode: 'Freelancer',
         corporateMode: 'Corporate',
         availableNow: 'Available now',
-        unlimited: 'No daily cap',
+        unlimited: 'Owner entitlement',
+        legacyMarker: 'Legacy lifetime plan',
+        legacyNote: 'Stored as an old marker, not a credit count',
         paymentProvider: 'Payments are processed securely at checkout.',
         creditHealthyTitle: 'Credit balance looks strong',
         creditHealthyDesc: 'You have enough credits for smooth generation and exports.',
@@ -301,7 +335,25 @@ const Dashboard = () => {
         creditLowDesc: 'Your balance is getting low. Add credits soon to avoid interruptions.',
         creditEmptyTitle: 'Credits are exhausted',
         creditEmptyDesc: 'Add credits to continue generating premium outputs without interruptions.',
-        navCvBuilder: 'CV Builder',
+        statusTrial: 'Trial',
+        statusPastDue: 'Payment due',
+        statusPaused: 'Paused',
+        statusCanceled: 'Canceled',
+        statusFree: 'Free plan',
+        yearlyBilling: 'Annual billing',
+        ownerPlan: 'Owner',
+        ownerNote: 'Not charged. Not a credit balance',
+        freePlanName: 'Free',
+        loading: 'Loading',
+        creditsUnavailable: 'Balance could not be read. Retry',
+        freeAllowance: 'Free allowance',
+        freeProposalsLabel: 'Free proposal',
+        freeCvsLabel: 'Free CV',
+        howCreditsWork: 'How credits work',
+        actionsLeft: (n: number, cost: number) => `${n} actions left (${cost} credits each)`,
+        ofLimit: (limit: number) => `monthly limit ${limit.toLocaleString('en-US')}`,
+        freeBreakdown: (p: number, c: number) => `${p} proposal · ${c} CV`,
+        howCreditsWorkDesc: (cost: number) => `Each proposal or CV generation uses ${cost} credits. Every account has one free proposal and one free CV; credits are only deducted for successful generations.`,
         navPipeline: 'Pipeline',
         switchMode: 'Switch mode',
         segmentFreelancer: '💼 Freelancer',
@@ -309,53 +361,74 @@ const Dashboard = () => {
       },
       tr: {
         welcome: 'Tekrar hoş geldin',
-        memberWorkspace: 'Üye panelin hazır. İş ilanlarını analiz et, daha güçlü proposal üret ve kredilerini tek yerden yönet.',
+        memberWorkspace: 'Çalışma alanın hazır. İş ilanlarını analiz et, güçlü teklifler ve CV’ler oluştur, kredilerini tek yerden takip et.',
         creditBalance: 'Kredi bakiyesi',
-        buyCredits: 'Kredi al',
+        buyCredits: 'Kredi satın al',
         currentPlan: 'Mevcut plan',
-        proposalQuota: 'Proposal kullanımı',
+        proposalQuota: 'Teklif kullanımı',
         activeMode: 'Aktif mod',
-        desktopReady: 'Masaüstünde geniş, mobilde doğal dikey akış.',
+        desktopReady: 'Mod değiştir',
         quickActions: 'Hızlı işlemler',
-        quickActionsDesc: 'İhtiyacın olan araca direkt geç.',
+        quickActionsDesc: 'İhtiyacın olan araca doğrudan geç.',
         membershipTitle: 'Üyelik özeti',
-        membershipDesc: 'Plan durumunu, kalan haklarını ve en doğru yükseltme yolunu takip et.',
+        membershipDesc: 'Plan durumunu, kalan haklarını ve yükseltme seçeneklerini buradan takip et.',
         statusActive: 'Aktif',
-        proposalsRemaining: 'Proposal',
+        statusTrial: 'Deneme sürümü',
+        statusPastDue: 'Ödeme bekleniyor',
+        statusPaused: 'Duraklatıldı',
+        statusCanceled: 'İptal edildi',
+        statusFree: 'Ücretsiz plan',
+        proposalsRemaining: 'Teklif',
         downloadsRemaining: 'İndirme',
         creditsReady: 'Kredi',
         usageToday: 'Bugünkü kullanım',
-        monthlyBilling: 'Yıllık faturalama',
+        monthlyBilling: 'Aylık faturalama',
+        yearlyBilling: 'Yıllık faturalama',
         monthlyPlan: 'Aylık faturalama',
-        freePlanHint: 'Daha fazla proposal kapasitesi ve gelişmiş eşleşme için Pro\'ya geç.',
-        proPlanHint: 'Daha derin strateji ve outreach özellikleri için Elite\'e yükselt.',
-        elitePlanHint: 'Tüm premium araçlarla en üst plandasın.',
-        upgradeNow: 'Yükseltme seçenekleri',
-        topUpNow: 'Hemen kredi yükle',
-        startGenerating: 'Yeni Başvuruyu Optimize Et',
-        startGeneratingDesc: 'İş ilanını yapıştır; ATS eşleşmesi ve hedefli başvuru üret.',
+        freePlanHint: 'Daha fazla kredi ve gelişmiş özellikler için bir plan seç.',
+        proPlanHint: 'Daha derin strateji ve iletişim araçları için Elite planına geç.',
+        elitePlanHint: 'Tüm premium araçlara sahip en üst plandasın.',
+        upgradeNow: 'Planları incele',
+        topUpNow: 'Kredi yükle',
+        startGenerating: 'Yeni teklif oluştur',
+        startGeneratingDesc: 'İş ilanını yapıştır; saniyeler içinde sana özel bir teklif hazırla.',
         viewHistory: 'Geçmişi aç',
-        viewHistoryDesc: 'Kayıtlı proposalları görüntüle ve kaldığın yerden devam et.',
+        viewHistoryDesc: 'Kayıtlı tekliflerini görüntüle ve kaldığın yerden devam et.',
         editProfile: 'Profili düzenle',
-        editProfileDesc: 'Konumlandırmanı, yeteneklerini ve fiyat bilgilerini güncelle.',
+        editProfileDesc: 'Uzmanlığını, yeteneklerini ve fiyat bilgilerini güncelle.',
         managePlan: 'Planı yönet',
-        managePlanDesc: 'Gerektiğinde plan yükselt veya ekstra kredi al.',
+        managePlanDesc: 'Gerektiğinde planını yükselt veya kredi satın al.',
         freelancerMode: 'Freelancer',
         corporateMode: 'Kurumsal',
         availableNow: 'Şu an kullanılabilir',
-        unlimited: 'Günlük sınır yok',
+        unlimited: 'Yönetici yetkisi',
+        legacyMarker: 'Eski ömür boyu plan',
+        legacyNote: 'Eski bir işaret olarak saklanır, kredi sayısı değildir',
+        ownerPlan: 'Yönetici',
+        ownerNote: 'Ücretlendirilmez. Kredi bakiyesi değildir',
+        freePlanName: 'Ücretsiz',
+        loading: 'Yükleniyor',
+        creditsUnavailable: 'Bakiye okunamadı. Yeniden dene',
+        freeAllowance: 'Ücretsiz haklar',
+        freeProposalsLabel: 'Ücretsiz teklif',
+        freeCvsLabel: 'Ücretsiz CV',
+        howCreditsWork: 'Krediler nasıl kullanılır?',
         paymentProvider: 'Ödemeler güvenli ödeme sayfasında işlenir.',
-        creditHealthyTitle: 'Kredi bakiyen güçlü görünüyor',
-        creditHealthyDesc: 'Akıcı üretim ve dışa aktarma için yeterli kredin var.',
-        creditLowTitle: 'Düşük bakiye uyarısı',
-        creditLowDesc: 'Bakiyen azalıyor. Kesinti yaşamamak için yakında kredi ekle.',
-        creditEmptyTitle: 'Kredin tükendi',
-        creditEmptyDesc: 'Premium çıktılara kesintisiz devam etmek için kredi ekle.',
-        navCvBuilder: 'CV Oluştur',
-        navPipeline: 'Başvuru Takibi',
+        creditHealthyTitle: 'Kredi bakiyen yeterli',
+        creditHealthyDesc: 'Teklif ve CV üretimi için yeterli kredin var.',
+        creditLowTitle: 'Kredin azalıyor',
+        creditLowDesc: 'Kesinti yaşamamak için yakında kredi yüklemeni öneririz.',
+        creditEmptyTitle: 'Krediniz tükendi',
+        creditEmptyDesc: 'Yeni teklif veya CV üretmeye devam etmek için kredi yükle.',
+        navCvBuilder: 'CV oluştur',
+        navPipeline: 'Başvuru takibi',
         switchMode: 'Mod değiştir',
         segmentFreelancer: '💼 Freelancer',
         segmentCorporate: '🏢 Kurumsal',
+        actionsLeft: (n: number, cost: number) => `${n} işlem hakkı (işlem başına ${cost} kredi)`,
+        ofLimit: (limit: number) => `aylık limit ${limit.toLocaleString('tr-TR')}`,
+        freeBreakdown: (p: number, c: number) => `${p} teklif · ${c} CV`,
+        howCreditsWorkDesc: (cost: number) => `Her teklif veya CV üretimi ${cost} kredi harcar. Hesap başına bir ücretsiz teklif ve bir ücretsiz CV hakkı vardır; yalnızca başarılı üretimlerde kredi düşer.`,
       },
       de: {
         welcome: 'Willkommen zurück',
@@ -375,7 +448,7 @@ const Dashboard = () => {
         downloadsRemaining: 'Downloads',
         creditsReady: 'Credits',
         usageToday: 'Heutige Nutzung',
-        monthlyBilling: 'Jährliche Abrechnung',
+        monthlyBilling: 'Monatliche Abrechnung',
         monthlyPlan: 'Monatliche Abrechnung',
         freePlanHint: 'Schalten Sie mit Pro mehr Proposal-Kapazität und besseres Matching frei.',
         proPlanHint: 'Wechseln Sie zu Elite für tiefere Strategie- und Outreach-Funktionen.',
@@ -393,7 +466,9 @@ const Dashboard = () => {
         freelancerMode: 'Freelancer',
         corporateMode: 'Unternehmen',
         availableNow: 'Jetzt verfügbar',
-        unlimited: 'Kein Tageslimit',
+        unlimited: 'Inhaberrecht',
+        legacyMarker: 'Älterer Lifetime-Plan',
+        legacyNote: 'Als alter Marker gespeichert, keine Credit-Anzahl',
         paymentProvider: 'Zahlungen werden sicher über den Checkout verarbeitet.',
         creditHealthyTitle: 'Ihr Credit-Guthaben ist solide',
         creditHealthyDesc: 'Sie haben genug Credits für reibungslose Generierung und Exporte.',
@@ -401,7 +476,25 @@ const Dashboard = () => {
         creditLowDesc: 'Ihr Guthaben wird knapp. Laden Sie bald auf, um Unterbrechungen zu vermeiden.',
         creditEmptyTitle: 'Credits aufgebraucht',
         creditEmptyDesc: 'Laden Sie Credits auf, um Premium-Ausgaben ohne Unterbrechung fortzusetzen.',
-        navCvBuilder: 'CV-Editor',
+        statusTrial: 'Testphase',
+        statusPastDue: 'Zahlung ausstehend',
+        statusPaused: 'Pausiert',
+        statusCanceled: 'Gekündigt',
+        statusFree: 'Kostenloser Plan',
+        yearlyBilling: 'Jährliche Abrechnung',
+        ownerPlan: 'Inhaber',
+        ownerNote: 'Nicht berechnet. Kein Guthaben',
+        freePlanName: 'Kostenlos',
+        loading: 'Wird geladen',
+        creditsUnavailable: 'Guthaben konnte nicht gelesen werden. Erneut versuchen',
+        freeAllowance: 'Kostenloses Kontingent',
+        freeProposalsLabel: 'Kostenloses Proposal',
+        freeCvsLabel: 'Kostenloser CV',
+        howCreditsWork: 'So funktionieren Credits',
+        actionsLeft: (n: number, cost: number) => `${n} Aktionen übrig (je ${cost} Credits)`,
+        ofLimit: (limit: number) => `Monatslimit ${limit.toLocaleString('de-DE')}`,
+        freeBreakdown: (p: number, c: number) => `${p} Proposal · ${c} CV`,
+        howCreditsWorkDesc: (cost: number) => `Jedes Proposal oder jeder CV verbraucht ${cost} Credits. Jedes Konto hat ein kostenloses Proposal und einen kostenlosen CV; Credits werden nur für erfolgreiche Ergebnisse abgezogen.`,
         navPipeline: 'Bewerbungen',
         switchMode: 'Modus wechseln',
         segmentFreelancer: '💼 Freelancer',
@@ -425,7 +518,7 @@ const Dashboard = () => {
         downloadsRemaining: 'Downloads',
         creditsReady: 'Crédits',
         usageToday: 'Utilisation du jour',
-        monthlyBilling: 'Facturation annuelle',
+        monthlyBilling: 'Facturation mensuelle',
         monthlyPlan: 'Facturation mensuelle',
         freePlanHint: 'Passez à Pro pour plus de capacité et un matching avancé.',
         proPlanHint: 'Passez à Elite pour une stratégie plus poussée et des outils d\'outreach.',
@@ -443,7 +536,9 @@ const Dashboard = () => {
         freelancerMode: 'Freelance',
         corporateMode: 'Entreprise',
         availableNow: 'Disponible maintenant',
-        unlimited: 'Pas de limite quotidienne',
+        unlimited: 'Droit propriétaire',
+        legacyMarker: 'Ancien forfait à vie',
+        legacyNote: 'Ancien marqueur, pas un nombre de crédits',
         paymentProvider: 'Les paiements sont traités en toute sécurité lors du paiement.',
         creditHealthyTitle: 'Votre solde de crédits est solide',
         creditHealthyDesc: 'Vous avez assez de crédits pour générer et exporter sans friction.',
@@ -451,7 +546,25 @@ const Dashboard = () => {
         creditLowDesc: 'Votre solde baisse. Ajoutez bientôt des crédits pour éviter les interruptions.',
         creditEmptyTitle: 'Crédits épuisés',
         creditEmptyDesc: 'Ajoutez des crédits pour continuer à générer des sorties premium sans interruption.',
-        navCvBuilder: 'CV Builder',
+        statusTrial: 'Essai',
+        statusPastDue: 'Paiement en attente',
+        statusPaused: 'En pause',
+        statusCanceled: 'Annulé',
+        statusFree: 'Plan gratuit',
+        yearlyBilling: 'Facturation annuelle',
+        ownerPlan: 'Propriétaire',
+        ownerNote: 'Non facturé. Pas un solde de crédits',
+        freePlanName: 'Gratuit',
+        loading: 'Chargement',
+        creditsUnavailable: 'Solde illisible. Réessayer',
+        freeAllowance: 'Quota gratuit',
+        freeProposalsLabel: 'Proposal gratuit',
+        freeCvsLabel: 'CV gratuit',
+        howCreditsWork: 'Fonctionnement des crédits',
+        actionsLeft: (n: number, cost: number) => `${n} actions restantes (${cost} crédits chacune)`,
+        ofLimit: (limit: number) => `limite mensuelle ${limit.toLocaleString('fr-FR')}`,
+        freeBreakdown: (p: number, c: number) => `${p} proposal · ${c} CV`,
+        howCreditsWorkDesc: (cost: number) => `Chaque proposal ou CV consomme ${cost} crédits. Chaque compte a un proposal et un CV gratuits ; les crédits ne sont débités que pour les générations réussies.`,
         navPipeline: 'Candidatures',
         switchMode: 'Changer de mode',
         segmentFreelancer: '💼 Freelance',
@@ -462,30 +575,41 @@ const Dashboard = () => {
     return copy[language as keyof typeof copy] || copy.en;
   }, [language]);
 
+  // Credit ledger of the signed-in user (row-level security limits it to their own rows). A failed or timed out read is
+  // an explicit error state with a retry, never an empty list that looks like "no activity".
+  const fetchCreditActivity = useCallback(async (userId: string) => {
+    setCreditActivityStatus((current) => (current === 'ready' ? current : 'loading'));
+    const query = (columns: string) => withTimeout(
+      supabase
+        .from('credit_transactions')
+        .select(columns)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(CREDIT_ACTIVITY_LIMIT) as unknown as Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }>,
+      STARTUP_TIMEOUT_MS * 3,
+      null,
+    );
+    try {
+      let result = await query('id, amount, balance_after, created_at, transaction_type, description, reference_type, unit');
+      // Databases that do not have the unit column yet (migration not applied): read the older shape.
+      if (result?.error && (result.error.code === '42703' || /unit/i.test(result.error.message ?? ''))) {
+        result = await query('id, amount, balance_after, created_at, transaction_type, description, reference_type');
+      }
+      if (!result || result.error) {
+        console.warn('Failed to fetch credit activity:', result?.error?.message ?? 'timeout');
+        setCreditActivityStatus('error');
+        return;
+      }
+      setCreditActivity((result.data || []) as unknown as CreditActivityItem[]);
+      setCreditActivityStatus('ready');
+    } catch (err) {
+      console.warn('Credit activity fetch error:', err instanceof Error ? err.message : String(err));
+      setCreditActivityStatus('error');
+    }
+  }, []);
+
   // Auth check + referral processing
   useEffect(() => {
-    const fetchCreditActivity = async (userId: string) => {
-      try {
-        const { data, error } = await withTimeout(
-          supabase
-            .from('credit_transactions')
-            .select('id, amount, balance_after, created_at, transaction_type, description, reference_type')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-            .limit(CREDIT_ACTIVITY_LIMIT),
-          STARTUP_TIMEOUT_MS,
-          { data: null, error: null },
-        );
-
-        if (error) {
-          console.warn('Failed to fetch credit activity:', error);
-          return;
-        }
-        setCreditActivity((data || []) as CreditActivityItem[]);
-      } catch (err) {
-        console.warn('Credit activity fetch error (non-fatal):', err);
-      }
-    };
 
     /** Build a safe fallback profile for newly-registered users. */
     const buildDefaultProfile = (userId: string): Profile => ({
@@ -506,7 +630,8 @@ const Dashboard = () => {
       bonus_credits: 0,
       credits_balance: 0,
       remaining_credits: 0,
-      monthly_credit_limit: 400,
+      monthly_credit_limit: 0,
+      _fallback: true,
       user_segment: null,
       platform_type: null,
       profession_cluster: null,
@@ -620,15 +745,15 @@ const Dashboard = () => {
           }).then((status) => {
             setActivatingPass(false);
             if (status.ready) {
-              toast.success('Your pass is active. You can generate now.', { duration: 6000 });
+              toast.success(tt('Your pass is active. You can generate now.', 'Geçişiniz etkin. Artık üretebilirsiniz.'), { duration: 6000 });
               void fetchCreditActivity(session.user.id);
             } else {
-              toast.message('Payment received. Your pass will appear in a moment. Refresh if needed.', { duration: 8000 });
+              toast.message(tt('Payment received. Your pass will appear in a moment. Refresh if needed.', 'Ödeme alındı. Geçişiniz birazdan görünecek. Gerekirse sayfayı yenileyin.'), { duration: 8000 });
             }
             navigate('/dashboard', { replace: true });
           }).catch(() => {
             setActivatingPass(false);
-            toast.message('Payment received. Activating your pass. Refresh in a moment.', { duration: 8000 });
+            toast.message(tt('Payment received. Activating your pass. Refresh in a moment.', 'Ödeme alındı. Geçişiniz etkinleştiriliyor. Birazdan sayfayı yenileyin.'), { duration: 8000 });
             navigate('/dashboard', { replace: true });
           });
         }
@@ -705,7 +830,7 @@ const Dashboard = () => {
   // Auto-fill: AI analyzes job description and fills platform/cluster/tone
   const handleAutoFill = async () => {
     if (!jobDescription.trim() || jobDescription.trim().length < 20) {
-      toast.error('Paste a job description first (min 20 characters)');
+      toast.error(tt('Paste a job description first (min 20 characters)', 'Önce bir iş ilanı yapıştırın (en az 20 karakter).'));
       return;
     }
     if (!isPaidPlan(currentPlan)) {
@@ -717,7 +842,7 @@ const Dashboard = () => {
     setIsAutoFilling(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { toast.error('Please log in'); return; }
+      if (!session) { toast.error(tt('Please sign in to continue.', 'Devam etmek için lütfen giriş yapın.')); return; }
 
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/auto-fill-job`,
@@ -733,7 +858,7 @@ const Dashboard = () => {
 
       const result = await response.json();
       if (!response.ok) {
-        toast.error(result.error || 'Auto-fill failed');
+        toast.error(result.error || tt('Auto-fill failed', 'Otomatik doldurma başarısız oldu.'));
         return;
       }
 
@@ -762,8 +887,8 @@ const Dashboard = () => {
       setAutoFillApplied(true);
       setTimeout(() => setAutoFillApplied(false), 3000);
 
-      const confidenceLabel = autofill.confidence > 0.7 ? 'high' : autofill.confidence > 0.4 ? 'medium' : 'low';
-      toast.success(`✨ Auto-filled with ${confidenceLabel} confidence! Fields updated automatically.`);
+      const confidenceLabel = autofill.confidence > 0.7 ? tt('high', 'yüksek') : autofill.confidence > 0.4 ? tt('medium', 'orta') : tt('low', 'düşük');
+      toast.success(tt(`Fields were filled automatically (${confidenceLabel} confidence). Please review them.`, `Alanlar otomatik dolduruldu (güven düzeyi: ${confidenceLabel}). Lütfen kontrol edin.`));
 
       // Elite: auto-generate after auto-fill
       if (isElitePlan(currentPlan) && !autoGenerateTriggered) {
@@ -775,7 +900,7 @@ const Dashboard = () => {
       }
     } catch (err) {
       console.error('Auto-fill error:', err);
-      toast.error('Auto-fill failed. Please try again.');
+      toast.error(tt('Auto-fill failed. Please try again.', 'Otomatik doldurma başarısız oldu. Lütfen tekrar deneyin.'));
     } finally {
       setIsAutoFilling(false);
     }
@@ -783,7 +908,7 @@ const Dashboard = () => {
 
   const handleGenerate = async () => {
     if (!jobDescription.trim()) {
-      toast.error('Please enter a job description');
+      toast.error(tt('Please enter a job description', 'Lütfen bir iş ilanı girin.'));
       return;
     }
 
@@ -799,20 +924,19 @@ const Dashboard = () => {
         jobDescription,
         generatedProposal,
       });
-      if (!guestCanAct()) {
+      if (!guestCanAct('proposal')) {
         openGuestGate({ kind: 'proposal' });
         return;
       }
     }
 
-    // Credit check — bypass for superadmin / BYOK / unlimited; block everyone else.
-    // IMPORTANT: use session remainingCredits (not raw profile.credits_balance) so the
-    // SessionContext's 999999 superadmin override is always respected.
-    const isUnlimited = isSuperAdmin || isByokUnlimited || hasBYOKAccess;
+    // Credit check — the owner / personal-key exemption is a flag (bypassesCredits); everyone else is checked
+    // against the real stored balance here and again, authoritatively, by the server.
+    const isUnlimited = bypassesCredits;
     const freeProposals = isGuest ? 0 : freeAllowanceRemaining(profile, 'proposal');
     const usingFreeProposal = !isGuest && !isUnlimited && freeProposals > 0;
-    const usingGuestProposal = isGuest && guestCanAct();
-    const effectiveBalance = isUnlimited ? 999999 : (profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0));
+    const usingGuestProposal = isGuest && guestCanAct('proposal');
+    const effectiveBalance = profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0);
     if (!usingFreeProposal && !usingGuestProposal) {
       const blocked = generationPaywall();
       if (blocked.kind !== 'none') {
@@ -825,11 +949,8 @@ const Dashboard = () => {
       }
     }
 
-    if (!isGuest && !isUnlimited && !hasUnlimitedProposals && typeof proposalsLeft === 'number' && proposalsLeft <= 0) {
-      setUpgradeFeature('Monthly Credits');
-      setShowUpgradeModal(true);
-      return;
-    }
+    // No client-side "daily proposal cap" here: the server never enforced one, and a made-up cap blocked paying users.
+    // The real limits are the free allowance and the credit balance, checked above and again by the server.
 
     setIsGenerating(true);
     setGenerateError(null);
@@ -900,7 +1021,7 @@ const Dashboard = () => {
       const proposalText = readGeneratedText(result, ['proposal', 'proposalText', 'text']);
       if (!proposalText) {
         console.error('No proposal in response:', result);
-        toast.error('No proposal was generated. Please try again.');
+        toast.error(tt('No proposal was generated. Please try again.', 'Teklif oluşturulamadı. Lütfen tekrar deneyin.'));
         return;
       }
 
@@ -908,7 +1029,7 @@ const Dashboard = () => {
       // LocalStorage backup — user never loses content even if Supabase is down.
       try { localStorage.setItem('sovereign_last_proposal', proposalText); } catch { /* storage unavailable */ }
       if (isGuest) {
-        recordGuestAction();
+        recordGuestAction('proposal');
         stashGuestDraft({ kind: 'proposal', path: '/dashboard', jobDescription, generatedProposal: proposalText });
       }
 
@@ -922,11 +1043,16 @@ const Dashboard = () => {
       const serverCharged = typeof result?.creditsCharged === 'number'
         ? result.creditsCharged > 0
         : typeof result?.creditsRemaining === 'number';
+      // What the server reported is the balance. Without a report, nothing is deducted locally for an exempt account
+      // (owner / personal key) or a free allowance; only a charge the server confirmed lowers the shown number.
+      const balanceBefore = profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0);
       const nextCredits = usingFreeProposal && (serverUsedFree || !serverCharged)
-        ? (profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0))
+        ? balanceBefore
         : (typeof result.creditsRemaining === 'number'
           ? result.creditsRemaining
-          : Math.max(0, resolveRemainingCredits(profile) - COST_PER_ACTION));
+          : (bypassesCredits || result?.creditsCharged === 0)
+            ? balanceBefore
+            : Math.max(0, balanceBefore - COST_PER_ACTION));
       let freeProposalsLeft = profile?.free_proposals_left ?? freeProposals;
       // The server ledger is the only place an allowance is spent. The client only
       // mirrors what the server reported and never calls a spend function itself.
@@ -972,6 +1098,9 @@ const Dashboard = () => {
       }
       
       toast.success(txt.proposalGenerated);
+      // The charge is recorded by the server; re-read the ledger so the history shows it (and a refund, if any).
+      const historyUserId = (user ?? sessionUser)?.id;
+      if (historyUserId) void fetchCreditActivity(historyUserId);
     } catch (err: any) {
       const rawMsg = err?.message || err?.toString() || 'Unknown error';
       console.error('[SOVEREIGN_ERR] Dashboard handleGenerate:', rawMsg, err);
@@ -981,8 +1110,8 @@ const Dashboard = () => {
         err instanceof TypeError ||
         /fetch|network|CORS|failed to fetch/i.test(rawMsg);
       const raw = isNetworkError
-        ? `Connection Timeout: Could not reach the AI service. Check your internet connection and try again. (${rawMsg})`
-        : `Generation Failed: ${rawMsg}`;
+        ? ` (${rawMsg})`
+        : ` ${rawMsg}`;
       const msg = publicUserError(raw, isAdmin);
       setGenerateError(msg);
       toast.error(msg);
@@ -1060,10 +1189,10 @@ const Dashboard = () => {
 
       const shareUrl = `${window.location.origin}/p/${token}`;
       await navigator.clipboard.writeText(shareUrl);
-      toast.success('Share link copied to clipboard!');
+      toast.success(tt('Share link copied to clipboard!', 'Paylaşım bağlantısı panoya kopyalandı.'));
     } catch (err) {
       console.error('Share error:', err);
-      toast.error('Failed to create share link');
+      toast.error(tt('Failed to create share link', 'Paylaşım bağlantısı oluşturulamadı.'));
     }
   };
 
@@ -1088,7 +1217,7 @@ const Dashboard = () => {
       setGeneratedProposal('');
     } catch (err) {
       console.error('Save error:', err);
-      toast.error('Failed to save proposal');
+      toast.error(tt('Failed to save proposal', 'Teklif kaydedilemedi.'));
     }
   };
 
@@ -1127,7 +1256,7 @@ const Dashboard = () => {
       type: 'proposal',
     });
     setDownloadsUsed(incrementDownloadsUsed());
-    toast.success('PDF downloaded!');
+    toast.success(tt('PDF downloaded!', 'PDF indirildi.'));
   };
 
   const handleExportDOCX = async () => {
@@ -1142,7 +1271,7 @@ const Dashboard = () => {
       type: 'proposal',
     });
     setDownloadsUsed(incrementDownloadsUsed());
-    toast.success('DOCX downloaded!');
+    toast.success(tt('DOCX downloaded!', 'DOCX indirildi.'));
   };
 
   if ((loading || !sessionReady) && !profile) {
@@ -1168,7 +1297,7 @@ const Dashboard = () => {
         <div className="min-h-screen bg-background">
           {!sessionUser && !user && (
             <div className="border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-100">
-              Guest mode. {guestRemainingLabel()}. Sign in to keep going.
+              Guest mode. {guestRemainingLabel('proposal')}. Sign in to keep going.
             </div>
           )}
           <SegmentSelector onSelect={handleSegmentSelect} />
@@ -1177,52 +1306,56 @@ const Dashboard = () => {
     );
   }
 
-  const planLabel = displayTier?.label || 'Free';
-
   const isFreelancer = userSegment === 'freelancer';
-  const profileCredits = resolveRemainingCredits(profile);
-  const creditsBalance = profile ? profileCredits : (remainingCredits ?? 0);
-  // SuperAdmin always sees the session balance; everyone else uses the same resolver.
-  const currentCredits = isSuperAdmin || isByokUnlimited || hasBYOKAccess
-    ? remainingCredits
-    : (profile ? profileCredits : (remainingCredits ?? 0));
-  const listedLimit = Number(profile?.monthly_credit_limit);
-  const maxCredits = !isSuperAdmin && Number.isFinite(listedLimit) && listedLimit > 0 ? listedLimit : 0;
-  // Human-readable label for credit displays that should never show a raw number for SA.
-  const creditDisplayLabel = isSuperAdmin || isByokUnlimited || hasBYOKAccess
-    ? 'YOUR OPENAI KEY'
-    : currentCredits.toLocaleString();
-  const percentage = maxCredits > 0
-    ? Math.min(100, Math.max(0, Math.round((currentCredits / maxCredits) * 100)))
-    : 0;
-  const proposalUsageLabel = hasUnlimitedProposals ? dashboardUiText.unlimited : `${proposalsUsed}/${dailyLimit}`;
-  const downloadLimit = getDownloadLimit(currentPlan);
-  const downloadUsageLabel = downloadLimit === Infinity ? dashboardUiText.unlimited : `${downloadsUsed}/${downloadLimit}`;
-  const proposalProgressValue = hasUnlimitedProposals ? 100 : Math.min(100, Math.round((proposalsUsed / Math.max(dailyLimit, 1)) * 100));
-  const downloadProgressValue = downloadLimit === Infinity ? 100 : Math.min(100, Math.round((downloadsUsed / Math.max(downloadLimit, 1)) * 100));
+  // One source for every number on this screen: the profile row read from the database (or the owner marker).
+  // The owner is the only account shown as unlimited; nobody else gets "unlimited" from a plan, trial or stored key.
+  const profileCredits = profile && !profile._fallback ? resolveRemainingCredits(profile) : null;
+  const creditMeter = resolveCreditMeter({
+    state: profileState,
+    isOwner: isSuperAdmin,
+    balance: profileCredits,
+    limit: profile?.monthly_credit_limit,
+  });
+  const currentCredits = creditMeter.kind === 'limited' ? creditMeter.balance : 0;
+  const maxCredits = creditMeter.kind === 'limited' ? (creditMeter.limit ?? 0) : 0;
+  const freeAllowances = profileState === 'ready' ? resolveFreeAllowances(profile as unknown as Record<string, unknown>) : null;
+  const planLabel = isSuperAdmin ? dashboardUiText.ownerPlan : (displayTier?.label || dashboardUiText.freePlanName);
+  const planStatus = resolvePlanStatus({
+    isOwner: isSuperAdmin,
+    isPaid: Boolean(displayTier?.isPaid),
+    subscriptionStatus,
+    isTrialActive,
+  });
+  const billingCycle = resolveBillingCycle(profile?.billing_period, Boolean(displayTier?.isPaid) && !isSuperAdmin);
+  const billingLabel = billingCycle === 'monthly'
+    ? dashboardUiText.monthlyBilling
+    : billingCycle === 'yearly'
+      ? dashboardUiText.yearlyBilling
+      : null;
+  const statusLabels: Record<typeof planStatus, string> = {
+    active: dashboardUiText.statusActive,
+    trial: dashboardUiText.statusTrial,
+    past_due: dashboardUiText.statusPastDue,
+    paused: dashboardUiText.statusPaused,
+    canceled: dashboardUiText.statusCanceled,
+    free: dashboardUiText.statusFree,
+  };
   const membershipHint = isElitePlan(currentPlan)
     ? dashboardUiText.elitePlanHint
     : currentPlan === 'pro'
       ? dashboardUiText.proPlanHint
       : dashboardUiText.freePlanHint;
-  const billingLabel = profile?.billing_period === 'monthly' ? dashboardUiText.monthlyPlan : dashboardUiText.monthlyBilling;
-  const creditAlert = creditsBalance <= 0
-    ? {
-        title: dashboardUiText.creditEmptyTitle,
-        description: dashboardUiText.creditEmptyDesc,
-        className: 'border-destructive/30 bg-destructive/10',
-      }
-    : creditsBalance <= 300
-      ? {
-          title: dashboardUiText.creditLowTitle,
-          description: dashboardUiText.creditLowDesc,
-          className: 'border-primary/20 bg-primary/10',
-        }
-      : {
-          title: dashboardUiText.creditHealthyTitle,
-          description: dashboardUiText.creditHealthyDesc,
-          className: 'border-border bg-background/40',
-        };
+  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits
+    ? null
+    : creditMeter.level === 'empty'
+      ? { title: dashboardUiText.creditEmptyTitle, description: dashboardUiText.creditEmptyDesc, className: 'border-destructive/30 bg-destructive/10' }
+      : creditMeter.level === 'low'
+        ? { title: dashboardUiText.creditLowTitle, description: dashboardUiText.creditLowDesc, className: 'border-primary/20 bg-primary/10' }
+        : null;
+  const outOfAllowance = profileState === 'ready' && !bypassesCredits && creditMeter.kind === 'limited'
+    && creditMeter.actionsLeft < 1 && (freeAllowances?.proposals ?? 0) < 1;
+  // Kept for the child components below that still receive a plain number.
+  const creditsBalance = currentCredits;
   const quickActions = [
     {
       title: dashboardUiText.startGenerating,
@@ -1257,7 +1390,7 @@ const Dashboard = () => {
     <div className="min-h-screen bg-background">
       {!sessionUser && !user && (
         <div className="border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-100">
-          Guest mode. {guestRemainingLabel()}. Sign in to keep going.
+          Guest mode. {guestRemainingLabel('proposal')}. Sign in to keep going.
         </div>
       )}
 
@@ -1290,7 +1423,7 @@ const Dashboard = () => {
                     const industry = profile?.onboarding_industry;
                     const goal = profile?.onboarding_goal;
 
-                    if (role || platform || industry) {
+                    if (language === 'en' && (role || platform || industry)) {
                       const platformLabel: Record<string, string> = {
                         upwork: 'Upwork', linkedin: 'LinkedIn', fiverr: 'Fiverr', other: 'your platform',
                       };
@@ -1313,34 +1446,80 @@ const Dashboard = () => {
                   })()}
                 </p>
 
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl border border-border bg-background/60 p-4">
-                    <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{dashboardUiText.creditBalance}</p>
-                    <p className={`mt-2 text-2xl font-bold ${isSuperAdmin || isByokUnlimited || hasBYOKAccess ? 'text-emerald-400' : 'text-foreground'}`}>
-                      {creditDisplayLabel}
-                    </p>
-                    {!(isSuperAdmin || isByokUnlimited || hasBYOKAccess) && maxCredits > 0 && (
+                <div className="mt-6 grid gap-3 sm:grid-cols-3" data-testid="dashboard-summary">
+                  <div className="rounded-2xl border border-border bg-background/60 p-4" data-testid="dashboard-credit-card">
+                    <p className="text-xs font-medium text-muted-foreground">{dashboardUiText.creditBalance}</p>
+                    {creditMeter.kind === 'loading' ? (
+                      <div className="mt-3 h-7 w-20 animate-pulse rounded bg-muted" aria-label={dashboardUiText.loading} />
+                    ) : creditMeter.kind === 'unavailable' ? (
                       <>
-                        <p className="mt-1 text-[11px] text-muted-foreground">{percentage}% of {maxCredits.toLocaleString()}</p>
-                        <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${currentCredits <= 0 ? 'bg-destructive' : percentage < 20 ? 'bg-amber-500' : 'bg-primary'}`}
-                            style={{ width: `${percentage}%` }}
-                          />
-                        </div>
+                        <p className="mt-2 text-2xl font-semibold text-muted-foreground">–</p>
+                        <button
+                          type="button"
+                          onClick={() => window.location.reload()}
+                          className="mt-1 text-[11px] text-primary underline underline-offset-2"
+                        >
+                          {dashboardUiText.creditsUnavailable}
+                        </button>
+                      </>
+                    ) : creditMeter.kind === 'owner' ? (
+                      <>
+                        <p className="mt-2 text-lg font-semibold text-emerald-400">{dashboardUiText.unlimited}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{dashboardUiText.ownerNote}</p>
+                      </>
+                    ) : creditMeter.kind === 'legacy_marker' ? (
+                      <>
+                        <p className="mt-2 text-lg font-semibold text-foreground">{dashboardUiText.legacyMarker}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{dashboardUiText.legacyNote}</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className={`mt-2 text-2xl font-semibold tabular-nums ${creditMeter.level === 'empty' ? 'text-destructive' : 'text-foreground'}`}>
+                          {creditMeter.balance.toLocaleString()}
+                        </p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {dashboardUiText.actionsLeft(creditMeter.actionsLeft, COST_PER_ACTION)}
+                          {creditMeter.limit ? ` · ${dashboardUiText.ofLimit(creditMeter.limit)}` : ''}
+                        </p>
+                        {creditMeter.percent !== null && (
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full transition-all ${creditMeter.level === 'empty' ? 'bg-destructive' : creditMeter.level === 'low' ? 'bg-amber-500' : 'bg-primary'}`}
+                              style={{ width: `${creditMeter.percent}%` }}
+                            />
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
-                  <div className="rounded-2xl border border-border bg-background/60 p-4">
-                    <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{dashboardUiText.currentPlan}</p>
-                    <p className="mt-2 text-2xl font-semibold tracking-tight text-white/90">{planLabel}</p>
+                  <div className="rounded-2xl border border-border bg-background/60 p-4" data-testid="dashboard-plan-card">
+                    <p className="text-xs font-medium text-muted-foreground">{dashboardUiText.currentPlan}</p>
+                    {profileState === 'loading' && !isSuperAdmin ? (
+                      <div className="mt-3 h-7 w-24 animate-pulse rounded bg-muted" aria-label={dashboardUiText.loading} />
+                    ) : (
+                      <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{planLabel}</p>
+                    )}
                   </div>
-                  <div className="rounded-2xl border border-border bg-background/60 p-4">
-                    <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{dashboardUiText.proposalQuota}</p>
-                    <p className="mt-2 text-2xl font-bold text-foreground">{proposalUsageLabel}</p>
+                  <div className="rounded-2xl border border-border bg-background/60 p-4" data-testid="dashboard-free-card">
+                    <p className="text-xs font-medium text-muted-foreground">{dashboardUiText.freeAllowance}</p>
+                    {isSuperAdmin ? (
+                      <p className="mt-2 text-2xl font-semibold text-foreground">–</p>
+                    ) : freeAllowances ? (
+                      <>
+                        <p className="mt-2 text-2xl font-semibold tabular-nums text-foreground">
+                          {freeAllowances.proposals + freeAllowances.cvs}
+                        </p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {dashboardUiText.freeBreakdown(freeAllowances.proposals, freeAllowances.cvs)}
+                        </p>
+                      </>
+                    ) : profileState === 'loading' ? (
+                      <div className="mt-3 h-7 w-12 animate-pulse rounded bg-muted" aria-label={dashboardUiText.loading} />
+                    ) : (
+                      <p className="mt-2 text-2xl font-semibold text-muted-foreground">–</p>
+                    )}
                   </div>
                 </div>
-
                 <div className="mt-6 flex flex-wrap gap-3">
                   <a href="#workspace">
                     <Button variant="gold" size="lg">
@@ -1374,71 +1553,60 @@ const Dashboard = () => {
 
                 <CardContent className="space-y-5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="default" className="gap-1 px-3 py-1 text-[11px] uppercase tracking-[0.18em]">
-                      <span>{dashboardUiText.statusActive}</span>
+                    <Badge
+                      variant={planStatus === 'active' || planStatus === 'trial' ? 'default' : 'secondary'}
+                      className="gap-1 px-3 py-1 text-xs font-medium"
+                      data-testid="dashboard-status-chip"
+                    >
+                      <span>{statusLabels[planStatus]}</span>
                     </Badge>
-                    <Badge variant="outline" className="px-3 py-1 text-xs font-medium border-0">
-                      <TierBadge tier={displayTier} />
-                    </Badge>
-                    <Badge variant="secondary" className="px-3 py-1 text-xs font-medium">
-                      {billingLabel}
-                    </Badge>
+                    {displayTier && !isSuperAdmin ? (
+                      <Badge variant="outline" className="px-3 py-1 text-xs font-medium border-0">
+                        <TierBadge tier={displayTier} />
+                      </Badge>
+                    ) : null}
+                    {billingLabel ? (
+                      <Badge variant="secondary" className="px-3 py-1 text-xs font-medium">
+                        {billingLabel}
+                      </Badge>
+                    ) : null}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-2xl border border-border bg-background/60 p-3 min-w-0">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground leading-tight truncate">{dashboardUiText.proposalsRemaining}</p>
-                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{hasUnlimitedProposals ? '—' : Math.max(0, dailyLimit - proposalsUsed + bonusCredits)}</p>
-                    </div>
-                    <div className="rounded-2xl border border-border bg-background/60 p-3 min-w-0">
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground leading-tight truncate">{dashboardUiText.downloadsRemaining}</p>
-                      <p className="mt-1.5 text-lg font-bold text-foreground truncate">{downloadLimit === Infinity ? '—' : Math.max(0, downloadLimit - downloadsUsed)}</p>
-                    </div>
-                  </div>
-
-                  {!(isByokUnlimited || hasBYOKAccess) && (
-                  <div className={`rounded-2xl border p-4 ${creditAlert.className}`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{creditAlert.title}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">{creditAlert.description}</p>
-                        <p className="mt-2 text-xs text-muted-foreground">{dashboardUiText.paymentProvider}</p>
+                  {!isSuperAdmin && freeAllowances && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0 rounded-2xl border border-border bg-background/60 p-3">
+                        <p className="truncate text-xs text-muted-foreground">{dashboardUiText.freeProposalsLabel}</p>
+                        <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">{freeAllowances.proposals}</p>
                       </div>
-                      <Link to="/pricing">
-                        <Button variant="gold" size="sm">
-                          <Zap className="mr-2 h-4 w-4" />
-                          {dashboardUiText.topUpNow}
-                        </Button>
-                      </Link>
+                      <div className="min-w-0 rounded-2xl border border-border bg-background/60 p-3">
+                        <p className="truncate text-xs text-muted-foreground">{dashboardUiText.freeCvsLabel}</p>
+                        <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">{freeAllowances.cvs}</p>
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                  {creditAlert && (
+                    <div className={`rounded-2xl border p-4 ${creditAlert.className}`} data-testid="dashboard-credit-alert">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">{creditAlert.title}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">{creditAlert.description}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">{dashboardUiText.paymentProvider}</p>
+                        </div>
+                        <Link to="/pricing">
+                          <Button variant="gold" size="sm">
+                            <Zap className="mr-2 h-4 w-4" />
+                            {dashboardUiText.topUpNow}
+                          </Button>
+                        </Link>
+                      </div>
+                    </div>
                   )}
 
                   <div className="rounded-2xl border border-border bg-background/40 p-4">
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-foreground">{dashboardUiText.usageToday}</p>
-                      <span className="text-xs text-muted-foreground">{proposalUsageLabel} · {downloadUsageLabel}</span>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div>
-                        <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                          <span>{dashboardUiText.proposalQuota}</span>
-                          <span>{proposalUsageLabel}</span>
-                        </div>
-                        <Progress value={proposalProgressValue} className="h-2.5" />
-                      </div>
-
-                      <div>
-                        <div className="mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                          <span>{dashboardUiText.downloadsRemaining}</span>
-                          <span>{downloadUsageLabel}</span>
-                        </div>
-                        <Progress value={downloadProgressValue} className="h-2.5" />
-                      </div>
-                    </div>
+                    <p className="text-sm font-semibold text-foreground">{dashboardUiText.howCreditsWork}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{dashboardUiText.howCreditsWorkDesc(COST_PER_ACTION)}</p>
                   </div>
-
                   <div className="rounded-2xl border border-primary/20 bg-primary/10 p-4">
                     <p className="text-sm font-medium text-foreground">{membershipHint}</p>
                     {!isElitePlan(currentPlan) && (
@@ -1522,7 +1690,7 @@ const Dashboard = () => {
                       onClick={() => setUserSegment(null)}
                       className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
                     >
-                      {dashboardUiText.desktopReady}
+                      {dashboardUiText.switchMode}
                     </button>
                   </div>
                 </div>
@@ -1532,7 +1700,13 @@ const Dashboard = () => {
         </section>
 
         <section className="max-w-6xl mx-auto">
-          <CreditActivityPanel currentBalance={currentCredits} monthlyLimit={maxCredits} items={creditActivity} />
+          <CreditActivityPanel
+            meter={creditMeter}
+            status={creditActivityStatus}
+            items={creditActivity}
+            rowLimit={CREDIT_ACTIVITY_LIMIT}
+            onRetry={() => { const uid = (user ?? sessionUser)?.id; if (uid) void fetchCreditActivity(uid); }}
+          />
         </section>
 
         {user ? (
@@ -1559,7 +1733,7 @@ const Dashboard = () => {
                 setPaywallKind(blockedOptimize.kind);
                 return;
               }
-              if (!hasCreditsOrUnlimited(resolveRemainingCredits(profile), isSuperAdmin || isByokUnlimited || hasBYOKAccess)) {
+              if (!hasCreditsOrUnlimited(resolveRemainingCredits(profile), bypassesCredits)) {
                 setShowCreditsModal(true);
                 return;
               }
@@ -1585,7 +1759,7 @@ const Dashboard = () => {
                     {txt.upgradeProMsg}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {`${proposalsUsed}/${dailyLimit} ${txt.usedToday}`}
+                    {dashboardUiText.freePlanHint}
                   </p>
                 </div>
               </div>
@@ -1750,7 +1924,7 @@ const Dashboard = () => {
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                     {txt.analyzing}
                   </>
-                ) : !hasUnlimitedProposals && typeof proposalsLeft === 'number' && proposalsLeft <= 0 ? (
+                ) : outOfAllowance ? (
                   <>
                     <Lock className="w-4 h-4 mr-2" />
                     {txt.limitReached}
@@ -1764,7 +1938,7 @@ const Dashboard = () => {
               </Button>
               {!sessionUser && !user && (
                 <div className="mt-2 flex justify-center">
-                  <GuestRemainingBadge />
+                  <GuestRemainingBadge kind="proposal" />
                 </div>
               )}
 

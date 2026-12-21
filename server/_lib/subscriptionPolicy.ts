@@ -82,5 +82,15 @@ export function isPausedStatus(status: unknown): boolean {
   return String(status ?? '').trim().toLowerCase() === 'paused';
 }
 
+/**
+ * The one answer to "does a paid plan's subscription status grant paid access right now?".
+ * active / trialing (and a scheduled cancellation, which Paddle reports as `active` + scheduled_change): yes.
+ * past_due: yes inside the 7-day grace, then no. paused, canceled, unpaid, expired: no.
+ * Only the actual status decides; a pending cancellation or pause never revokes access by itself.
+ */
+export function grantsPaidAccess(status: unknown, pastDueSince?: unknown, now: number = Date.now()): boolean {
+  return !isPausedStatus(status) && !isLapsedStatus(status, pastDueSince, now);
+}
+
 /** Statuses Paddle can report for a subscription that the webhook maps to a non-active state. */
 export const NON_ACTIVE_PADDLE_STATUSES = ['past_due', 'paused', 'canceled'] as const;

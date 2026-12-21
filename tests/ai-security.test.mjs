@@ -568,40 +568,189 @@ describe('2. server-side credit enforcement', () => {
 });
 
 // ───────────────────────────────────────────────────────────────────────────────
-describe('3. guests keep a separate, bounded quota', () => {
+describe('3. guests keep a separate, bounded quota (one CV and one proposal, independent)', () => {
   function cookieFrom(res) {
     return (res.headers.get('set-cookie') || '').split(';')[0];
   }
 
-  test('a guest gets exactly 2 free generations, then the gate', async () => {
-    const ip = '192.0.2.10';
+  const CV_BODY = { mode: 'optimize', existingCvText: 'Ten years building payment systems at scale for banks and fintechs.' };
+  const guestCv = (opts, body = CV_BODY) => request(cvApi, '/api/generate-cv', body, opts);
+  const tokenBody = (res) => decodeURIComponent(cookieFrom(res).split('=').slice(1).join('=')).split('.')[1];
+
+  test('a guest can create one CV without signing in', async () => {
+    const ip = '192.0.2.20';
+    const first = await guestCv({ ip });
+    assert.equal(first.status, 200);
+    const json = await first.json();
+    assert.ok(json.cv, 'a real CV is returned to an anonymous visitor');
+    assert.deepEqual(json.guestRemainingByKind, { cv: 0, proposal: 1 });
+    assert.equal(tokenBody(first), 'c1p0', 'the signed cookie records the CV only');
+    assert.equal(be.authCalls, 0, 'no sign-in was needed');
+    assert.equal(be.reserveCalls, 0, 'guests never touch the credit ledger');
+    assert.equal(be.openaiCalls.length, 1);
+  });
+
+  test('a guest can create one proposal without signing in', async () => {
+    const ip = '192.0.2.21';
     const first = await proposal({ ip });
     assert.equal(first.status, 200);
-    const j1 = await first.json();
-    assert.equal(j1.guestRemaining, 1);
-    assert.equal(be.reserveCalls, 0, 'guests never touch the credit ledger');
+    const json = await first.json();
+    assert.deepEqual(json.guestRemainingByKind, { cv: 1, proposal: 0 });
+    assert.equal(tokenBody(first), 'c0p1', 'the signed cookie records the proposal only');
+    assert.equal(be.authCalls, 0);
+    assert.equal(be.reserveCalls, 0);
+  });
+
+  test('a guest can create both, in either order: the two allowances are independent', async () => {
+    const ip = '192.0.2.22';
+    const cvFirst = await guestCv({ ip });
+    assert.equal(cvFirst.status, 200);
+    const proposalSecond = await proposal({ ip, cookie: cookieFrom(cvFirst) });
+    assert.equal(proposalSecond.status, 200, 'spending the CV allowance did not spend the proposal allowance');
+    assert.equal(tokenBody(proposalSecond), 'c1p1');
+
+    const other = '192.0.2.23';
+    const proposalFirst = await proposal({ ip: other });
+    assert.equal(proposalFirst.status, 200);
+    const cvSecond = await guestCv({ ip: other, cookie: cookieFrom(proposalFirst) });
+    assert.equal(cvSecond.status, 200, 'spending the proposal allowance did not spend the CV allowance');
+    assert.equal(tokenBody(cvSecond), 'c1p1');
+    assert.equal(be.openaiCalls.length, 4);
+  });
+
+  test('a guest cannot create a second CV, and the proposal allowance is still theirs', async () => {
+    const ip = '192.0.2.24';
+    const first = await guestCv({ ip });
+    assert.equal(first.status, 200);
+    const calls = be.openaiCalls.length;
+    const second = await guestCv({ ip, cookie: cookieFrom(first) });
+    assert.equal(second.status, 401);
+    const blocked = await second.json();
+    assert.equal(blocked.error, 'guest_limit');
+    assert.equal(blocked.kind, 'cv');
+    assert.equal(blocked.gate, true);
+    assert.match(blocked.message, /free CV/i);
+    assert.match(blocked.message, /sign in or upgrade/i);
+    assert.equal(be.openaiCalls.length, calls, 'no model call is made for a blocked request');
+    assert.equal((await proposal({ ip, cookie: cookieFrom(first) })).status, 200);
+  });
+
+  test('a guest cannot create a second proposal, and the CV allowance is still theirs', async () => {
+    const ip = '192.0.2.25';
+    const first = await proposal({ ip });
+    assert.equal(first.status, 200);
+    const calls = be.openaiCalls.length;
     const second = await proposal({ ip, cookie: cookieFrom(first) });
-    assert.equal(second.status, 200);
-    const third = await proposal({ ip, cookie: cookieFrom(second) });
-    assert.equal(third.status, 401);
-    assert.equal((await third.json()).error, 'guest_limit');
-    assert.equal(be.openaiCalls.length, 2);
+    assert.equal(second.status, 401);
+    const blocked = await second.json();
+    assert.equal(blocked.error, 'guest_limit');
+    assert.equal(blocked.kind, 'proposal');
+    assert.match(blocked.message, /free proposal/i);
+    assert.match(blocked.message, /sign in or upgrade/i);
+    assert.equal(be.openaiCalls.length, calls);
+    assert.equal((await guestCv({ ip, cookie: cookieFrom(first) })).status, 200);
+  });
+
+  test('both allowances used: both kinds are blocked, from the cookie or from the header token', async () => {
+    const ip = '192.0.2.26';
+    const a = await guestCv({ ip });
+    const b = await proposal({ ip, cookie: cookieFrom(a) });
+    const cookie = cookieFrom(b);
+    assert.equal((await guestCv({ ip, cookie })).status, 401);
+    assert.equal((await proposal({ ip, cookie })).status, 401);
+    const token = decodeURIComponent(cookie.split('=').slice(1).join('='));
+    assert.equal((await guestCv({ ip, headers: { 'x-sovereign-guest': token } })).status, 401);
+    assert.equal((await proposal({ ip, headers: { 'x-sovereign-guest': token } })).status, 401);
+  });
+
+  test('a failed generation does not use up the allowance', silence(async () => {
+    const ip = '192.0.2.27';
+    be.openaiMode = 'fail';
+    const failed = await guestCv({ ip });
+    assert.equal(failed.status, 500);
+    assert.doesNotMatch(failed.headers.get('set-cookie') || '', /c1p0/);
+    be.openaiMode = 'ok';
+    assert.equal((await guestCv({ ip, cookie: cookieFrom(failed) })).status, 200);
+  }));
+
+  test('refining a proposal creates neither a CV nor a proposal, so it spends neither allowance', async () => {
+    const ip = '192.0.2.28';
+    const refine = await request(cvApi, '/api/optimize-proposal', { optimizationType: 'acceptance-score', proposal: 'Hi there, I can help.', jobDescription: 'Need a dev.' }, { ip });
+    assert.equal(refine.status, 200);
+    const cookie = cookieFrom(refine);
+    assert.equal((await guestCv({ ip, cookie })).status, 200);
+    assert.equal((await proposal({ ip, cookie })).status, 200);
+  });
+
+  test('two parallel requests cannot spend the same guest allowance twice', async () => {
+    const ip = '192.0.2.29';
+    const seed = await guestCv({ ip: '192.0.2.30' });
+    const cookie = cookieFrom(seed);
+    const [a, b] = await Promise.all([proposal({ ip, cookie }), proposal({ ip, cookie })]);
+    const statuses = [a.status, b.status].sort();
+    assert.deepEqual(statuses, [200, 409], 'one is served, the other waits for the first');
+    assert.equal((await (a.status === 409 ? a : b).json()).error, 'guest_busy');
+  });
+
+  test('registered Free accounts get the same limits: one CV and one proposal, independent, lifetime', async () => {
+    const token = be.addUser(USER_A, { profile: { plan_type: 'free', remaining_credits: 0, free_proposals_left: 1, free_cvs_left: 1 } });
+    const cvOne = await (await guestCv({ token })).json();
+    assert.equal(cvOne.usedFreeAllowance, true);
+    assert.equal(be.profiles.get(USER_A).free_cvs_left, 0);
+    assert.equal(be.profiles.get(USER_A).free_proposals_left, 1, 'the CV did not use the proposal allowance');
+
+    const proposalOne = await (await proposal({ token })).json();
+    assert.equal(proposalOne.usedFreeAllowance, true);
+    assert.equal(be.profiles.get(USER_A).free_proposals_left, 0);
+
+    assert.equal((await guestCv({ token })).status, 402, 'no second free CV');
+    assert.equal((await proposal({ token })).status, 402, 'no second free proposal');
+    assert.equal(be.balance(USER_A), 0, 'nothing was charged');
+  });
+
+  test('the Free allowance is the same number the guest gets, and is defined once per kind', () => {
+    assert.deepEqual({ ...guest.GUEST_LIMITS }, { cv: 1, proposal: 1 });
+    const sql = read('supabase/migrations/202610280004_free_proposal_cv_allowance.sql');
+    assert.match(sql, /free_proposals_left[^;]*DEFAULT 1/i);
+    assert.match(sql, /free_cvs_left[^;]*DEFAULT 1/i);
+  });
+
+  test('paid plans keep their entitlements: the guest limits never apply to a signed-in paid user', async () => {
+    const token = be.addUser(USER_B, { profile: { plan_type: 'pro', remaining_credits: 100, free_proposals_left: 0, free_cvs_left: 0 } });
+    for (let i = 0; i < 3; i += 1) assert.equal((await guestCv({ token })).status, 200);
+    for (let i = 0; i < 2; i += 1) assert.equal((await proposal({ token })).status, 200);
+    assert.equal(be.balance(USER_B), 100 - 5 * policy.SERVER_COST_PER_ACTION, 'paid users are charged credits exactly as before');
+    assert.equal(policy.SERVER_COST_PER_ACTION, 20);
   });
 
   test('a guest cookie with a bad signature is not trusted: it starts a fresh identity, never a raised quota', async () => {
     const ip = '192.0.2.11';
     const first = await proposal({ ip });
     const original = decodeURIComponent(cookieFrom(first).split('=').slice(1).join('='));
-    const [id, used] = original.split('.');
-    assert.equal(used, '1');
-    const forged = encodeURIComponent(`${id}.0.${'0'.repeat(32)}`);
+    const [id, body] = original.split('.');
+    assert.equal(body, 'c0p1');
+    const forged = encodeURIComponent(`${id}.c0p0.${'0'.repeat(32)}`);
     const second = await proposal({ ip, cookie: `sovereign_guest=${forged}` });
     assert.equal(second.status, 200);
     const next = decodeURIComponent(cookieFrom(second).split('=').slice(1).join('='));
     assert.notEqual(next.split('.')[0], id, 'the forged identity is discarded');
     // The legitimate signed cookie still carries its own count.
     const third = await proposal({ ip, cookie: cookieFrom(first) });
-    assert.equal((await third.json()).guestRemaining, 0);
+    assert.equal(third.status, 401);
+    assert.equal((await third.json()).error, 'guest_limit');
+  });
+
+  test('editing the counters of a real token, to reset it, does not work', async () => {
+    const ip = '192.0.2.13';
+    const first = await guestCv({ ip });
+    const original = decodeURIComponent(cookieFrom(first).split('=').slice(1).join('='));
+    const [id, , sig] = original.split('.');
+    const edited = `${id}.c0p0.${sig}`;
+    const viaHeader = await guestCv({ ip, cookie: cookieFrom(first), headers: { 'x-sovereign-guest': edited } });
+    assert.equal(viaHeader.status, 401, 'an edited token never lowers what the genuine cookie recorded');
+    const viaHeaderAlone = await guestCv({ ip, headers: { 'x-sovereign-guest': edited } });
+    assert.equal(viaHeaderAlone.status, 200, 'an edited token is just an unsigned id: a fresh, unused identity bounded by the address cap');
+    assert.equal(tokenBody(viaHeaderAlone), 'c1p0');
   });
 
   test('dropping the cookie cannot reset the quota forever: per-address daily cap', async () => {
@@ -612,29 +761,65 @@ describe('3. guests keep a separate, bounded quota', () => {
       // fresh clock window for the per-minute limits, same address, no cookie
       rateLimit.__setRateLimitClock(() => Date.now() + i * 61_000);
       const res = await proposal({ ip });
-      if (res.status === 200) ok += 1; else if (res.status === 401) blocked += 1;
+      if (res.status === 200) ok += 1;
+      else if (res.status === 429) {
+        blocked += 1;
+        assert.equal((await res.json()).error, 'guest_ip_limit', 'the address cap is reported as such, not as a used allowance');
+      }
     }
     assert.equal(ok, policy.GUEST_IP_DAILY.limit);
     assert.equal(blocked, 3);
   });
 
-  test('guest access fails closed when no signing secret is configured, and no other credential is a fallback', async () => {
+  test('guest access fails closed when no signing secret is configured, and no other credential is a fallback', silence(async () => {
     const saved = { g: process.env.GUEST_QUOTA_SECRET, s: process.env.SUPABASE_SERVICE_ROLE_KEY, o: process.env.OPENAI_API_KEY };
     // The service role key and the OpenAI key are present and long: they must not be used as the signing key.
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-fixture-0123456789-abcdefghijklmnop';
     process.env.OPENAI_API_KEY = 'sk-fixture-0123456789-abcdefghijklmnopqrstuvwx';
     delete process.env.GUEST_QUOTA_SECRET;
+    guest.__resetGuestConfigLog();
+    const logged = [];
+    const originalError = console.error;
+    console.error = (...args) => logged.push(args.join(' '));
     try {
-      const res = await proposal({});
-      assert.equal(res.status, 503);
-      const body = await res.json();
-      assert.equal(body.code, 'guest_quota_not_configured');
-      assert.equal(body.reason, 'missing');
-      assert.ok(!JSON.stringify(body).includes('service-role-fixture'));
-      assert.ok(!res.headers.get('set-cookie'), 'no guest cookie is signed without a dedicated secret');
+      for (const call of [() => proposal({}), () => guestCv({})]) {
+        const res = await call();
+        assert.equal(res.status, 503);
+        const body = await res.json();
+        assert.equal(body.code, 'guest_quota_not_configured');
+        assert.equal(body.configError, true);
+        assert.equal(body.reason, 'missing');
+        assert.match(body.message, /GUEST_QUOTA_SECRET/);
+        assert.match(body.message, /server configuration/i);
+        assert.doesNotMatch(body.message, /please sign in/i, 'a deployment problem is not presented as the visitor\'s to fix');
+        assert.ok(!JSON.stringify(body).includes('service-role-fixture'));
+        assert.ok(!res.headers.get('set-cookie'), 'no guest cookie is signed without a dedicated secret');
+      }
+      assert.equal(be.openaiCalls.length, 0);
+      const log = logged.join('\n');
+      assert.match(log, /GUEST_QUOTA_SECRET/);
+      assert.ok(!log.includes('service-role-fixture') && !log.includes('sk-fixture'), 'the log names the variable, never a value');
+      // Signed-in accounts do not depend on the guest secret (the real credentials are back in place).
+      process.env.SUPABASE_SERVICE_ROLE_KEY = saved.s; process.env.OPENAI_API_KEY = saved.o;
+      const token = be.addUser(USER_A);
+      assert.equal((await proposal({ token })).status, 200);
     } finally {
+      console.error = originalError;
       process.env.GUEST_QUOTA_SECRET = saved.g; process.env.SUPABASE_SERVICE_ROLE_KEY = saved.s; process.env.OPENAI_API_KEY = saved.o;
     }
+  }));
+
+  test('the secret is only ever read on the server and never reaches the browser bundle', () => {
+    for (const rel of ['src', 'public']) {
+      const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (
+        e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]
+      ));
+      for (const file of walk(rel).filter((f) => /\.(ts|tsx|js|mjs|html|json)$/.test(f))) {
+        assert.doesNotMatch(read(file), /GUEST_QUOTA_SECRET/, `${file} must not reference the guest signing secret`);
+      }
+    }
+    assert.doesNotMatch(read('vite.config.ts'), /GUEST_QUOTA_SECRET/);
+    assert.doesNotMatch(read('.env.example'), /VITE_GUEST_QUOTA_SECRET/);
   });
 
   test('guests cannot use follow-up or batch evaluation', async () => {

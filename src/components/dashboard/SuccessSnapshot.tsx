@@ -36,9 +36,9 @@ export const SuccessSnapshot = ({
 }: SuccessSnapshotProps) => {
   const [copied, setCopied] = useState(false);
   
-  const shareMessage = `I was getting ignored. Then Sovereign helped me optimize my applications.\n\nBefore: ${beforeScore}% acceptance rate\nAfter: ${afterScore}% acceptance rate\n\n📈 ${afterScore - beforeScore}% improvement\n\nCheck it out: https://www.sovereignapp.pro`;
+  const shareMessage = `I was getting ignored. Then Sovereign helped me optimize my applications.\n\nBefore: ${beforeScore}% acceptance rate\nAfter: ${afterScore}% acceptance rate\n\n📈 ${afterScore - beforeScore}% improvement\n\nCheck it out: https://sovereignapp.pro`;
   
-  const shareUrl = 'https://www.sovereignapp.pro';
+  const shareUrl = 'https://sovereignapp.pro';
   
   const handleCopy = async () => {
     await navigator.clipboard.writeText(shareMessage);

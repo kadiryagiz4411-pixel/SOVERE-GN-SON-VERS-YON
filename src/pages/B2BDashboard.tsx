@@ -27,6 +27,8 @@ import { resolveOrgProfile, SUPERADMIN_ORG, isSuperadminEmail } from "@/lib/supe
 import { isSuperAdminUser } from "@/lib/superadmin";
 import { fetchProfileByAuthId } from "@/lib/profileQuery";
 import { useSession } from "@/contexts/SessionContext";
+import { OrganizationConnect } from "@/components/b2b/OrganizationConnect";
+import { SharedBatchResults } from "@/components/b2b/SharedBatchResults";
 
 interface OrgInfo {
   id: string;
@@ -38,7 +40,7 @@ interface OrgInfo {
   cv_evaluations_limit: number;
 }
 
-type Tab = "leaderboard" | "upload" | "analytics" | "screening";
+type Tab = "leaderboard" | "upload" | "analytics" | "screening" | "shared";
 
 export default function B2BDashboard() {
   const navigate = useNavigate();
@@ -51,6 +53,9 @@ export default function B2BDashboard() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("leaderboard");
   const [isLoadingOrg, setIsLoadingOrg] = useState(true);
+  const [needsOrg, setNeedsOrg] = useState(false);
+  const [orgLoadFailed, setOrgLoadFailed] = useState(false);
+  const [connectUserId, setConnectUserId] = useState('');
   const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
   useHardLoadingTimeout(setIsLoadingOrg);
   const [userRole, setUserRole] = useState<string>("recruiter");
@@ -71,11 +76,11 @@ export default function B2BDashboard() {
 
   const loadOrgData = async () => {
     setIsLoadingOrg(true);
+    setNeedsOrg(false);
+    setOrgLoadFailed(false);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { navigate("/auth"); return; }
-
-      console.log('[Auth Check]', { component: 'B2BDashboard', userId: user.id, email: user.email });
 
       const { data: rawProfile } = await fetchProfileByAuthId<{
         org_id?: string | null;
@@ -112,10 +117,16 @@ export default function B2BDashboard() {
       setUserRole(profile.org_role ?? "recruiter");
 
       // ── Load org details ─────────────────────────────────────────────────────
-      // Sentinel path: superadmin with no real org, OR B2B user whose org hasn't
-      // been provisioned yet — populate from constants and try to find a real org.
+      // Sentinel path: the owner account with no real organization.
+      // The placeholder organization is for the owner account only. A paying B2B user without an organization
+      // gets the connect screen instead of invented seat and usage numbers.
       const useSentinel = profile.org_id === SUPERADMIN_ORG.id ||
-        (!profile.org_id && (adminUnlock || hasB2BAccess));
+        (!profile.org_id && adminUnlock);
+      if (!profile.org_id && !adminUnlock) {
+        setNeedsOrg(true);
+        setConnectUserId(user.id);
+        return;
+      }
 
       if (useSentinel) {
         setOrg({
@@ -166,6 +177,7 @@ export default function B2BDashboard() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error('[SOVEREIGN_ERR] B2BDashboard.loadOrgData:', msg);
+      setOrgLoadFailed(true);
       toast.error("Failed to load organization data");
     } finally {
       setIsLoadingOrg(false);
@@ -209,7 +221,31 @@ export default function B2BDashboard() {
     );
   }
 
-  if (!org) return null;
+  if (needsOrg) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100" data-testid="b2b-needs-org">
+        <OrganizationConnect
+          userId={connectUserId}
+          canCreate={hasB2BAccess}
+          onConnected={() => void loadOrgData()}
+          onUpgrade={() => navigate('/settings/billing')}
+          onBack={() => navigate('/dashboard')}
+        />
+      </div>
+    );
+  }
+
+  if (!org) {
+    // Never a blank page: say what happened and let the user retry.
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center" data-testid="b2b-load-error">
+        <div className="text-center space-y-3">
+          <p className="text-slate-300">{orgLoadFailed ? 'The organization could not be loaded.' : 'No organization is available.'}</p>
+          <button type="button" className="rounded-md border border-slate-600 px-4 py-2 text-sm text-slate-200" onClick={() => void loadOrgData()}>Try again</button>
+        </div>
+      </div>
+    );
+  }
 
   const evalUsagePct = Math.min(100, (org.cv_evaluations_used / org.cv_evaluations_limit) * 100);
 
@@ -393,6 +429,13 @@ export default function B2BDashboard() {
                     <Zap className="w-3.5 h-3.5 mr-1.5" />
                     ATS Screening
                   </TabsTrigger>
+                  <TabsTrigger
+                    value="shared"
+                    className="data-[state=active]:border-b-2 data-[state=active]:border-violet-500 data-[state=active]:text-violet-400 data-[state=active]:bg-transparent rounded-none h-10 text-slate-400 text-sm px-4"
+                  >
+                    <Users className="w-3.5 h-3.5 mr-1.5" />
+                    Team batches
+                  </TabsTrigger>
                 </TabsList>
               </div>
 
@@ -449,6 +492,10 @@ export default function B2BDashboard() {
 
               <TabsContent value="analytics" className="flex-1 p-5 m-0 overflow-y-auto">
                 <AnalyticsPanel candidates={candidates} jobTitle={selectedJob?.title} />
+              </TabsContent>
+
+              <TabsContent value="shared" className="flex-1 p-5 m-0 overflow-y-auto">
+                <SharedBatchResults />
               </TabsContent>
 
               <TabsContent value="screening" className="flex-1 p-5 m-0 overflow-y-auto">

@@ -71,8 +71,8 @@ export async function prepareAiExecution(
     const loaded = await loadEngineProfile(userId).catch(() => null);
     return {
       featureRank: OWNER_PRIVILEGES.plan_rank,
-      remaining: OWNER_PRIVILEGES.credits_remaining,
-      monthlyLimit: OWNER_PRIVILEGES.monthly_credit_limit,
+      remaining: loaded?.remaining ?? 0,
+      monthlyLimit: loaded?.monthlyLimit ?? 0,
       byokUnlocked: true,
       openaiKey: loaded?.openaiKey ?? null,
       paused: false,

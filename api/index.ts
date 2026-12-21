@@ -23,6 +23,7 @@ import extensionStatus from '../server/extension/status.js';
 import affiliateMe from '../server/affiliate/me.js';
 import affiliateTrack from '../server/affiliate/track.js';
 import seoStacks from '../server/seo/stacks.js';
+import orgInviteEmail from '../server/org/invite-email.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -50,6 +51,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/affiliate/me': affiliateMe,
   '/api/affiliate/track': affiliateTrack,
   '/api/seo/stacks': seoStacks,
+  '/api/org/invite-email': orgInviteEmail,
 };
 
 function decodePath(raw: string): string {

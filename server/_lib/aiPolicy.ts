@@ -1,4 +1,5 @@
 import type { RateLimitRule } from './rateLimit.js';
+import type { GuestKind } from './guestQuota.js';
 
 /**
  * Server-owned policy for every AI route. The client never chooses whether an
@@ -35,8 +36,11 @@ export type AiPolicy = {
   freeAllowanceKind: 'proposal' | 'cv' | null;
   /** Anonymous callers may use it, within the signed guest quota. */
   guestAllowed: boolean;
-  /** Counts against the guest quota when it succeeds. */
-  guestCounts: boolean;
+  /**
+   * The independent guest allowance (one CV, one proposal) that a success
+   * spends, or null when the operation creates neither a CV nor a proposal.
+   */
+  guestKind: GuestKind | null;
   /** Needs a verified B2B / enterprise entitlement. */
   requiresB2B: boolean;
   maxBodyBytes: number;
@@ -56,39 +60,42 @@ const MINUTE = 60_000;
 export const AI_POLICIES: Record<AiOperation, AiPolicy> = {
   proposal: {
     operation: 'proposal', credits: SERVER_COST_PER_ACTION, freeAllowanceKind: 'proposal',
-    guestAllowed: true, guestCounts: true, requiresB2B: false,
+    guestAllowed: true, guestKind: 'proposal', requiresB2B: false,
     maxBodyBytes: 96 * 1024, userRate: { limit: 20, windowMs: MINUTE },
   },
   cv: {
     operation: 'cv', credits: SERVER_COST_PER_ACTION, freeAllowanceKind: 'cv',
-    guestAllowed: true, guestCounts: true, requiresB2B: false,
+    guestAllowed: true, guestKind: 'cv', requiresB2B: false,
     maxBodyBytes: 128 * 1024, userRate: { limit: 20, windowMs: MINUTE },
   },
   optimize_proposal: {
     operation: 'optimize_proposal', credits: 0, freeAllowanceKind: null,
-    guestAllowed: true, guestCounts: true, requiresB2B: false,
+    guestAllowed: true, guestKind: null, requiresB2B: false,
     maxBodyBytes: 64 * 1024, userRate: { limit: 20, windowMs: MINUTE },
+    // Refining an existing proposal creates neither a CV nor a proposal, so it
+    // does not spend a guest allowance. It is bounded per address instead.
+    guestFreeDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
   },
   smart_match: {
     operation: 'smart_match', credits: 0, freeAllowanceKind: null,
-    guestAllowed: true, guestCounts: false, requiresB2B: false,
+    guestAllowed: true, guestKind: null, requiresB2B: false,
     maxBodyBytes: 64 * 1024, userRate: { limit: 30, windowMs: MINUTE },
     guestFreeDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
     nonProPlusDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
   },
   followup: {
     operation: 'followup', credits: 0, freeAllowanceKind: null,
-    guestAllowed: false, guestCounts: false, requiresB2B: false,
+    guestAllowed: false, guestKind: null, requiresB2B: false,
     maxBodyBytes: 64 * 1024, userRate: { limit: 20, windowMs: MINUTE },
   },
   parse_dom: {
     operation: 'parse_dom', credits: 0, freeAllowanceKind: null,
-    guestAllowed: true, guestCounts: true, requiresB2B: false,
+    guestAllowed: true, guestKind: 'proposal', requiresB2B: false,
     maxBodyBytes: 512 * 1024, userRate: { limit: 30, windowMs: MINUTE },
   },
   batch_evaluate: {
     operation: 'batch_evaluate', credits: 0, freeAllowanceKind: null,
-    guestAllowed: false, guestCounts: false, requiresB2B: true,
+    guestAllowed: false, guestKind: null, requiresB2B: true,
     maxBodyBytes: 768 * 1024, userRate: { limit: 6, windowMs: 10 * MINUTE },
   },
 };

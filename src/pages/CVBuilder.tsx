@@ -221,23 +221,21 @@ const CVBuilder = () => {
         path: '/cv-builder',
         cvText: generatedCV,
       });
-      if (!guestCanAct()) {
+      if (!guestCanAct('cv')) {
         openGuestGate({ kind: 'cv' });
         return;
       }
     }
 
     // ── Bypass-aware credit gate ────────────────────────────────────────────────
-    // Use session context values (not raw DB creditsBalance) so the 999999
-    // superadmin override is always respected. isByokUnlimited / hasBYOKAccess
-    // also skip Sovereign credit checks without touching local state.
+    // The balance is the real stored one. The owner / personal-key exemptions are flags (isCVSuperAdmin below),
+    // never a made-up large balance.
     const isCVSuperAdmin =
       effectiveUser?.email === OWNER_EMAIL ||
       appSession.user?.email === OWNER_EMAIL ||
-      appSession.isByokUnlimited ||
-      appSession.hasBYOKAccess;
+      appSession.isByokUnlimited;
     const usingFreeCv = !isGuest && !isCVSuperAdmin && freeCvsLeft > 0;
-    const effectiveCVBalance = isCVSuperAdmin ? 999999 : (appSession.remainingCredits > 0 ? appSession.remainingCredits : creditsBalance);
+    const effectiveCVBalance = appSession.remainingCredits > 0 ? appSession.remainingCredits : creditsBalance;
     if (!isGuest && !usingFreeCv) {
       const blocked = paywallFromSession({
         isOwner: isCVSuperAdmin,
@@ -337,7 +335,9 @@ const CVBuilder = () => {
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
+      // Guests are served by the server under their one free CV; only a signed-in
+      // caller needs a session.
+      if (!session && !isGuest) {
         toast.error(cv.errorLogin || 'Please log in');
         return;
       }
@@ -380,7 +380,7 @@ const CVBuilder = () => {
       }
       setGeneratedCV(cvText);
       if (isGuest) {
-        recordGuestAction();
+        recordGuestAction('cv');
         stashGuestDraft({ kind: 'cv', path: '/cv-builder', cvText });
       }
       // LocalStorage backup — user never loses content even if Supabase is down.
@@ -542,7 +542,7 @@ const CVBuilder = () => {
       <div className="min-h-screen bg-background pb-24 lg:pb-8">
         {!appSession.user && (
           <div className="border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-100">
-            Guest mode. {guestRemainingLabel()}.
+            Guest mode. {guestRemainingLabel('cv')}.
           </div>
         )}
         {/* Header */}
@@ -836,7 +836,7 @@ const CVBuilder = () => {
           </Button>
           {!appSession.user && (
             <div className="mt-2 flex justify-center">
-              <GuestRemainingBadge />
+              <GuestRemainingBadge kind="cv" />
             </div>
           )}
 

@@ -5,6 +5,12 @@
   "heldBundle": "production-bundle-held-for-owner.sql",
   "steps": [
     {
+      "id": "S0",
+      "file": "supabase/migration-drafts/20261218060000_production_baseline_catchup.sql",
+      "purpose": "Brings Production up to the baseline S1-S13 assume: missing profiles columns (incl. paddle_customer_id, paddle_subscription_id, byok_unlocked), proposals.share_token, billing/credit tables, the batch / share-link / client-decision tables with OWNER-ONLY RLS (no anonymous-open policy), purge_expired_job_cache() and expire_stale_b2b_trials(). Aborts first, with names and counts only, if B2B / organisation tables, has_role or pgvector are missing, or if existing data would violate the CHECK constraints S3 installs.",
+      "dataEffect": "Additive and idempotent. No DELETE / TRUNCATE / data UPDATE. A NOT NULL DEFAULT column that Production lacks gives existing rows its baseline default; defaults only apply to columns that do not exist yet. S1-S13 are unchanged."
+    },
+    {
       "id": "S1",
       "file": "supabase/migrations/20261218070000_billing_entitlement_security.sql",
       "purpose": "Signed-in users can no longer write plan / credit / billing columns; grant_single_pass service-role only; own-account-only credit RPCs.",
@@ -79,9 +85,27 @@
       "purpose": "Closes new AppSumo redemption at the table; registry of legitimate legacy lifetime holders seeded only from redeemed codes; trusted profiles.legacy_lifetime_tier; is_appsumo_lifetime_profile() answers from it. Replaces the superseded H1 (which revoked every holder).",
       "decision": "Owner decision 2026-12-20: disable new redemption, preserve existing legitimate lifetime entitlements, no revocation without an inventory.",
       "dataEffect": "Adds table appsumo_legacy_holders and column profiles.legacy_lifetime_tier; seeds from redeemed codes. Deletes and rewrites nothing else. Run appsumo-inventory.sql first."
+    },
+    {
+      "id": "S13",
+      "file": "supabase/migration-drafts/20261221020000_paddle_subscription_details.sql",
+      "purpose": "Persists the Paddle subscription price id, product id and scheduled change (action + date) on profiles: four nullable columns, a service-role-only writer that honours the Paddle version, and a trigger so browser roles cannot write them. Informational only; access is still decided by the subscription status.",
+      "dataEffect": "Adds four nullable columns to profiles and two functions plus one trigger. Existing rows get NULL until the next Paddle event for that account. Nothing is changed or deleted. The webhook skips the writer when it is not installed yet, so S13 may be applied before or after the code."
+    },
+    {
+      "id": "S14",
+      "file": "supabase/migration-drafts/20261221040000_credit_ledger_completeness.sql",
+      "purpose": "Makes the user-visible credit history complete and trustworthy: unit/idempotency_key/metadata columns on credit_transactions, an append-only ledger (no UPDATE/DELETE, no direct client writes), one signup bonus per account, ledger rows for every balance movement (AI spend and refund, monthly refill, subscription grants, Single Pass, billing refund and restore), an authorised manual adjustment function and a read-only reconciliation report. Also fixes handle_new_user so the 100-credit welcome bonus is granted in the spendable balance (it was recorded in the history as 100 but spendable as the column default 50).",
+      "dataEffect": "Adds columns, indexes, triggers and functions. No existing balance and no existing history row is changed, deleted or invented. The one-signup-bonus unique index is skipped with a WARNING (and the duplicate count) if duplicates already exist. Accounts whose stored balance differs from their history are listed by credit_ledger_reconciliation() and are never corrected automatically. Apply together with (or just before) the code release; S14 changes signup only for accounts created after it runs."
     }
   ],
-  "held": [],
+  "held": [
+    {
+      "id": "H2",
+      "file": "supabase/migration-drafts/20261221030000_organization_self_service.sql",
+      "reason": "Organization self-service (create organization, invitations, organization_members sync). Written after the PostgreSQL 17 rehearsal of S0-S13 and never executed against any database, so it is held out of the main bundle until it has been replayed on a clone."
+    }
+  ],
   "superseded": [
     {
       "id": "H1",

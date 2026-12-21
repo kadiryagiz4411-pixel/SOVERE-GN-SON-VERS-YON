@@ -1,5 +1,5 @@
 import { preflight, jsonNoStore } from '../_lib/cors.js';
-import { guestPeekHeaders, guestPublicFields, guestSuccessHeaders } from '../_lib/guestQuota.js';
+import { guestPeekHeaders, guestPublicFields, guestSuccessHeaders, type GuestKind } from '../_lib/guestQuota.js';
 import { runWithGate } from '../_lib/aiGate.js';
 import { AI_RESULT_META, templateFallbackMeta } from '../_lib/fallbackMeta.js';
 import { exposeApi } from '../_lib/http.js';
@@ -142,6 +142,16 @@ function listField(value: unknown): string[] {
   return [];
 }
 
+/**
+ * Which independent guest allowance a page analysis spends. A score-only call
+ * spends none. A candidate analysis is a CV evaluation; everything else produces
+ * a proposal.
+ */
+export function parseDomGuestKind(body: Record<string, unknown>): GuestKind | null {
+  if (body.scoreOnly) return null;
+  return body.analysisMode === 'candidate' ? 'cv' : 'proposal';
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   const method = String(req.method || 'GET').toUpperCase();
   if (method === 'OPTIONS' || req.headers.get('access-control-request-method')) {
@@ -163,7 +173,7 @@ async function handleRequest(req: Request): Promise<Response> {
   return runWithGate(req, {
     operation: 'parse_dom',
     manageGuestResponse: false,
-    countsAsGuestAction: (b) => !b.scoreOnly,
+    guestKind: parseDomGuestKind,
   }, async (ctx) => {
   try {
     const body = ctx.body as {
@@ -224,11 +234,11 @@ async function handleRequest(req: Request): Promise<Response> {
     const pageUrl      = String(body.pageUrl   || body.sourceUrl   || '').trim();
 
     const quota = ctx.quota;
-    const countsAsGuestAction = !body.scoreOnly;
-    const guestHeaders = countsAsGuestAction
-      ? guestSuccessHeaders(req, quota)
+    const spentKind = parseDomGuestKind(body as Record<string, unknown>);
+    const guestHeaders = spentKind
+      ? guestSuccessHeaders(req, quota, spentKind)
       : guestPeekHeaders(req, quota);
-    const guestFields = guestPublicFields(quota, countsAsGuestAction);
+    const guestFields = guestPublicFields(quota, spentKind);
 
     const uploadedForLanguage = String(body.uploadedText || '').trim();
     const sourceForLanguage = uploadedForLanguage || pageText;

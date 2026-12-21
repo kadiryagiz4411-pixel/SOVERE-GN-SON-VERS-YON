@@ -270,7 +270,8 @@ console.log(`  SECURITY DEFINER functions in public: ${defs.filter((d) => d.defi
 console.log('  anon-executable SECURITY DEFINER: ' + (anonDefiners.join(', ') || '(none)'));
 ok('anon can execute no SECURITY DEFINER function except the share-link RPCs', anonDefiners.every((n) => SHARE_PUBLIC.has(n)), anonDefiners.filter((n) => !SHARE_PUBLIC.has(n)).join(', '));
 const MONEY = ['ai_action_reserve', 'ai_action_settle', 'ai_action_refund_stale', 'set_subscription_state', 'apply_subscription_entitlements', 'revoke_paddle_purchase', 'restore_paddle_purchase',
-  'grant_single_pass', 'claim_pending_billing', 'add_b2b_credits', 'deduct_credits', 'consume_credit', 'redeem_appsumo_code', 'generate_appsumo_codes', 'sync_legacy_lifetime_tier'];
+  'grant_single_pass', 'claim_pending_billing', 'add_b2b_credits', 'deduct_credits', 'consume_credit', 'redeem_appsumo_code', 'generate_appsumo_codes', 'sync_legacy_lifetime_tier',
+  'record_paddle_subscription_details'];
 const moneyOpen = defs.filter((d) => MONEY.includes(d.proname) && (d.anon_x || d.auth_x)).map((d) => `${d.proname}(${d.args})`);
 ok('no credit / billing / AppSumo mutation function is executable by anon or authenticated', moneyOpen.length === 0, moneyOpen.join('; '));
 const unpinned = defs.filter((d) => d.definer && !d.pinned).map((d) => d.proname);
@@ -302,5 +303,71 @@ const t0 = await totals();
 for (const t of anonWrite) await as('anon', null, () => tryq(`DELETE FROM public."${t}"`));
 const t1b = await totals();
 ok('an anonymous DELETE on every anon-writable table removed nothing that matters', JSON.stringify(t0) === JSON.stringify(t1b), JSON.stringify(t1b));
+// ───────────────────────── Phase G: S13 subscription details ─────────────────────────
+section('G. S13: Paddle price id, product id and scheduled change');
+{
+  const cols = (await su(`SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='profiles' AND column_name LIKE 'paddle\\_%' ESCAPE '\\' ORDER BY 1`)).rows;
+  const colOf = (n) => cols.find((c) => c.column_name === n);
+  ok('S13 added the four columns with the right types, all nullable',
+    colOf('paddle_price_id')?.data_type === 'text' && colOf('paddle_product_id')?.data_type === 'text'
+    && colOf('paddle_scheduled_change_action')?.data_type === 'text' && colOf('paddle_scheduled_change_at')?.data_type === 'timestamp with time zone'
+    && ['paddle_price_id', 'paddle_product_id', 'paddle_scheduled_change_action', 'paddle_scheduled_change_at'].every((n) => colOf(n)?.is_nullable === 'YES'), JSON.stringify(cols.map((c) => c.column_name)));
+  ok('existing accounts got NULL in all four columns (no data invented)', (await su(`SELECT count(*)::int n FROM public.profiles WHERE user_id = ANY($1::uuid[])
+    AND (paddle_price_id IS NOT NULL OR paddle_product_id IS NOT NULL OR paddle_scheduled_change_action IS NOT NULL OR paddle_scheduled_change_at IS NOT NULL)`, [Object.values(U)])).rows[0].n === 0);
+
+  const rec = (id, subId, ver, price, product, action, at) => svc(() => tryq(`SELECT public.record_paddle_subscription_details($1::uuid,$2,$3::timestamptz,$4,$5,$6,$7::timestamptz) AS r`, [id, subId, ver, price, product, action, at]));
+  const h = await mkUser({ remaining_credits: 100 });
+  await su(`UPDATE public.profiles SET plan_type='pro', subscription_status='active', billing_period='monthly', paddle_subscription_id='sub_g13', paddle_subscription_version=$2 WHERE user_id=$1`, [h, V(10)]);
+  const before = await prof(h);
+
+  let r = await rec(h, 'sub_g13', V(10), 'pri_g13', 'pro_g13', null, null);
+  ok('service_role records price and product', r.ok && r.rows[0].r.result === 'recorded' && (await prof(h)).paddle_price_id === 'pri_g13' && (await prof(h)).paddle_product_id === 'pro_g13', JSON.stringify(r.rows?.[0]?.r ?? r.err));
+  r = await rec(h, 'sub_g13', V(11), 'pri_g13', 'pro_g13', 'cancel', '2027-01-01T00:00:00Z');
+  const p1 = await prof(h);
+  ok('a scheduled cancellation is stored with its date', r.ok && p1.paddle_scheduled_change_action === 'cancel' && +new Date(p1.paddle_scheduled_change_at) === Date.UTC(2027, 0, 1));
+  ok('recording a scheduled cancellation changes neither the status nor the credits nor the plan', p1.subscription_status === before.subscription_status && p1.remaining_credits === before.remaining_credits
+    && p1.plan_type === before.plan_type && p1.past_due_since === before.past_due_since && +new Date(p1.paddle_subscription_version) === +new Date(before.paddle_subscription_version));
+  const again = await rec(h, 'sub_g13', V(11), 'pri_g13', 'pro_g13', 'cancel', '2027-01-01T00:00:00Z');
+  const p3 = await prof(h);
+  ok('repeating the same call is harmless', again.ok && again.rows[0].r.result === 'recorded' && (() => { const q = (x) => JSON.stringify([x.paddle_price_id, x.paddle_product_id, x.paddle_scheduled_change_action, +new Date(x.paddle_scheduled_change_at), x.subscription_status, x.remaining_credits]); return q(p1) === q(p3); })());
+  r = await rec(h, 'sub_g13', V(5), 'pri_old', 'pro_old', null, null);
+  ok('an older snapshot is refused (stale) and changes nothing', r.ok && r.rows[0].r.result === 'stale' && (await prof(h)).paddle_price_id === 'pri_g13' && (await prof(h)).paddle_scheduled_change_action === 'cancel');
+  r = await rec(h, 'sub_other', V(12), 'pri_other', 'pro_other', null, null);
+  ok('a subscription the profile does not run on is refused and changes nothing', r.ok && r.rows[0].r.result === 'not_current_subscription' && (await prof(h)).paddle_price_id === 'pri_g13');
+  r = await rec(h, 'sub_g13', V(12), 'pri_g13', 'pro_g13', null, '2030-01-01T00:00:00Z');
+  const p2 = await prof(h);
+  ok('removing the schedule clears action and date (a stray date is never kept)', r.ok && p2.paddle_scheduled_change_action === null && p2.paddle_scheduled_change_at === null);
+  r = await rec(h, 'sub_g13', V(13), 'pri_g13', 'pro_g13', ' Pause ', '2027-02-01T00:00:00Z');
+  ok('the action is normalised (trim, lower case)', r.ok && (await prof(h)).paddle_scheduled_change_action === 'pause');
+  r = await rec(h, '', V(14), 'x', 'y', null, null);
+  ok('an empty subscription id is rejected', !r.ok && r.code === '22023', r.ok ? 'ALLOWED' : r.err);
+  r = await rec(uid(), 'sub_g13', V(14), 'x', 'y', null, null);
+  ok('an unknown user is rejected', !r.ok && r.code === 'P0002', r.ok ? 'ALLOWED' : r.err);
+
+  // browser roles
+  const stored = await prof(h);
+  const w1 = await as('authenticated', h, () => tryq(`UPDATE public.profiles SET paddle_price_id='pri_forged', paddle_product_id='pro_forged', paddle_scheduled_change_action=NULL, paddle_scheduled_change_at=NULL WHERE user_id=$1`, [h]));
+  const after1 = await prof(h);
+  ok('an end user cannot rewrite the four columns', after1.paddle_price_id === stored.paddle_price_id && after1.paddle_product_id === stored.paddle_product_id
+    && after1.paddle_scheduled_change_action === stored.paddle_scheduled_change_action, w1.ok ? 'silently ignored' : w1.err);
+  const harmlessS13 = await as('authenticated', h, () => tryq(`UPDATE public.profiles SET hourly_rate = 61 WHERE user_id=$1`, [h]));
+  ok('normal profile updates by the user still work and leave the four columns alone', harmlessS13.ok && Number((await prof(h)).hourly_rate) === 61 && (await prof(h)).paddle_price_id === stored.paddle_price_id);
+  for (const role of ['anon', 'authenticated']) {
+    const x = await as(role, role === 'anon' ? null : h, () => tryq(`SELECT public.record_paddle_subscription_details($1::uuid,'sub_g13',NULL,'pri_forged','pro_forged',NULL,NULL)`, [h]));
+    ok(`${role} cannot execute record_paddle_subscription_details`, !x.ok && /permission denied/i.test(x.err), x.ok ? 'ALLOWED' : x.err);
+  }
+  ok('the writer is SECURITY DEFINER with a pinned search_path and is closed to PUBLIC', (await su(`SELECT p.prosecdef d, (p.proconfig::text LIKE '%search_path%') pinned, has_function_privilege('service_role', p.oid, 'EXECUTE') s, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u
+    FROM pg_proc p WHERE p.proname='record_paddle_subscription_details'`)).rows.every((x) => x.d && x.pinned && x.s && !x.a && !x.u));
+  ok('the S13 guard trigger is installed', (await su(`SELECT count(*)::int n FROM pg_trigger WHERE tgname='yz_guard_paddle_subscription_details' AND NOT tgisinternal`)).rows[0].n === 1);
+
+  // concurrency: six parallel writers on separate connections serialise on the profile row lock (no error, no deadlock)
+  const cpool = []; for (let i = 0; i < 6; i++) cpool.push(await conn());
+  const vs = [V(30), V(50), V(40), V(60), V(35), V(55)];
+  const cres = await Promise.all(vs.map((v, i) => cpool[i].query(`SELECT public.record_paddle_subscription_details($1::uuid,'sub_g13',$2::timestamptz,$3,'pro_g13',NULL,NULL) AS r`, [h, v, 'pri_v' + v.slice(14, 16)]).then(() => true, () => false)));
+  ok('parallel writers do not error or deadlock, and the row ends with one writer\'s complete values', cres.every(Boolean)
+    && /^pri_v\d\d$/.test((await prof(h)).paddle_price_id) && (await prof(h)).paddle_scheduled_change_action === null);
+  for (const c of cpool) await c.end();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

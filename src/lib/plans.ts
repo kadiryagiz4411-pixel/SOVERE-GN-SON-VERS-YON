@@ -155,11 +155,11 @@ export const getCheckoutUrl = (
 };
 
 
-// App domain — prefer www while apex DNS is misconfigured away from Vercel.
+// App domain: the apex is the single canonical production origin (www redirects to it).
 export const APP_DOMAIN =
   (typeof import.meta !== 'undefined' &&
     String((import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_APP_URL || '').trim()) ||
-  'https://www.sovereignapp.pro';
+  'https://sovereignapp.pro';
 
 // Feature metadata for UI
 export interface FeatureMeta {

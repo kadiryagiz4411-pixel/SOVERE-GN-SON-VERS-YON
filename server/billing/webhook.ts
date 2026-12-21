@@ -22,8 +22,8 @@ import {
   paddleWebhookSecret,
   planFromMetadata,
   planFromPaddlePrice,
-  verifyPaddleSignature,
 } from '../_lib/paddle.js';
+import { unmarshalPaddleWebhook } from '../_lib/paddleWebhookVerify.js';
 import {
   adminUser,
   applySubscriptionPlan,
@@ -35,6 +35,7 @@ import {
   closePendingUpgrade,
   queuePendingUpgrade,
   recordBillingEvent,
+  recordSubscriptionDetails,
   restorePaddlePurchase,
   revokePaddlePurchase,
   setSubscriptionStatus,
@@ -110,6 +111,31 @@ async function resolveBuyer(opts: {
   return { userId: profile?.userId || userId, email };
 }
 
+/** price id, product id and scheduled change of the subscription, copied to the profile (migration S13; best effort). */
+async function mirrorDetails(
+  userId: string,
+  subscriptionId: string,
+  version: string,
+  sub: Record<string, unknown>,
+  priceId: string,
+): Promise<void> {
+  const items = Array.isArray(sub.items) ? sub.items : [];
+  const first = asRecord(items[0]);
+  const price = asRecord(first.price);
+  const scheduled = asRecord(sub.scheduled_change);
+  const action = String(scheduled.action || '').trim().toLowerCase();
+  await recordSubscriptionDetails({
+    userId,
+    subscriptionId,
+    version,
+    priceId: priceId || null,
+    productId: String(price.product_id || asRecord(first.product).id || '') || null,
+    scheduledAction: action || null,
+    // A resume is dated by resumes_at, a cancel or pause by effective_at.
+    scheduledAt: action ? String(scheduled.effective_at || scheduled.resumes_at || '') || null : null,
+  });
+}
+
 async function syncSubscription(subscriptionId: string): Promise<Outcome> {
   const sub = await fetchPaddleSubscription(subscriptionId);
   if (!sub) throw new FulfillmentError('subscription not found in Paddle');
@@ -171,6 +197,7 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
         ...buyer,
       };
     }
+    await mirrorDetails(buyer.userId, subscriptionId, version, sub, priceId);
     if (applied.paused) {
       // The user paused the account in the app; Paddle's active state does not lift that.
       return { action: 'local_pause_preserved', subscriptionStatus: 'paused', ...buyer };
@@ -195,6 +222,7 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
       version,
       agency: tier === 'B2B_ENTERPRISE',
     });
+    if (result === 'updated') await mirrorDetails(buyer.userId, subscriptionId, version, sub, priceId);
     // past_due starts the 7-day grace period; the database stamps profiles.past_due_since (once, never extended by a
     // repeated event) and access continues until then. A paid period (status active) clears it.
     return {
@@ -351,25 +379,24 @@ async function processEvent(type: string, data: Record<string, unknown>): Promis
     const subscriptionId = String(data.subscription_id || '');
     return subscriptionId ? syncSubscription(subscriptionId) : { ignored: 'checkout_payment_failed' };
   }
-  return { ignored: type };
+  // Verified but not one of ours: acknowledge so Paddle stops retrying, and write nothing at all.
+  return { ignored: type, unsupportedEvent: true };
 }
 
 async function handlePaddleWebhook(req: Request, rawBody: string): Promise<Response> {
   const secret = paddleWebhookSecret();
   const signature = req.headers.get('paddle-signature') || '';
-  if (!secret || !verifyPaddleSignature(rawBody, signature, secret)) {
-    return json({ error: 'Unauthorized' }, 401);
+  // Verified by the official SDK (paddle.webhooks.unmarshal) over the RAW text, before anything is parsed or processed.
+  // The signing secret is PADDLE_WEBHOOK_SECRET; the API key is not an input.
+  if (!secret || !signature) return json({ error: 'Unauthorized' }, 401);
+  const verified = await unmarshalPaddleWebhook(rawBody, secret, signature);
+  if ('reason' in verified) {
+    return verified.reason === 'invalid_json' ? json({ error: 'Invalid JSON' }, 400) : json({ error: 'Unauthorized' }, 401);
   }
+  const payload = verified.payload;
 
-  let payload: Record<string, unknown> = {};
-  try {
-    payload = JSON.parse(rawBody) as Record<string, unknown>;
-  } catch {
-    return json({ error: 'Invalid JSON' }, 400);
-  }
-
-  const type = String(payload.event_type || '');
-  const eventId = String(payload.event_id || '');
+  const type = verified.eventType;
+  const eventId = verified.eventId;
   if (!type || !eventId) return json({ error: 'Missing event_type or event_id' }, 400);
 
   try {
@@ -377,8 +404,9 @@ async function handlePaddleWebhook(req: Request, rawBody: string): Promise<Respo
       return json({ received: true, duplicate: true, eventId });
     }
     const outcome = await processEvent(type, asRecord(payload.data));
+    const { userId: _userId, email: _email, unsupportedEvent, ...summary } = outcome;
+    if (unsupportedEvent) return json({ received: true, event: type, eventId, ...summary });
     await recordBillingEvent({ provider: PROVIDER, eventId, eventType: type, userId: outcome.userId, email: outcome.email });
-    const { userId: _userId, email: _email, ...summary } = outcome;
     return json({ received: true, event: type, eventId, ...summary });
   } catch (err) {
     console.error('[paddle webhook] processing failed', type, eventId, err instanceof Error ? err.message : err);

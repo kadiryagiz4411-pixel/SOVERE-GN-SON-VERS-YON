@@ -3,6 +3,7 @@
 -- NOT APPLIED to any database. Rehearse on a Production clone first (supabase/production-release/README.md).
 -- Apply with:  psql "$PRODUCTION_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f <this file>
 --
+--   S0  supabase/migration-drafts/20261218060000_production_baseline_catchup.sql  sha256:53ad66b922ccbed8
 --   S1  supabase/migrations/20261218070000_billing_entitlement_security.sql  sha256:42ec7bb3f62710a4
 --   S2  supabase/migrations/20261218080000_phase21_rpc_appsumo_deactivation.sql  sha256:5effafeefebb020f
 --   S3  supabase/migrations/20261219090000_sandbox_billing_plan_compatibility.sql  sha256:72ae8a609966ace7
@@ -15,6 +16,506 @@
 --   S10  supabase/migration-drafts/20261220120000_paddle_state_integrity.sql  sha256:6d684773e54cb81f
 --   S11  supabase/migration-drafts/20261221000000_production_security_hardening.sql  sha256:1bf66840b4a9cdf9
 --   S12  supabase/migration-drafts/20261221010000_appsumo_close_redemption_preserve_holders.sql  sha256:5cf363d024ac7479
+--   S13  supabase/migration-drafts/20261221020000_paddle_subscription_details.sql  sha256:8965bc2a31af16bc
+--   S14  supabase/migration-drafts/20261221040000_credit_ledger_completeness.sql  sha256:079df12359c5e113
+
+-- ===== S0: supabase/migration-drafts/20261218060000_production_baseline_catchup.sql =====
+-- =============================================================================
+-- S0  Production baseline catch-up
+--
+-- NOT APPLIED to any database. Rehearse on a Production clone first
+-- (supabase/production-release/README.md).
+--
+-- Why this exists
+--   Production was provisioned from an older baseline than the Sandbox. The S1-S13 bundle was
+--   written against the Sandbox schema, so a static analysis of the bundle against the repo's
+--   original migrations found objects that S1-S13 read or alter but that Production does not
+--   necessarily have. This step runs FIRST and brings Production up to exactly the baseline S1-S13
+--   assume. It does not change what S1-S13 do, and S1-S13 stay byte-for-byte unchanged.
+--
+-- Safety properties (all are asserted by tests/migration-baseline.test.mjs)
+--   * Idempotent and additive: ADD COLUMN IF NOT EXISTS, CREATE TABLE only when the relation is
+--     missing, CREATE OR REPLACE only for functions that are missing. Re-running is a no-op.
+--   * No DELETE, no TRUNCATE, no DROP of any table/column/function. The only DROP statements are
+--     DROP POLICY IF EXISTS / DROP TRIGGER IF EXISTS for policies and triggers this file recreates.
+--   * No data rewrite. UPDATE statements: none. Columns added with a NOT NULL DEFAULT give EXISTING
+--     rows that default (PostgreSQL does this without rewriting user-set values); that only happens
+--     for a column Production does not have yet, and the defaults are the original baseline defaults.
+--   * No anonymous-open access. Every policy created here is TO authenticated and owner-scoped
+--     (auth.uid()) or admin-only; no policy names anon/public. The anonymous share-portal RPCs are
+--     created by S11, which is unchanged.
+--   * Fails fast. If a baseline object that cannot be safely recreated here (B2B / organisation
+--     tables, has_role, pgvector) is missing, or existing data would violate a CHECK constraint S3
+--     adds, this step aborts the whole single-transaction bundle BEFORE anything else changed, with
+--     names and counts only (no row data).
+--
+-- Dependencies satisfied for later steps
+--   S1  credit_transactions, pending_pass_grants, billing_events, pending_upgrades, trial_claims,
+--       profiles billing columns, has_role
+--   S3  profiles.b2b_subscription_status and friends exist; existing data pre-checked against the
+--       CHECK sets S3 installs (see section 7)
+--   S6/S7/S8  profiles.remaining_credits / credits_remaining / credits_balance, appsumo_monthly_quota
+--   S9  profiles.trial_ends_at / is_trial_active / has_used_trial, organisation + B2B tables
+--       (asserted), pgvector (asserted), expire_stale_b2b_trials(), purge_expired_job_cache()
+--   S10 profiles.paddle_customer_id, paddle_subscription_id, byok_unlocked, is_account_paused,
+--       subscription_status
+--   S11 proposals.share_token, share_links, client_decisions, batch_uploads, batch_candidates,
+--       batch_evaluations
+--   S12 profiles.appsumo_tier / appsumo_plan
+-- =============================================================================
+
+
+-- ── 1. Fail-fast assertions: baseline objects this step must NOT invent ─────────
+-- Reports object NAMES only.
+DO $$
+DECLARE
+  missing text[] := ARRAY[]::text[];
+  rel text;
+BEGIN
+  FOREACH rel IN ARRAY ARRAY[
+    'profiles', 'proposals',
+    'organizations', 'b2b_credit_ledger', 'b2b_credit_transactions',
+    'job_postings', 'candidate_evaluations', 'application_outcomes'
+  ] LOOP
+    IF to_regclass('public.' || rel) IS NULL THEN
+      missing := missing || ('table public.' || rel);
+    END IF;
+  END LOOP;
+
+  IF to_regprocedure('public.has_role(uuid, public.app_role)') IS NULL THEN
+    missing := array_append(missing, 'function public.has_role(uuid, app_role)');
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+    missing := array_append(missing, 'extension vector (pgvector)');
+  END IF;
+
+  IF cardinality(missing) > 0 THEN
+    RAISE EXCEPTION
+      'S0_BASELINE_MISSING: Production lacks baseline objects that S1-S13 depend on and that S0 will not invent: %. '
+      'Apply the reviewed repo baseline migrations that create them (supabase/migrations: freemium/B2B 20260809*, '
+      '20260814*, role/has_role 20260111*), then re-run the bundle.',
+      array_to_string(missing, ', ');
+  END IF;
+END $$;
+
+
+-- ── 2. profiles: every column S1-S13 read or write ──────────────────────────────
+-- Definitions are the original baseline ones (supabase/migrations/20260401..., 20260818..., 20260916...,
+-- 20261216_paddle_billing_columns.sql, 202611140001...). CHECK constraints are intentionally NOT added
+-- here: S3 installs the final, reviewed CHECK set for plan_type / subscription_tier /
+-- subscription_status / b2b_subscription_status.
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS credits_balance           integer     NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS billing_period            text,
+  ADD COLUMN IF NOT EXISTS monthly_credit_limit      integer     NOT NULL DEFAULT 50,
+  ADD COLUMN IF NOT EXISTS remaining_credits         integer     NOT NULL DEFAULT 50,
+  ADD COLUMN IF NOT EXISTS credit_reset_date         timestamptz DEFAULT (now() + interval '30 days'),
+  ADD COLUMN IF NOT EXISTS credits_remaining         integer,
+  ADD COLUMN IF NOT EXISTS credits_reset_at          timestamptz,
+  ADD COLUMN IF NOT EXISTS plan_type                 text        NOT NULL DEFAULT 'FREE',
+  ADD COLUMN IF NOT EXISTS subscription_tier         text        NOT NULL DEFAULT 'free',
+  ADD COLUMN IF NOT EXISTS subscription_status       text        NOT NULL DEFAULT 'active',
+  ADD COLUMN IF NOT EXISTS subscription_paused_at    timestamptz,
+  ADD COLUMN IF NOT EXISTS subscription_pause_until  timestamptz,
+  ADD COLUMN IF NOT EXISTS is_account_paused         boolean     NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS appsumo_tier              integer     NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS appsumo_plan              text        NOT NULL DEFAULT 'none',
+  ADD COLUMN IF NOT EXISTS appsumo_codes_count       integer     NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS byok_unlocked             boolean     NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS custom_openai_key         text,
+  ADD COLUMN IF NOT EXISTS encrypted_openai_key      text,
+  ADD COLUMN IF NOT EXISTS trial_started_at          timestamptz,
+  ADD COLUMN IF NOT EXISTS trial_claimed             boolean              DEFAULT false,
+  ADD COLUMN IF NOT EXISTS trial_ends_at             timestamptz,
+  ADD COLUMN IF NOT EXISTS is_trial_active           boolean     NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS has_used_trial            boolean     NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS b2b_subscription_status   text        NOT NULL DEFAULT 'none',
+  ADD COLUMN IF NOT EXISTS free_proposals_left       integer     NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS free_cvs_left             integer     NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS single_pass_credits       integer     NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS paddle_customer_id        text,
+  ADD COLUMN IF NOT EXISTS paddle_subscription_id    text,
+  ADD COLUMN IF NOT EXISTS paddle_transaction_id     text,
+  ADD COLUMN IF NOT EXISTS org_id                    uuid REFERENCES public.organizations(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS org_role                  text        NOT NULL DEFAULT 'user'
+                                                      CHECK (org_role IN ('user', 'org_admin', 'super_admin'));
+
+-- proposals.share_token (S11 get_shared_proposal reads it). Original: TEXT UNIQUE.
+ALTER TABLE public.proposals
+  ADD COLUMN IF NOT EXISTS share_token text;
+CREATE UNIQUE INDEX IF NOT EXISTS proposals_share_token_baseline_uidx
+  ON public.proposals (share_token) WHERE share_token IS NOT NULL;
+
+
+-- ── 3. Helper functions created only when missing ───────────────────────────────
+DO $$
+BEGIN
+  IF to_regprocedure('public.set_updated_at()') IS NULL THEN
+    EXECUTE $f$
+      CREATE FUNCTION public.set_updated_at()
+      RETURNS trigger LANGUAGE plpgsql AS $b$
+      BEGIN NEW.updated_at = NOW(); RETURN NEW; END;
+      $b$
+    $f$;
+  END IF;
+
+  -- Pure lookup used by the credit reset functions in S5-S8 (original: 202610220001).
+  IF to_regprocedure('public.appsumo_monthly_quota(integer, text)') IS NULL THEN
+    EXECUTE $f$
+      CREATE FUNCTION public.appsumo_monthly_quota(p_tier integer, p_plan text)
+      RETURNS integer LANGUAGE plpgsql IMMUTABLE AS $b$
+      DECLARE
+        v_plan text := lower(coalesce(p_plan, ''));
+      BEGIN
+        IF coalesce(p_tier, 0) >= 3
+           OR v_plan IN ('tier_3', 'tier3', 'appsumo_tier3', 'appsumo_b2b', 'b2b_tier') THEN
+          RETURN 1000;
+        END IF;
+        IF coalesce(p_tier, 0) >= 2
+           OR v_plan IN ('tier_2', 'tier2', 'appsumo_tier2') THEN
+          RETURN 200;
+        END IF;
+        IF coalesce(p_tier, 0) >= 1
+           OR v_plan IN ('tier_1', 'tier1', 'appsumo_tier1') THEN
+          RETURN 50;
+        END IF;
+        RETURN 0;
+      END;
+      $b$
+    $f$;
+  END IF;
+END $$;
+
+
+-- ── 4. Billing / credit tables (S1, S4, S10) created only when missing ──────────
+-- When a table already exists nothing is touched. When S0 creates one, RLS is enabled and the only
+-- client-facing policies are owner-scoped reads; all writes go through the service role / SECURITY
+-- DEFINER RPCs (the original "users may insert their own ledger row" policy is deliberately NOT
+-- recreated: it would let a user forge ledger entries).
+DO $$
+BEGIN
+  IF to_regclass('public.pending_upgrades') IS NULL THEN
+    CREATE TABLE public.pending_upgrades (
+      id           uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+      email        text NOT NULL,
+      plan         text NOT NULL CHECK (plan IN ('pro', 'elite')),
+      sale_id      text,
+      gumroad_data jsonb,
+      processed    boolean DEFAULT false,
+      created_at   timestamptz NOT NULL DEFAULT now(),
+      processed_at timestamptz
+    );
+    CREATE INDEX idx_pending_upgrades_email     ON public.pending_upgrades (email);
+    CREATE INDEX idx_pending_upgrades_processed ON public.pending_upgrades (processed);
+    ALTER TABLE public.pending_upgrades ENABLE ROW LEVEL SECURITY;
+    -- Backend-only: no client policy.
+  END IF;
+
+  IF to_regclass('public.credit_transactions') IS NULL THEN
+    CREATE TABLE public.credit_transactions (
+      id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id          uuid NOT NULL,
+      amount           integer NOT NULL,
+      balance_after    integer NOT NULL,
+      transaction_type text NOT NULL,
+      reference_type   text,
+      reference_id     text,
+      description      text,
+      created_at       timestamptz NOT NULL DEFAULT now()
+    );
+    ALTER TABLE public.credit_transactions ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "Users can view their own credit transactions"
+      ON public.credit_transactions FOR SELECT TO authenticated
+      USING (auth.uid() = user_id);
+    CREATE POLICY "Admins can view all credit transactions"
+      ON public.credit_transactions FOR SELECT TO authenticated
+      USING (public.has_role(auth.uid(), 'admin'));
+  END IF;
+
+  IF to_regclass('public.billing_events') IS NULL THEN
+    CREATE TABLE public.billing_events (
+      id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      provider   text NOT NULL,
+      event_id   text NOT NULL,
+      event_type text NOT NULL,
+      user_id    uuid,
+      email      text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (provider, event_id)
+    );
+    ALTER TABLE public.billing_events ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT, INSERT ON public.billing_events TO service_role;
+  END IF;
+
+  IF to_regclass('public.pending_pass_grants') IS NULL THEN
+    CREATE TABLE public.pending_pass_grants (
+      id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      email      text NOT NULL,
+      event_id   text NOT NULL,
+      provider   text NOT NULL,
+      credits    integer NOT NULL DEFAULT 1,
+      claimed_at timestamptz,
+      claimed_by uuid,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (provider, event_id)
+    );
+    CREATE INDEX pending_pass_grants_email_idx
+      ON public.pending_pass_grants (lower(email)) WHERE claimed_at IS NULL;
+    ALTER TABLE public.pending_pass_grants ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT, INSERT, UPDATE ON public.pending_pass_grants TO service_role;
+  END IF;
+
+  IF to_regclass('public.trial_claims') IS NULL THEN
+    CREATE TABLE public.trial_claims (
+      id         uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+      user_id    uuid NOT NULL,
+      claimed_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL
+    );
+    ALTER TABLE public.trial_claims ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "Users can view their own trial claims"
+      ON public.trial_claims FOR SELECT TO authenticated
+      USING (auth.uid() = user_id);
+    -- Claims are written by the SECURITY DEFINER trial RPCs, not directly by the browser.
+  END IF;
+END $$;
+
+
+-- ── 5. Batch evaluation + live client share tables (S11) ────────────────────────
+-- Original definitions: 20261007_batch_evaluations.sql and 20261010_sovereign_core.sql.
+-- The original sovereign_core policies on share_links / client_decisions / batch_* were
+-- anonymous-open (USING (true)); those are NOT recreated. Access is owner-only. Anonymous visitors
+-- reach shared data exclusively through the passcode-checked SECURITY DEFINER RPCs that S11 creates.
+CREATE TABLE IF NOT EXISTS public.batch_uploads (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  file_name        text NOT NULL,
+  file_type        text NOT NULL,
+  total_candidates integer DEFAULT 0,
+  status           text DEFAULT 'processing'
+                   CHECK (status IN ('processing', 'parsing', 'evaluating', 'completed', 'failed')),
+  job_context      text,
+  error_message    text,
+  created_at       timestamptz DEFAULT now(),
+  updated_at       timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.batch_candidates (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  batch_id         uuid REFERENCES public.batch_uploads(id) ON DELETE CASCADE,
+  full_name        text NOT NULL DEFAULT 'Unknown Candidate',
+  title            text,
+  email            text,
+  location         text,
+  experience_years integer DEFAULT 0,
+  photo_url        text,
+  summary          text,
+  skills           text[] DEFAULT '{}',
+  education        text,
+  work_history     jsonb DEFAULT '[]',
+  raw_data         jsonb DEFAULT '{}',
+  created_at       timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.batch_evaluations (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  candidate_id       uuid REFERENCES public.batch_candidates(id) ON DELETE CASCADE,
+  batch_id           uuid REFERENCES public.batch_uploads(id) ON DELETE CASCADE,
+  overall_score      integer CHECK (overall_score BETWEEN 0 AND 100),
+  rank_position      integer NOT NULL DEFAULT 0,
+  why_this_candidate text NOT NULL DEFAULT '',
+  key_strengths      text[] DEFAULT '{}',
+  missing_skills     text[] DEFAULT '{}',
+  recommendation     text CHECK (recommendation IN ('Top Pick', 'Strong Fit', 'Moderate Fit', 'Not Recommended')),
+  created_at         timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.share_links (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  batch_id   uuid REFERENCES public.batch_uploads(id) ON DELETE CASCADE,
+  user_id    uuid REFERENCES auth.users(id) ON DELETE CASCADE,
+  share_code text UNIQUE NOT NULL,
+  passcode   text,
+  title      text,
+  is_active  boolean DEFAULT true,
+  created_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.client_decisions (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  share_id     uuid REFERENCES public.share_links(id) ON DELETE CASCADE,
+  candidate_id uuid REFERENCES public.batch_candidates(id) ON DELETE CASCADE,
+  status       text CHECK (status IN ('APPROVED', 'REJECTED', 'PENDING')) DEFAULT 'PENDING',
+  feedback     text,
+  updated_at   timestamptz DEFAULT now(),
+  UNIQUE (share_id, candidate_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_batch_uploads_user_id   ON public.batch_uploads (user_id);
+CREATE INDEX IF NOT EXISTS idx_batch_candidates_batch  ON public.batch_candidates (batch_id);
+CREATE INDEX IF NOT EXISTS idx_batch_evaluations_batch ON public.batch_evaluations (batch_id);
+CREATE INDEX IF NOT EXISTS idx_batch_evaluations_cand  ON public.batch_evaluations (candidate_id);
+CREATE INDEX IF NOT EXISTS idx_share_links_user_id     ON public.share_links (user_id);
+CREATE INDEX IF NOT EXISTS idx_client_decisions_share  ON public.client_decisions (share_id);
+
+ALTER TABLE public.batch_uploads     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.batch_candidates  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.batch_evaluations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.share_links       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.client_decisions  ENABLE ROW LEVEL SECURITY;
+
+-- Owner-only policies. USING + WITH CHECK, so an owner cannot write a row that points at someone else's batch.
+DROP POLICY IF EXISTS "Users access own batch uploads" ON public.batch_uploads;
+CREATE POLICY "Users access own batch uploads"
+  ON public.batch_uploads FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users access own batch candidates" ON public.batch_candidates;
+CREATE POLICY "Users access own batch candidates"
+  ON public.batch_candidates FOR ALL TO authenticated
+  USING (batch_id IN (SELECT id FROM public.batch_uploads WHERE user_id = auth.uid()))
+  WITH CHECK (batch_id IN (SELECT id FROM public.batch_uploads WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "Users access own batch evaluations" ON public.batch_evaluations;
+CREATE POLICY "Users access own batch evaluations"
+  ON public.batch_evaluations FOR ALL TO authenticated
+  USING (batch_id IN (SELECT id FROM public.batch_uploads WHERE user_id = auth.uid()))
+  WITH CHECK (batch_id IN (SELECT id FROM public.batch_uploads WHERE user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "Users manage own share links" ON public.share_links;
+CREATE POLICY "Users manage own share links"
+  ON public.share_links FOR ALL TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+-- client_decisions: the owner-read policy ("Owners read client decisions") is created by S11 against this
+-- table. Decisions are written only through submit_client_decision (S11); no direct client write policy.
+
+DROP TRIGGER IF EXISTS trg_batch_uploads_updated_at ON public.batch_uploads;
+CREATE TRIGGER trg_batch_uploads_updated_at
+  BEFORE UPDATE ON public.batch_uploads
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Anonymous visitors never touch these tables directly: RLS is on and no policy above (or in S11) names anon,
+-- so an anonymous SELECT returns zero rows. (Table privileges are deliberately left as Supabase set them, so
+-- postcheck.sql's "anon sees no ..." behavioural check keeps returning 0 rows instead of a permission error.)
+
+
+-- ── 6. Job cache + B2B trial expiry: objects S9 grants / revokes on ──────────────
+-- S9 runs GRANT/REVOKE ... ON FUNCTION expire_stale_b2b_trials() and purge_expired_job_cache(), which
+-- raise "function does not exist" when the function is missing. Create them only if missing, with the
+-- original bodies (20260818_appsumo_credits.sql, 202610280003_fix_trial_columns_and_b2b_functions.sql).
+-- job_analysis_cache keeps the original authenticated-only read; it is not readable by anon.
+DO $$
+BEGIN
+  IF to_regclass('public.job_analysis_cache') IS NULL THEN
+    CREATE TABLE public.job_analysis_cache (
+      id            uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+      content_hash  text NOT NULL UNIQUE,
+      job_url       text DEFAULT NULL,
+      raw_snippet   text NOT NULL,
+      stage1_result jsonb NOT NULL,
+      model_used    text NOT NULL DEFAULT 'gpt-4o-mini',
+      tokens_used   integer DEFAULT NULL,
+      hit_count     integer NOT NULL DEFAULT 1,
+      created_at    timestamptz NOT NULL DEFAULT now(),
+      expires_at    timestamptz NOT NULL DEFAULT (now() + INTERVAL '7 days')
+    );
+    ALTER TABLE public.job_analysis_cache ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY "Authenticated users can read cache"
+      ON public.job_analysis_cache FOR SELECT TO authenticated USING (true);
+    CREATE INDEX idx_job_cache_expires ON public.job_analysis_cache (expires_at);
+  END IF;
+
+  IF to_regprocedure('public.purge_expired_job_cache()') IS NULL THEN
+    EXECUTE $f$
+      CREATE FUNCTION public.purge_expired_job_cache()
+      RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS $b$
+        DELETE FROM public.job_analysis_cache WHERE expires_at < now();
+      $b$
+    $f$;
+  END IF;
+
+  IF to_regprocedure('public.expire_stale_b2b_trials()') IS NULL THEN
+    EXECUTE $f$
+      CREATE FUNCTION public.expire_stale_b2b_trials()
+      RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $b$
+      BEGIN
+        UPDATE public.profiles
+        SET
+          is_trial_active = false,
+          b2b_subscription_status = CASE
+            WHEN b2b_subscription_status = 'active'   THEN 'active'
+            WHEN b2b_subscription_status = 'past_due' THEN 'past_due'
+            ELSE 'canceled'
+          END,
+          updated_at = now()
+        WHERE is_trial_active = true
+          AND trial_ends_at IS NOT NULL
+          AND trial_ends_at < now()
+          AND COALESCE(b2b_subscription_status, 'none') <> 'active';
+      END;
+      $b$
+    $f$;
+  END IF;
+END $$;
+
+
+-- ── 7. S3 data pre-check (read-only; never rewrites data) ───────────────────────
+-- S3 replaces five CHECK constraints with the sets below. If any existing row holds a value outside
+-- its set, ADD CONSTRAINT in S3 would fail mid-bundle. Detect that here, before anything else, and
+-- abort the whole transaction with value + row COUNT (plan/status labels only, no user data).
+-- Fix by reviewing the rows with supabase/production-release/s3-constraint-diagnostics.sql and
+-- deciding explicitly; this migration never deletes or rewrites them.
+DO $$
+DECLARE
+  r record;
+  report text := '';
+BEGIN
+  FOR r IN
+    SELECT 'profiles.plan_type' AS col, plan_type AS val, count(*) AS n
+      FROM public.profiles
+     WHERE plan_type IS NOT NULL
+       AND plan_type NOT IN ('FREE', 'PRO_MONTHLY', 'B2B_ENTERPRISE', 'free', 'single_pass', 'standard', 'pro', 'elite')
+     GROUP BY plan_type
+    UNION ALL
+    SELECT 'profiles.subscription_tier', subscription_tier, count(*)
+      FROM public.profiles
+     WHERE subscription_tier IS NOT NULL
+       AND subscription_tier NOT IN ('free', 'appsumo_tier1', 'appsumo_tier2', 'appsumo_b2b', 'pro_monthly',
+                                     'enterprise', 'standard', 'pro', 'elite')
+     GROUP BY subscription_tier
+    UNION ALL
+    SELECT 'profiles.subscription_status', subscription_status, count(*)
+      FROM public.profiles
+     WHERE subscription_status IS NOT NULL
+       AND subscription_status NOT IN ('active', 'paused', 'canceled', 'trialing', 'past_due')
+     GROUP BY subscription_status
+    UNION ALL
+    SELECT 'profiles.b2b_subscription_status', b2b_subscription_status, count(*)
+      FROM public.profiles
+     WHERE b2b_subscription_status IS NOT NULL
+       AND b2b_subscription_status NOT IN ('none', 'trialing', 'active', 'past_due', 'paused', 'canceled')
+     GROUP BY b2b_subscription_status
+    UNION ALL
+    SELECT 'pending_upgrades.plan', plan, count(*)
+      FROM public.pending_upgrades
+     WHERE plan IS NOT NULL
+       AND plan NOT IN ('pro', 'elite', 'single_pass', 'standard', 'B2B_ENTERPRISE')
+     GROUP BY plan
+  LOOP
+    report := report || format('%s = %L (%s rows); ', r.col, r.val, r.n);
+  END LOOP;
+
+  IF report <> '' THEN
+    RAISE EXCEPTION
+      'S0_S3_DATA_CONFLICT: existing values would violate the CHECK constraints S3 installs: %'
+      'Nothing was changed. Review with supabase/production-release/s3-constraint-diagnostics.sql and decide explicitly.',
+      report;
+  END IF;
+END $$;
 
 -- ===== S1: supabase/migrations/20261218070000_billing_entitlement_security.sql =====
 -- Billing entitlement security (required before Paddle production).
@@ -4098,3 +4599,596 @@ $$;
 --   SELECT tier, count(*) FROM public.appsumo_legacy_holders GROUP BY tier ORDER BY tier;
 --   SELECT count(*) FROM public.profiles WHERE legacy_lifetime_tier >= 1;       -- equals the registry size
 --   UPDATE public.appsumo_codes SET is_redeemed = true WHERE false;             -- harmless; any real new redemption raises APPSUMO_REDEMPTION_CLOSED
+
+-- ===== S13: supabase/migration-drafts/20261221020000_paddle_subscription_details.sql =====
+-- DRAFT (NOT APPLIED to any database). Rehearse on a Production clone first (supabase/production-release/README.md).
+-- Order: after 20261221010000_appsumo_close_redemption_preserve_holders.sql (S12). Do not apply to Production without review.
+--
+-- S13: persist what Paddle says about a subscription's price and its scheduled change.
+--
+--   profiles.paddle_price_id                  Paddle price id of the subscription item (pri_...)
+--   profiles.paddle_product_id                Paddle product id of that item (pro_...)
+--   profiles.paddle_scheduled_change_action   'cancel' | 'pause' | 'resume' while Paddle has a change scheduled, else NULL
+--   profiles.paddle_scheduled_change_at       when that change takes effect, else NULL
+--
+-- Existing conventions are followed: Paddle mirror columns already live on public.profiles (paddle_customer_id,
+-- paddle_subscription_id, paddle_subscription_status, paddle_subscription_version), the write goes through a
+-- service-role-only SECURITY DEFINER function that locks the profile row and honours the Paddle version, and browser
+-- roles cannot write the columns (a trigger, the same pattern as yz_guard_legacy_lifetime_tier in S12).
+--
+-- These columns are INFORMATION ONLY. Access and credits are still decided by subscription_status, the plan columns and
+-- the 7-day past_due rule. A scheduled cancellation or pause never revokes access by itself: Paddle keeps the status
+-- 'active' until the change actually happens, and nothing here changes the status.
+--
+-- Additive only: no existing column, row, balance, subscription or AppSumo record is changed. Existing rows get NULL until
+-- the next Paddle subscription event for that account refreshes them.
+--
+-- Rollback (manual, only if ever needed; nothing depends on these objects except the webhook, which skips a missing function):
+--   DROP TRIGGER IF EXISTS yz_guard_paddle_subscription_details ON public.profiles;
+--   DROP FUNCTION IF EXISTS public.guard_paddle_subscription_details();
+--   DROP FUNCTION IF EXISTS public.record_paddle_subscription_details(uuid, text, timestamptz, text, text, text, timestamptz);
+--   ALTER TABLE public.profiles DROP COLUMN IF EXISTS paddle_price_id, DROP COLUMN IF EXISTS paddle_product_id,
+--     DROP COLUMN IF EXISTS paddle_scheduled_change_action, DROP COLUMN IF EXISTS paddle_scheduled_change_at;
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS paddle_price_id                text,
+  ADD COLUMN IF NOT EXISTS paddle_product_id              text,
+  ADD COLUMN IF NOT EXISTS paddle_scheduled_change_action text,
+  ADD COLUMN IF NOT EXISTS paddle_scheduled_change_at     timestamptz;
+
+-- End users can never write these columns (INSERT starts them empty, UPDATE keeps the stored values).
+CREATE OR REPLACE FUNCTION public.guard_paddle_subscription_details()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  -- Same end-user test as guard_profile_entitlements and guard_legacy_lifetime_tier.
+  IF current_user IN ('anon', 'authenticated') THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.paddle_price_id := NULL;
+      NEW.paddle_product_id := NULL;
+      NEW.paddle_scheduled_change_action := NULL;
+      NEW.paddle_scheduled_change_at := NULL;
+    ELSE
+      NEW.paddle_price_id := OLD.paddle_price_id;
+      NEW.paddle_product_id := OLD.paddle_product_id;
+      NEW.paddle_scheduled_change_action := OLD.paddle_scheduled_change_action;
+      NEW.paddle_scheduled_change_at := OLD.paddle_scheduled_change_at;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.guard_paddle_subscription_details() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS yz_guard_paddle_subscription_details ON public.profiles;
+CREATE TRIGGER yz_guard_paddle_subscription_details
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.guard_paddle_subscription_details();
+
+-- Service-role only. Writes the four columns for the subscription the profile CURRENTLY runs on, and only if the Paddle
+-- snapshot is not older than the stored one (same ordering rule as apply_subscription_entitlements / set_subscription_state).
+-- Repeating the same call is harmless.
+CREATE OR REPLACE FUNCTION public.record_paddle_subscription_details(
+  user_id_input            uuid,
+  subscription_id_input    text,
+  version_input            timestamptz DEFAULT NULL,
+  price_id_input           text DEFAULT NULL,
+  product_id_input         text DEFAULT NULL,
+  scheduled_action_input   text DEFAULT NULL,
+  scheduled_at_input       timestamptz DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_row    public.profiles%ROWTYPE;
+  v_action text := lower(btrim(COALESCE(scheduled_action_input, '')));
+BEGIN
+  IF user_id_input IS NULL OR COALESCE(subscription_id_input, '') = '' THEN
+    RAISE EXCEPTION 'INVALID_ARGUMENTS' USING ERRCODE = '22023';
+  END IF;
+  IF public.billing_request_is_end_user() THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+
+  v_row := public.billing_lock_profile(user_id_input);
+  IF v_row.id IS NULL THEN
+    RAISE EXCEPTION 'PROFILE_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Only the subscription this profile runs on may write; a late event for a replaced subscription is ignored.
+  IF v_row.paddle_subscription_id IS DISTINCT FROM subscription_id_input THEN
+    RETURN jsonb_build_object('result', 'not_current_subscription');
+  END IF;
+
+  IF version_input IS NOT NULL
+     AND v_row.paddle_subscription_version IS NOT NULL
+     AND version_input < v_row.paddle_subscription_version THEN
+    RETURN jsonb_build_object('result', 'stale');
+  END IF;
+
+  UPDATE public.profiles
+  SET
+    paddle_price_id                = NULLIF(btrim(COALESCE(price_id_input, '')), ''),
+    paddle_product_id              = NULLIF(btrim(COALESCE(product_id_input, '')), ''),
+    paddle_scheduled_change_action = NULLIF(v_action, ''),
+    paddle_scheduled_change_at     = CASE WHEN v_action = '' THEN NULL ELSE scheduled_at_input END
+  WHERE id = v_row.id;
+
+  RETURN jsonb_build_object('result', 'recorded');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_paddle_subscription_details(uuid, text, timestamptz, text, text, text, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_paddle_subscription_details(uuid, text, timestamptz, text, text, text, timestamptz) TO service_role;
+
+-- ===== S14: supabase/migration-drafts/20261221040000_credit_ledger_completeness.sql =====
+-- ============================================================================
+-- DRAFT (production bundle step S14). NOT APPLIED to any database.
+--
+-- Why: the customer-facing credit history (public.credit_transactions) only ever received the signup bonus and the rows
+-- written by apply_credit_change / consume_credit. The paths that really move balances (AI reservation and refund, the
+-- monthly refill, Paddle subscription and Single Pass grants, refunds) changed the profile columns without a ledger row.
+-- The history therefore showed "Welcome bonus +100, balance after 100" forever while the stored balance moved on, and
+-- its Added / Spent totals could not match the balance.
+--
+-- Accounting model (no second balance, no rewrite of history):
+--   * Spendable balances stay in the existing profile columns:
+--       credits       remaining_credits (= credits_remaining = credits_balance, kept equal by trg_sync_profile_credit_aliases)
+--       pass          single_pass_credits            (one pass pays for one action)
+--       free_proposal free_proposals_left / free_cv free_cvs_left
+--   * credit_transactions is the append-only ledger of every change to those counters. Each row: signed amount, the
+--     counter it belongs to (unit), the counter value after the change (balance_after), a type, an optional reference.
+--   * Rows are written
+--       - explicitly by the AI ledger (ai_action_ledger insert = spend, refund = reversal) with idempotency keys, by
+--         apply_credit_change / consume_credit, and by credit_admin_adjust;
+--       - by the trigger on profiles for every other change (monthly refill, Paddle grants, Single Pass, refunds,
+--         unattributed service writes). The function that makes the change names its reason through a function-level
+--         setting (sovereign.credit_reason) so the row says why. Unnamed writers are recorded as 'balance_change'.
+--     Therefore for every user: sum(amount of unit 'credits' rows) = the credits balance, by construction, from the
+--     signup row onward. Anything before that is reported by credit_ledger_reconciliation(), never silently "fixed".
+--   * The ledger is immutable: UPDATE and DELETE raise. A correction is a new row (credit_admin_adjust).
+--   * Browser roles cannot insert, update or delete ledger rows (privileges revoked; no policy), and cannot read other
+--     users' rows (existing SELECT policy: own rows).
+--
+-- Depends on S0-S13 (billing_lock_profile, billing_canonical_monthly_credits, billing_request_is_end_user,
+-- ai_action_ledger, has_role). Idempotent: safe to run twice. No data is deleted or rewritten; no balance changes.
+-- Production: only after the rehearsal on a Production clone; see supabase/production-release/README.md.
+-- ============================================================================
+
+-- ── 1. Ledger columns and constraints ────────────────────────────────────────
+ALTER TABLE public.credit_transactions
+  ADD COLUMN IF NOT EXISTS unit            text  NOT NULL DEFAULT 'credits',
+  ADD COLUMN IF NOT EXISTS idempotency_key text,
+  ADD COLUMN IF NOT EXISTS metadata        jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'credit_transactions_unit_check' AND conrelid = 'public.credit_transactions'::regclass) THEN
+    ALTER TABLE public.credit_transactions
+      ADD CONSTRAINT credit_transactions_unit_check CHECK (unit IN ('credits', 'pass', 'free_proposal', 'free_cv'));
+  END IF;
+END $$;
+
+-- One row per idempotency key and user: a replayed grant or settlement cannot add a second row.
+CREATE UNIQUE INDEX IF NOT EXISTS credit_transactions_idem_key
+  ON public.credit_transactions (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS credit_transactions_user_created_idx
+  ON public.credit_transactions (user_id, created_at DESC);
+
+-- A signup bonus exists at most once per account. Created only when no duplicate exists today; otherwise the count is
+-- reported and the index is skipped (existing history is never deleted to make it fit).
+DO $$
+DECLARE
+  v_dupes integer;
+BEGIN
+  SELECT count(*) INTO v_dupes FROM (
+    SELECT user_id FROM public.credit_transactions WHERE transaction_type = 'signup_bonus' GROUP BY user_id HAVING count(*) > 1
+  ) d;
+  IF v_dupes = 0 THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS credit_transactions_signup_once
+      ON public.credit_transactions (user_id) WHERE transaction_type = 'signup_bonus';
+  ELSE
+    RAISE WARNING 'credit_transactions_signup_once NOT created: % accounts already have more than one signup_bonus row (review them; nothing was deleted)', v_dupes;
+  END IF;
+END $$;
+
+-- ── 2. Immutability and write privileges ─────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.credit_transactions_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  RAISE EXCEPTION 'CREDIT_LEDGER_IMMUTABLE: record a correcting transaction instead' USING ERRCODE = '42501';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS credit_transactions_no_rewrite ON public.credit_transactions;
+CREATE TRIGGER credit_transactions_no_rewrite
+  BEFORE UPDATE OR DELETE ON public.credit_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.credit_transactions_immutable();
+
+REVOKE ALL ON TABLE public.credit_transactions FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.credit_transactions TO authenticated;
+
+-- ── 3. The one writer ────────────────────────────────────────────────────────
+-- Not callable from the API (no role holds EXECUTE); only SECURITY DEFINER functions of this schema reach it.
+CREATE OR REPLACE FUNCTION public.credit_ledger_write(
+  _user_id       uuid,
+  _amount        integer,
+  _unit          text,
+  _type          text,
+  _balance_after integer,
+  _ref_type      text,
+  _ref_id        text,
+  _description   text,
+  _idem          text,
+  _metadata      jsonb
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF _user_id IS NULL OR _amount IS NULL OR _amount = 0 THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.credit_transactions (
+    user_id, amount, balance_after, transaction_type, reference_type, reference_id, description, unit, idempotency_key, metadata
+  ) VALUES (
+    _user_id, _amount, GREATEST(COALESCE(_balance_after, 0), 0), _type, _ref_type, _ref_id, _description,
+    COALESCE(_unit, 'credits'), _idem, COALESCE(_metadata, '{}'::jsonb)
+  )
+  ON CONFLICT (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.credit_ledger_write(uuid, integer, text, text, integer, text, text, text, text, jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- ── 4. Every counter change on a profile becomes a ledger row ────────────────
+CREATE OR REPLACE FUNCTION public.profiles_credit_ledger()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_reason text := COALESCE(NULLIF(current_setting('sovereign.credit_reason', true), ''), '');
+  v_uid    uuid := COALESCE(NEW.user_id, NEW.id);
+  v_delta  integer;
+  v_type   text;
+  v_unit   text;
+  v_meta   jsonb;
+BEGIN
+  -- The calling function writes its own, richer row (AI ledger, apply_credit_change, consume_credit, admin adjustment).
+  IF v_reason = 'explicit' THEN
+    RETURN NULL;
+  END IF;
+
+  FOR v_unit, v_delta IN
+    SELECT 'credits',       COALESCE(NEW.remaining_credits, 0)    - COALESCE(OLD.remaining_credits, 0)
+    UNION ALL SELECT 'pass',          COALESCE(NEW.single_pass_credits, 0)  - COALESCE(OLD.single_pass_credits, 0)
+    UNION ALL SELECT 'free_proposal', COALESCE(NEW.free_proposals_left, 0)  - COALESCE(OLD.free_proposals_left, 0)
+    UNION ALL SELECT 'free_cv',       COALESCE(NEW.free_cvs_left, 0)        - COALESCE(OLD.free_cvs_left, 0)
+  LOOP
+    CONTINUE WHEN v_delta = 0;
+    v_type := CASE
+      WHEN v_reason = 'monthly_grant'        THEN 'monthly_grant'
+      WHEN v_reason = 'subscription_grant'   THEN 'subscription_grant'
+      WHEN v_reason = 'single_pass_purchase' THEN 'single_pass_purchase'
+      WHEN v_reason = 'billing_claim'        THEN CASE WHEN v_unit = 'pass' THEN 'single_pass_purchase' ELSE 'subscription_grant' END
+      WHEN v_reason = 'purchase_refund'      THEN 'purchase_refund'
+      WHEN v_reason = 'purchase_restore'     THEN 'purchase_restore'
+      WHEN v_reason = 'usage' AND v_delta < 0 THEN 'usage'
+      ELSE 'balance_change'
+    END;
+    v_meta := jsonb_build_object('source', CASE WHEN v_reason = '' THEN 'unattributed' ELSE v_reason END);
+    IF v_unit = 'credits' THEN
+      v_meta := v_meta || jsonb_build_object('previous_balance', COALESCE(OLD.remaining_credits, 0));
+    END IF;
+    PERFORM public.credit_ledger_write(
+      v_uid, v_delta, v_unit, v_type,
+      CASE v_unit
+        WHEN 'credits'       THEN NEW.remaining_credits
+        WHEN 'pass'          THEN NEW.single_pass_credits
+        WHEN 'free_proposal' THEN NEW.free_proposals_left
+        ELSE NEW.free_cvs_left
+      END,
+      'profile', NULL, NULL, NULL, v_meta
+    );
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.profiles_credit_ledger() FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS zzz_profiles_credit_ledger ON public.profiles;
+CREATE TRIGGER zzz_profiles_credit_ledger
+  AFTER UPDATE OF remaining_credits, credits_remaining, credits_balance, single_pass_credits, free_proposals_left, free_cvs_left
+  ON public.profiles
+  FOR EACH ROW
+  WHEN (
+    OLD.remaining_credits   IS DISTINCT FROM NEW.remaining_credits
+    OR OLD.single_pass_credits IS DISTINCT FROM NEW.single_pass_credits
+    OR OLD.free_proposals_left IS DISTINCT FROM NEW.free_proposals_left
+    OR OLD.free_cvs_left       IS DISTINCT FROM NEW.free_cvs_left
+  )
+  EXECUTE FUNCTION public.profiles_credit_ledger();
+
+-- ── 5. AI reservations: spend row at reservation, reversal row at refund ─────
+-- ai_action_reserve / ai_action_settle (S8) stay as they are; they only change profile counters and ai_action_ledger.
+-- The rows below are derived from ai_action_ledger inside the same transaction, so a spend with no ledger row (or a
+-- ledger row without a spend) cannot exist. 'commit' keeps the spend row; 'refund' adds the reversal exactly once.
+CREATE OR REPLACE FUNCTION public.ai_action_credit_rows()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_prof   public.profiles%ROWTYPE;
+  v_unit   text;
+  v_sign   integer;
+  v_after  integer;
+  v_type   text;
+  v_key    text;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    v_sign := -1; v_type := 'ai_spend'; v_key := 'ai:' || NEW.id::text || ':spend';
+  ELSIF TG_OP = 'UPDATE' AND NEW.status = 'refunded' AND OLD.status IS DISTINCT FROM 'refunded' THEN
+    v_sign := 1; v_type := 'ai_refund'; v_key := 'ai:' || NEW.id::text || ':refund';
+  ELSE
+    RETURN NULL;
+  END IF;
+
+  SELECT * INTO v_prof FROM public.profiles WHERE user_id = NEW.user_id OR id = NEW.user_id LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+
+  v_unit := CASE NEW.source
+    WHEN 'monthly' THEN 'credits'
+    WHEN 'pass'    THEN 'pass'
+    WHEN 'free'    THEN CASE NEW.kind WHEN 'cv' THEN 'free_cv' ELSE 'free_proposal' END
+  END;
+  v_after := CASE v_unit
+    WHEN 'credits'       THEN v_prof.remaining_credits
+    WHEN 'pass'          THEN v_prof.single_pass_credits
+    WHEN 'free_proposal' THEN v_prof.free_proposals_left
+    ELSE v_prof.free_cvs_left
+  END;
+
+  PERFORM public.credit_ledger_write(
+    NEW.user_id,
+    v_sign * NEW.amount,
+    v_unit,
+    v_type,
+    v_after,
+    NEW.kind,
+    NEW.request_id,
+    CASE WHEN v_sign < 0 THEN 'AI action ' || NEW.kind ELSE 'Refund: AI action ' || NEW.kind || ' did not complete' END,
+    v_key,
+    jsonb_build_object('source', NEW.source, 'ai_action_id', NEW.id)
+  );
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.ai_action_credit_rows() FROM PUBLIC, anon, authenticated, service_role;
+
+DO $$
+BEGIN
+  IF to_regclass('public.ai_action_ledger') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS ai_action_credit_rows_ins ON public.ai_action_ledger;
+    CREATE TRIGGER ai_action_credit_rows_ins AFTER INSERT ON public.ai_action_ledger
+      FOR EACH ROW EXECUTE FUNCTION public.ai_action_credit_rows();
+    DROP TRIGGER IF EXISTS ai_action_credit_rows_upd ON public.ai_action_ledger;
+    CREATE TRIGGER ai_action_credit_rows_upd AFTER UPDATE OF status ON public.ai_action_ledger
+      FOR EACH ROW EXECUTE FUNCTION public.ai_action_credit_rows();
+  END IF;
+END $$;
+
+-- ── 6. Tell the profile trigger why a function changes a counter ─────────────
+-- A function-level setting is visible to the trigger for the duration of the call and reverts afterwards. Functions
+-- that are not installed are skipped. No function body is rewritten here.
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT p.oid::regprocedure AS sig, m.reason
+    FROM pg_proc p
+    JOIN (VALUES
+      ('apply_credit_change',                 'explicit'),
+      ('consume_credit',                      'explicit'),
+      ('ai_action_reserve',                   'explicit'),
+      ('ai_action_settle',                    'explicit'),
+      ('deduct_monthly_credit',               'usage'),
+      ('consume_free_allowance',              'usage'),
+      ('consume_free_allowance_for_user',     'usage'),
+      ('reset_monthly_credits_if_due',        'monthly_grant'),
+      ('apply_subscription_entitlements',     'subscription_grant'),
+      ('grant_single_pass',                   'single_pass_purchase'),
+      ('claim_pending_pass_grants',           'single_pass_purchase'),
+      ('claim_pending_billing',               'billing_claim'),
+      ('revoke_paddle_purchase',              'purchase_refund'),
+      ('restore_paddle_purchase',             'purchase_restore')
+    ) AS m(name, reason) ON m.name = p.proname
+    WHERE p.pronamespace = 'public'::regnamespace
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s SET sovereign.credit_reason = %L', r.sig, r.reason);
+  END LOOP;
+END $$;
+
+-- ── 7. Authorised manual correction (append-only) ────────────────────────────
+-- Service role only. The actor must hold the admin role; the reason is mandatory and stored. The balance cannot go
+-- negative. This is the only way to change a customer's balance by hand, and it leaves a permanent row.
+CREATE OR REPLACE FUNCTION public.credit_admin_adjust(
+  _target_user_id uuid,
+  _delta          integer,
+  _reason         text,
+  _actor_user_id  uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+SET sovereign.credit_reason = 'explicit'
+AS $$
+DECLARE
+  v_row     public.profiles%ROWTYPE;
+  v_current integer;
+  v_new     integer;
+BEGIN
+  IF public.billing_request_is_end_user() THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+  IF _target_user_id IS NULL OR _actor_user_id IS NULL OR _delta IS NULL OR _delta = 0 OR abs(_delta) > 100000 THEN
+    RAISE EXCEPTION 'INVALID_ADJUSTMENT' USING ERRCODE = '22023';
+  END IF;
+  IF _reason IS NULL OR char_length(btrim(_reason)) < 10 THEN
+    RAISE EXCEPTION 'ADJUSTMENT_REASON_REQUIRED' USING ERRCODE = '22023';
+  END IF;
+  IF NOT public.has_role(_actor_user_id, 'admin') THEN
+    RAISE EXCEPTION 'ACTOR_NOT_AUTHORIZED' USING ERRCODE = '42501';
+  END IF;
+
+  v_row := public.billing_lock_profile(_target_user_id);
+  IF v_row.id IS NULL THEN
+    RAISE EXCEPTION 'PROFILE_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+
+  v_current := public.billing_canonical_monthly_credits(v_row.remaining_credits, v_row.credits_remaining, v_row.credits_balance);
+  v_new := v_current + _delta;
+  IF v_new < 0 THEN
+    RAISE EXCEPTION 'ADJUSTMENT_WOULD_GO_NEGATIVE' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.profiles
+  SET remaining_credits = v_new, credits_remaining = v_new, credits_balance = v_new, updated_at = now()
+  WHERE id = v_row.id;
+
+  PERFORM public.credit_ledger_write(
+    _target_user_id, _delta, 'credits', 'admin_adjustment', v_new,
+    'admin', _actor_user_id::text, btrim(_reason),
+    NULL,
+    jsonb_build_object('actor', _actor_user_id, 'previous_balance', v_current)
+  );
+  RETURN jsonb_build_object('status', 'adjusted', 'balance', v_new);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.credit_admin_adjust(uuid, integer, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.credit_admin_adjust(uuid, integer, text, uuid) TO service_role;
+
+-- ── 8. Read-only reconciliation (operator) ───────────────────────────────────
+-- Accounts whose stored credits balance differs from the sum of their credits ledger rows. Ids and numbers only.
+-- Historical gaps (balance changes before this migration) appear here; they are corrected only by credit_admin_adjust
+-- after review, never automatically.
+CREATE OR REPLACE FUNCTION public.credit_ledger_reconciliation(_limit integer DEFAULT 500)
+RETURNS TABLE (user_id uuid, balance integer, ledger_sum bigint, difference bigint, ledger_rows bigint)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF public.billing_request_is_end_user() THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+  SELECT p.user_id,
+         public.billing_canonical_monthly_credits(p.remaining_credits, p.credits_remaining, p.credits_balance),
+         COALESCE(l.s, 0),
+         public.billing_canonical_monthly_credits(p.remaining_credits, p.credits_remaining, p.credits_balance) - COALESCE(l.s, 0),
+         COALESCE(l.n, 0)
+  FROM public.profiles p
+  LEFT JOIN (
+    SELECT t.user_id, sum(t.amount) AS s, count(*) AS n FROM public.credit_transactions t WHERE t.unit = 'credits' GROUP BY t.user_id
+  ) l ON l.user_id = p.user_id
+  WHERE public.billing_canonical_monthly_credits(p.remaining_credits, p.credits_remaining, p.credits_balance) <> COALESCE(l.s, 0)
+  ORDER BY abs(public.billing_canonical_monthly_credits(p.remaining_credits, p.credits_remaining, p.credits_balance) - COALESCE(l.s, 0)) DESC
+  LIMIT GREATEST(1, LEAST(COALESCE(_limit, 500), 5000));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.credit_ledger_reconciliation(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.credit_ledger_reconciliation(integer) TO service_role;
+
+-- ── 9. Signup: the welcome bonus is granted in the SPENDABLE balance, once ───
+-- Defect found while building the ledger test: handle_new_user wrote credits_balance = 100 and the ledger row
+-- "Welcome bonus +100 / balance after 100", but remaining_credits (the canonical column after trg_sync_profile_credit_aliases)
+-- keeps its column default of 50. A new account therefore showed 100 in its history and could spend only 50.
+-- The function below is the latest definition (202611140002) with the three balance columns set to the documented 100.
+-- Existing accounts are NOT changed: credit_ledger_reconciliation() lists any whose stored balance differs from the history.
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_ref TEXT;
+  v_name TEXT;
+  v_provider TEXT;
+BEGIN
+  v_ref := new.raw_user_meta_data ->> 'referred_by';
+  v_name := COALESCE(
+    NULLIF(new.raw_user_meta_data ->> 'full_name', ''),
+    NULLIF(new.raw_user_meta_data ->> 'name', ''),
+    NULLIF(new.raw_user_meta_data ->> 'given_name', ''),
+    split_part(COALESCE(new.email, ''), '@', 1)
+  );
+  v_provider := COALESCE(new.raw_app_meta_data ->> 'provider', 'email');
+
+  INSERT INTO public.profiles (
+    user_id, full_name,
+    credits_balance, remaining_credits, credits_remaining,
+    free_credits_granted, plan_type, referred_by,
+    free_proposals_left, free_cvs_left, auth_provider
+  )
+  VALUES (
+    new.id, v_name,
+    100, 100, 100,
+    TRUE, 'FREE', v_ref,
+    1, 1, v_provider
+  )
+  ON CONFLICT (user_id) DO NOTHING;
+
+  -- At most one signup bonus per account (also enforced by credit_transactions_signup_once).
+  IF NOT EXISTS (
+    SELECT 1 FROM public.credit_transactions WHERE user_id = new.id AND transaction_type = 'signup_bonus'
+  ) THEN
+    INSERT INTO public.credit_transactions (user_id, amount, balance_after, transaction_type, reference_type, description)
+    VALUES (new.id, 100, 100, 'signup_bonus', 'system', 'Welcome bonus – 100 credits');
+  END IF;
+
+  IF v_ref IS NOT NULL THEN
+    UPDATE public.affiliate_codes
+    SET total_referrals = total_referrals + 1
+    WHERE code = UPPER(v_ref) AND is_active = TRUE;
+  END IF;
+
+  BEGIN
+    PERFORM public.claim_pending_pass_grants(new.id, new.email);
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+
+  RETURN new;
+END;
+$fn$;
+-- ── Rollback (manual; the ledger rows written meanwhile are kept) ────────────
+--   DROP TRIGGER IF EXISTS zzz_profiles_credit_ledger ON public.profiles;
+--   DROP TRIGGER IF EXISTS ai_action_credit_rows_ins ON public.ai_action_ledger;
+--   DROP TRIGGER IF EXISTS ai_action_credit_rows_upd ON public.ai_action_ledger;
+--   ALTER FUNCTION ... RESET sovereign.credit_reason;   -- for each function listed in section 6

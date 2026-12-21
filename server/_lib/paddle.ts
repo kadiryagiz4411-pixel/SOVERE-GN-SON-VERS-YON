@@ -3,7 +3,6 @@
  * API key and price IDs stay server-side. The browser only receives a checkout URL
  * and, when overlay checkout is used, the price id for that one request.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { firstEnv } from './env.js';
 import { LEGACY_PLAN_PRICES_CENTS, PLAN_PRICES_CENTS, SINGLE_PASS_CENTS } from './money.js';
 import type { BillingPeriod, PlanTier, TierConfig } from './billingTypes.js';
@@ -151,37 +150,9 @@ export function planFromMetadata(raw: string): { tier: PlanTier; period: Billing
 }
 
 /**
- * Paddle signs "<ts>:<rawBody>" with HMAC-SHA256 using the notification secret; the header carries "ts=" and
- * one h1= per active secret (two while a secret is being rotated). Paddle's SDK rejects timestamps older
- * than 5 seconds; this keeps a 300 second tolerance so retried deliveries and clock drift on serverless
- * hosts still verify. Replay is harmless: every event is idempotent (billing_events, fulfillment keys,
- * Paddle version checks). The constant is the single place to tighten.
+ * Notification signatures are verified by the official SDK in server/_lib/paddleWebhookVerify.ts
+ * (paddle.webhooks.unmarshal). There is deliberately no second, hand-written verifier here.
  */
-export const PADDLE_SIGNATURE_TOLERANCE_SEC = 300;
-
-export function verifyPaddleSignature(rawBody: string, signatureHeader: string, secret: string): boolean {
-  if (!rawBody || !signatureHeader || !secret) return false;
-  let ts = '';
-  const hashes: string[] = [];
-  for (const part of signatureHeader.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx < 1) continue;
-    const key = part.slice(0, idx).trim();
-    const value = part.slice(idx + 1).trim();
-    if (key === 'ts') ts = value;
-    if (key === 'h1' && value) hashes.push(value);
-  }
-  const timestamp = Number(ts);
-  if (!timestamp || hashes.length === 0) return false;
-  const ageSec = Math.abs(Date.now() / 1000 - timestamp);
-  if (!Number.isFinite(ageSec) || ageSec > PADDLE_SIGNATURE_TOLERANCE_SEC) return false;
-  const expected = createHmac('sha256', secret).update(`${ts}:${rawBody}`).digest('hex');
-  const expectedBuf = Buffer.from(expected, 'utf8');
-  return hashes.some((hash) => {
-    const actual = Buffer.from(hash, 'utf8');
-    return actual.length === expectedBuf.length && timingSafeEqual(actual, expectedBuf);
-  });
-}
 
 async function paddleFetch(path: string, init: RequestInit): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   // Fail closed: a misconfigured environment never reaches the network (in particular never the live API).

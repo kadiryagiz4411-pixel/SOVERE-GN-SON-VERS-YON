@@ -9,7 +9,7 @@ const HOOK_MARKS = [
   /concrete|measurable/i,
 ];
 
-export const MONSTER_APP_URL = 'https://www.sovereignapp.pro';
+export const MONSTER_APP_URL = 'https://sovereignapp.pro';
 
 export function formattingStrength(text: string): number {
   const body = String(text || '').trim();

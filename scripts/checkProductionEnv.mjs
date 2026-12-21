@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 export const PRODUCTION_SUPABASE_REF = 'tgexkepjmxydhmahhcnd';
 export const SANDBOX_SUPABASE_REF = 'wnhbcljjbsmdjyyrhljd';
-export const CANONICAL_ORIGINS = ['https://www.sovereignapp.pro', 'https://sovereignapp.pro'];
+// The apex is the single canonical production origin; www redirects to it.
+export const CANONICAL_ORIGINS = ['https://sovereignapp.pro'];
 
 const PRICE_SLOTS = [
   ['PADDLE_PRICE_STARTER_MONTHLY', 'PADDLE_PRICE_STANDARD_MONTHLY'],

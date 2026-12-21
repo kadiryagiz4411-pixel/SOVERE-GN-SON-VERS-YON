@@ -7,7 +7,7 @@
 const AFFILIATE_QUERY_KEYS = ['aff', 'via', 'aff_ref', 'ref', 'code'] as const;
 const AFFILIATE_STORAGE = 'affiliate_ref';
 const BILLING_FALLBACK = '/pricing';
-const SITE_ORIGIN = 'https://www.sovereignapp.pro';
+const SITE_ORIGIN = 'https://sovereignapp.pro';
 const ALLOWED_CHECKOUT_HOSTS = new Set([
   'paddle.com',
   'checkout.paddle.com',

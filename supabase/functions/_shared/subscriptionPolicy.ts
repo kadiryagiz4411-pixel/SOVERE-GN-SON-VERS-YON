@@ -44,3 +44,8 @@ export function isInPastDueGrace(status: unknown, pastDueSince?: unknown, now: n
 export function isPausedStatus(status: unknown): boolean {
   return String(status ?? "").trim().toLowerCase() === "paused";
 }
+
+/** Same answer as server/_lib/subscriptionPolicy.ts grantsPaidAccess (paused, canceled, unpaid, expired: no; past_due only inside the grace). */
+export function grantsPaidAccess(status: unknown, pastDueSince?: unknown, now: number = Date.now()): boolean {
+  return !isPausedStatus(status) && !isLapsedStatus(status, pastDueSince, now);
+}

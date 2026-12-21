@@ -49,20 +49,10 @@ export interface CreditStatus {
  */
 export async function fetchCreditStatus(userId: string): Promise<CreditStatus | null> {
   try {
+    // The owner is read like everyone else: the number below is the owner's real stored balance. The owner privilege
+    // (no charge) is a flag, never a number of credits.
     const { data: auth } = await supabase.auth.getUser();
-    if (isOwnerEmail(auth.user?.email)) {
-      return {
-        remainingCredits: OWNER_PRIVILEGES.credits_remaining,
-        monthlyLimit: OWNER_PRIVILEGES.monthly_credit_limit,
-        resetDate: null,
-        subscriptionTier: 'enterprise',
-        isExhausted: false,
-        usagePct: 100,
-        colorClass: 'text-emerald-400',
-        featureRank: OWNER_PRIVILEGES.plan_rank,
-        isByokUnlimited: true,
-      };
-    }
+    const isOwner = isOwnerEmail(auth.user?.email);
 
     // Trigger lazy reset first (no-op if not due). Never fail the UI if RPC is missing.
     await resetMonthlyCreditsIfDue(userId);
@@ -89,7 +79,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
     const usagePct  = creditUsagePercentage(remaining, limit);
     const featureRank = planFeatureRank(data as Record<string, unknown>);
     const hasKey = Boolean(String((data as any).encrypted_openai_key ?? '').trim());
-    const isByokUnlimited = featureRank >= 3 && hasKey;
+    const isByokUnlimited = isOwner || (featureRank >= 3 && hasKey);
 
     return {
       remainingCredits: remaining,
@@ -104,7 +94,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
         remaining <= 0          ? 'text-red-400'
         : usagePct <= 20        ? 'text-amber-400'
         : 'text-emerald-400',
-      featureRank,
+      featureRank: isOwner ? OWNER_PRIVILEGES.plan_rank : featureRank,
       isByokUnlimited,
     };
   } catch {
@@ -155,7 +145,8 @@ export async function deductCredit(userId: string, amount = COST_PER_ACTION): Pr
   try {
     const { data: auth } = await supabase.auth.getUser();
     if (isOwnerEmail(auth.user?.email)) {
-      return { success: true, remaining: OWNER_PRIVILEGES.credits_remaining };
+      // Owner is not charged; there is no balance to report from this call.
+      return { success: true, remaining: -1 };
     }
 
     const { data, error } = await supabase.rpc('deduct_monthly_credit', {
@@ -242,7 +233,7 @@ export async function deductCreditOrBypass(
 ): Promise<DeductResult & { bypassedViaByok: boolean }> {
   const { data: auth } = await supabase.auth.getUser();
   if (isOwnerEmail(auth.user?.email)) {
-    return { success: true, remaining: OWNER_PRIVILEGES.credits_remaining, bypassedViaByok: true };
+    return { success: true, remaining: -1, bypassedViaByok: true };
   }
   const byok = await resolveByokStatus(userId);
   if (byok.isByokActive) {

@@ -12,6 +12,7 @@ const DRAFTS = [
   '20261220120000_paddle_state_integrity.sql',
   '20261221000000_production_security_hardening.sql',
   '20261221010000_appsumo_close_redemption_preserve_holders.sql',
+  '20261221020000_paddle_subscription_details.sql',
 ];
 
 const db = await newDb();

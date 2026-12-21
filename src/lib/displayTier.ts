@@ -40,7 +40,7 @@ export function resolveDisplayTier(input: {
   subscriptionTier?: string | null;
 }): DisplayTier {
   if (input.isSuperAdmin) {
-    return { id: 'superadmin', label: 'UNLIMITED', className: TIER3, isPaid: true };
+    return { id: 'superadmin', label: 'Owner', className: TIER3, isPaid: true };
   }
 
   if (input.hasB2BAccess) {

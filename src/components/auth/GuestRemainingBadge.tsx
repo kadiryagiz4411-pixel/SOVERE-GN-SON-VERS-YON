@@ -1,7 +1,7 @@
-import { guestRemainingLabel } from '@/lib/guestMode';
+import { guestRemainingLabel, type GuestActionKind } from '@/lib/guestMode';
 import { cn } from '@/lib/utils';
 
-export function GuestRemainingBadge({ className }: { className?: string }) {
+export function GuestRemainingBadge({ className, kind }: { className?: string; kind?: GuestActionKind }) {
   return (
     <span
       className={cn(
@@ -9,7 +9,7 @@ export function GuestRemainingBadge({ className }: { className?: string }) {
         className,
       )}
     >
-      {guestRemainingLabel()}
+      {guestRemainingLabel(kind)}
     </span>
   );
 }

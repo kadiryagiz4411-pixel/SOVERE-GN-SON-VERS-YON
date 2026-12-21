@@ -1,4 +1,4 @@
-﻿// Real PostgreSQL 17 (embedded-postgres) harness. Same API as the PGlite harness: newDb(), applyAll(), migrationFiles().
+// Real PostgreSQL 17 (embedded-postgres) harness. Same API as the PGlite harness: newDb(), applyAll(), migrationFiles().
 // Nothing here connects to any remote database. Server: localhost:54329 only.
 import pg from 'pg';
 import fs from 'node:fs';
@@ -57,6 +57,8 @@ function rewrite(sql) {
   return sql
     .replace(/CREATE EXTENSION IF NOT EXISTS pg_net[^;]*;/gi, '')
     .replace(/CREATE EXTENSION IF NOT EXISTS vector[^;]*;/gi, '')
+    // S0 asserts that pgvector is installed; embedded Postgres has none, so that single prerequisite check is dropped here.
+    .replace(/IF NOT EXISTS \(SELECT 1 FROM pg_extension WHERE extname = 'vector'\) THEN[\s\S]*?END IF;/g, '')
     .replace(/\bvector\(1536\)/g, 'float8[]').replace(/\(uuid, vector,/g, '(uuid, float8[],').replace(/::vector\b/g, '::float8[]')
     .replace(/USING hnsw \(embedding vector_cosine_ops\)\s*WITH \([^)]*\)/g, 'USING gin (embedding)');
 }

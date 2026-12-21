@@ -273,7 +273,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
       {(() => {
         const paywallInput = {
           isOwner: isSuperAdmin,
-          isUnlimited: isSuperAdmin || isByokUnlimited || hasBYOKAccess,
+          isUnlimited: isSuperAdmin || isByokUnlimited,
           planType,
           subscriptionTier: planType,
           subscriptionStatus,
@@ -298,11 +298,8 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
       {isSuperAdmin && (
         <div className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600/20 via-purple-600/20 to-indigo-600/20 border-b border-indigo-500/30 px-4 py-1.5 text-xs font-semibold text-indigo-300 z-50 flex-shrink-0">
           <Zap className="w-3 h-3 text-indigo-400 animate-pulse" />
-          <span>⚡ SOVEREIGN UNLIMITED ACCESS ACTIVE</span>
-          <span className="text-indigo-500">|</span>
-          <span>BYOK READY</span>
-          <span className="text-indigo-500">|</span>
-          <span className="text-indigo-400">∞ Credits · All Features Unlocked</span>
+          <span>{language === 'tr' ? 'Yönetici hesabı' : 'Administrator account'}</span>
+          <span className="text-indigo-400">{language === 'tr' ? 'Tüm özellikler açık' : 'All features unlocked'}</span>
         </div>
       )}
 

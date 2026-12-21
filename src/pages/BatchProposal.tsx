@@ -172,7 +172,7 @@ function JobCard({ job, index, onRetry }: { job: BatchJob; index: number; onRetr
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function BatchProposal() {
-  const { user, remainingCredits } = useSession();
+  const { user, remainingCredits, isOwnerEntitlement } = useSession();
 
   // Input state
   const [rawInput, setRawInput]   = useState('');
@@ -215,7 +215,7 @@ export default function BatchProposal() {
   const jdCount = parseJds(rawInput).length;
   const estimatedCost = jdCount * COST_PER_ITEM;
   // Display hint only. It never authorises anything: the server decides.
-  const canAfford = remainingCredits >= estimatedCost;
+  const canAfford = isOwnerEntitlement || remainingCredits >= estimatedCost;
   const batchAvailable = isBatchProposalsAvailable();
 
   // ── File upload handler ─────────────────────────────────────────────────────

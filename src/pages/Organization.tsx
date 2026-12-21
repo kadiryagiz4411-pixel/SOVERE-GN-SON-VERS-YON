@@ -13,6 +13,9 @@ import { GuaranteeBadge } from '@/components/GuaranteeBadge';
 import { OWNER_EMAIL, isSuperAdminUser } from '@/lib/superadmin';
 import { resolveOrgProfile, SUPERADMIN_ORG } from '@/lib/superadminOrg';
 import { useSession } from '@/contexts/SessionContext';
+import { useLanguage } from '@/i18n/LanguageContext';
+import { OrganizationConnect } from '@/components/b2b/OrganizationConnect';
+import { fetchMyOrganization, leaveOrganization, orgMessage, saveBranding } from '@/lib/organization';
 import {
   Building2, Users, TrendingUp, Trophy, Download, Upload,
   RefreshCw, Loader2, UserMinus, Mail, BarChart3, Copy, Check,
@@ -64,11 +67,16 @@ const Organization = () => {
 
   // Detect B2B access for the smart empty state (superadmin + B2B users never
   // see "Upgrade to B2B" — only truly non-B2B users do).
-  const { hasB2BAccess, isByokUnlimited, user: sessionUser } = useSession();
+  const { hasB2BAccess, user: sessionUser } = useSession();
   const sessionUserEmail = sessionUser?.email ?? '';
+  const { language } = useLanguage();
+  const uiLang = language === 'tr' ? 'tr' : 'en';
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(true);
+  const [leaving, setLeaving] = useState(false);
   const [org, setOrg] = useState<OrgInfo | null>(null);
   const [members, setMembers] = useState<OrgMember[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
@@ -108,6 +116,51 @@ const Organization = () => {
   }, []);
 
   const loadOrgData = async (userId: string) => {
+    setLoadError(null);
+    try {
+      const { org: myOrg, errorCode } = await fetchMyOrganization();
+      if (errorCode === 'backend_missing') {
+        // The organization RPCs are not installed here: keep the previous profile based lookup.
+        await loadOrgDataLegacy(userId);
+        return;
+      }
+      if (errorCode) {
+        setLoadError(orgMessage(errorCode, uiLang));
+        return;
+      }
+      if (!myOrg) {
+        // No organization yet. The sentinel organization for the owner account is still handled by the legacy path.
+        const { data: authData } = await supabase.auth.getUser();
+        if (isSuperAdminUser(authData.user)) {
+          await loadOrgDataLegacy(userId);
+          return;
+        }
+        setOrg(null);
+        return;
+      }
+      const admin = myOrg.role === 'admin';
+      setIsAdmin(admin);
+      setOrg({
+        id: myOrg.id,
+        name: myOrg.name,
+        license_key: myOrg.license_key ?? '',
+        max_seats: myOrg.max_seats,
+        used_seats: myOrg.used_seats,
+        expires_at: myOrg.expires_at,
+        logo_url: myOrg.logo_url,
+        default_cv_template: myOrg.default_cv_template ?? 'classic',
+      });
+      setBrandingUrl(myOrg.logo_url ?? '');
+      if (admin) await loadMembers(userId);
+    } catch (err) {
+      console.error('[SOVEREIGN_ERR] Organization.loadOrgData:', err instanceof Error ? err.message : String(err));
+      setLoadError(orgMessage('unknown', uiLang));
+    } finally {
+      setLoading(false);
+    }
+  };
+  // Fallback for databases where the organization RPCs (migration draft 20261221030000) are not installed yet.
+  const loadOrgDataLegacy = async (userId: string) => {
     try {
       // Resolve caller's email for superadmin privileges.
       const { data: authData } = await supabase.auth.getUser();
@@ -132,10 +185,10 @@ const Organization = () => {
         profile.org_role === 'admin';
 
       if (!hasOrgAccess) {
+        // Not an admin: show the connect / member view instead of bouncing the user away.
         console.warn('[Auth Check]', { component: 'Organization', userId, callerEmail, orgRole: profile.org_role });
-        toast.error('Access denied: Organization admin role required. Contact your workspace owner.');
-        navigate('/dashboard');
-        return;
+        setIsAdmin(false);
+        if (!profile.org_id) { setLoading(false); return; }
       }
 
       // Resolve the real org id — for sentinel fallback, try the first real org.
@@ -231,6 +284,17 @@ const Organization = () => {
   const totalOptimizations = members.reduce((s, m) => s + (m.optimizations ?? 0), 0);
 
   // ── Actions ──────────────────────────────────────────────────────────────
+  const handleLeave = async () => {
+    setLeaving(true);
+    const result = await leaveOrganization(uiLang);
+    setLeaving(false);
+    if (!result.ok) { toast.error(result.message); return; }
+    toast.success(result.message);
+    setOrg(null);
+    setIsAdmin(true);
+    if (user) { setLoading(true); void loadOrgData(user.id); }
+  };
+
   const handleCopyKey = () => {
     if (!org) return;
     navigator.clipboard.writeText(org.license_key);
@@ -296,14 +360,22 @@ const Organization = () => {
 
   const handleSaveBranding = async () => {
     if (!org) return;
+    if (org.id === SUPERADMIN_ORG.id) {
+      toast.info(orgMessage('branding_owner_demo', uiLang));
+      return;
+    }
     setSavingBranding(true);
     try {
-      const { error } = await supabase.from('organizations').update({ logo_url: brandingUrl || null }).eq('id', org.id);
-      if (error) throw error;
-      setOrg(prev => prev ? { ...prev, logo_url: brandingUrl || null } : prev);
-      toast.success('Branding settings saved!');
-    } catch {
-      toast.error('Failed to save branding.');
+      // Server-side admin check (set_org_branding). The old browser UPDATE matched zero rows without an error,
+      // so "saved" was shown although nothing was stored. Success is now claimed only when the database says ok.
+      const result = await saveBranding(brandingUrl, uiLang);
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      const value = brandingUrl.trim();
+      setOrg(prev => prev ? { ...prev, logo_url: value || null } : prev);
+      toast.success(result.message);
     } finally {
       setSavingBranding(false);
     }
@@ -328,87 +400,49 @@ const Organization = () => {
     );
   }
 
-  // ── No org provisioned yet — show smart empty state ──────────────────────────
-  // Distinguish between users who need to upgrade and users who already have
-  // B2B access but whose org row hasn't been linked yet.
-  if (!org) {
-    const alreadyHasB2B =
-      sessionUserEmail === OWNER_EMAIL ||
-      hasB2BAccess ||
-      isByokUnlimited;
-
+  // ── Load failed: show the real reason with a retry, never a blank page ──────
+  if (loadError) {
     return (
-      <AppShell user={user} plan={user ? 'elite' : 'free'}>
-        <div className="container mx-auto px-4 py-24 max-w-lg text-center space-y-6">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <Building2 className="w-8 h-8 text-primary" />
+      <AppShell user={user}>
+        <div className="container mx-auto max-w-lg space-y-4 px-4 py-24 text-center" data-testid="organization-load-error">
+          <AlertCircle className="mx-auto h-10 w-10 text-amber-500" />
+          <p className="text-sm text-foreground">{loadError}</p>
+          <div className="flex justify-center gap-3">
+            <Button
+              onClick={() => { if (user) { setLoading(true); void loadOrgData(user.id); } }}
+              className="gap-2"
+            >
+              <RefreshCw className="h-4 w-4" />
+              {uiLang === 'tr' ? 'Tekrar dene' : 'Try again'}
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/dashboard')} className="gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              {uiLang === 'tr' ? 'Panele dön' : 'Back to dashboard'}
+            </Button>
           </div>
-
-          {alreadyHasB2B ? (
-            // ── User already has B2B — org link is missing, not the plan ──────
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground mb-2">Organization Not Linked</h1>
-                <p className="text-sm text-muted-foreground">
-                  Your B2B plan is active, but no organization workspace has been assigned
-                  to your account yet. This is usually resolved within a few minutes after
-                  purchase. If it persists, contact support.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Button onClick={() => window.location.reload()} className="gap-2">
-                  <RefreshCw className="w-4 h-4" />
-                  Refresh
-                </Button>
-                <Button variant="outline" onClick={() => navigate('/dashboard')} className="gap-2">
-                  <ArrowLeft className="w-4 h-4" />
-                  Back to Dashboard
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Need help?{' '}
-                <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-primary hover:underline">
-                  {SELLER_PROFILE.supportEmail}
-                </a>
-              </p>
-            </>
-          ) : (
-            // ── User genuinely needs to upgrade ───────────────────────────────
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground mb-2">No Organization Yet</h1>
-                <p className="text-sm text-muted-foreground">
-                  Your account is not linked to an organization workspace.
-                  Upgrade to <strong>B2B / Enterprise</strong> to unlock team management,
-                  seat control, and candidate screening dashboards.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Button onClick={() => navigate('/settings/billing')} className="gap-2">
-                  <Crown className="w-4 h-4" />
-                  Upgrade to B2B
-                </Button>
-                <Button variant="outline" onClick={() => navigate('/dashboard')} className="gap-2">
-                  <ArrowLeft className="w-4 h-4" />
-                  Back to Dashboard
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Already purchased?{' '}
-                <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-primary hover:underline">
-                  Contact support
-                </a>{' '}
-                to get your organization linked.
-              </p>
-            </>
-          )}
         </div>
       </AppShell>
     );
   }
 
+  // ── Not connected yet: create an organization, join with a key or accept an invitation ──
+  if (!org) {
+    const canCreate = sessionUserEmail === OWNER_EMAIL || hasB2BAccess;
+    return (
+      <AppShell user={user}>
+        <OrganizationConnect
+          userId={user?.id ?? ''}
+          canCreate={canCreate}
+          onConnected={() => { if (user) { setLoading(true); void loadOrgData(user.id); } }}
+          onUpgrade={() => navigate('/settings/billing')}
+          onBack={() => navigate('/dashboard')}
+        />
+      </AppShell>
+    );
+  }
+
   return (
-    <AppShell user={user} plan={user ? 'elite' : 'free'}>
+    <AppShell user={user}>
       <div className="container mx-auto px-4 py-8 max-w-6xl space-y-8">
 
         {/* ── Header ──────────────────────────────────────────────────── */}
@@ -422,10 +456,10 @@ const Organization = () => {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-foreground">{org?.name ?? 'Organization'}</h1>
-              <p className="text-sm text-muted-foreground">Organization Admin Dashboard</p>
+              <p className="text-sm text-muted-foreground">{isAdmin ? (uiLang === 'tr' ? 'Kuruluş yönetimi' : 'Organization admin') : (uiLang === 'tr' ? 'Kuruluş üyesi' : 'Organization member')}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className={isAdmin ? 'flex items-center gap-2' : 'hidden'}>
             <Button variant="outline" size="sm" onClick={handleExportCSV}>
               <Download className="w-4 h-4 mr-2" />
               Export Report
@@ -438,7 +472,7 @@ const Organization = () => {
         </div>
 
         {/* ── License key card ─────────────────────────────────────────── */}
-        {org && (
+        {org && isAdmin && org.license_key && (
           <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between flex-wrap gap-4">
             <div>
               <p className="text-xs text-muted-foreground mb-1">License Key</p>
@@ -463,6 +497,8 @@ const Organization = () => {
           </div>
         )}
 
+        {isAdmin && (
+        <>
         {/* ── Stat cards ───────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
@@ -509,6 +545,9 @@ const Organization = () => {
           })}
         </div>
 
+        </>
+        )}
+
         {/* ── Seat usage bar ───────────────────────────────────────────── */}
         {org && (
           <div className="rounded-xl border border-border bg-card p-4">
@@ -523,6 +562,8 @@ const Organization = () => {
           </div>
         )}
 
+        {isAdmin && (
+        <>
         {/* ── Student roster ───────────────────────────────────────────── */}
         <div className="rounded-xl border border-border bg-card overflow-hidden">
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
@@ -682,6 +723,22 @@ const Organization = () => {
             </div>
           </div>
         </div>
+
+        </>
+        )}
+
+        {!isAdmin && (
+          <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground" data-testid="organization-member-note">
+            {uiLang === 'tr'
+              ? 'Kuruluşa üye olarak bağlısınız. Üye listesi, davetler ve marka ayarları yalnızca kuruluş yöneticisine açıktır.'
+              : 'You are connected to this organization as a member. The member list, invitations and branding are visible to organization admins only.'}
+            <div className="mt-3">
+              <Button variant="outline" size="sm" onClick={() => void handleLeave()} disabled={leaving} data-testid="organization-leave">
+                {uiLang === 'tr' ? 'Kuruluştan ayrıl' : 'Leave organization'}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {/* ── Guarantee badge ──────────────────────────────────────────── */}
         <GuaranteeBadge />

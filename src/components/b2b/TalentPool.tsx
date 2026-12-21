@@ -62,9 +62,11 @@ export function TalentPoolPanel() {
           setElapsed(local.elapsedMs);
         }
       } else {
-        const local = await semanticCandidateSearch(q);
-        setRows(local.rows);
-        setElapsed(local.elapsedMs);
+        // Candidates belong to an organization. Without one there is nothing to search, and saying so beats an empty table.
+        setRows([]);
+        setElapsed(null);
+        toast.error('Connect your account to an organization first (Organization page) to search its candidate pool.');
+        return;
       }
       void logComplianceEvent({ action: 'talent_pool_search', resource_type: 'talent_pool', metadata: { query: q } });
     } catch (err) {

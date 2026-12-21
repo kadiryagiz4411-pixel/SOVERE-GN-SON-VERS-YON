@@ -35,7 +35,8 @@ async function profileBillingIds(userId: string): Promise<{ customerId: string; 
   const res = await fetch(`${supabaseUrl}/rest/v1/profiles?${qs.toString()}`, {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
-  if (!res.ok) return { customerId: '', subscriptionId: '' };
+  // A failed lookup is an upstream error (502), not "no customer yet" (409).
+  if (!res.ok) throw new Error(`profile lookup failed (${res.status})`);
   const rows = await res.json().catch(() => []) as Array<{ paddle_customer_id?: string; paddle_subscription_id?: string }>;
   const row = rows[0] || {};
   return {
@@ -57,12 +58,10 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-  // A missing server setting is a 503 that names the setting, not a misleading 401 or "no customer" 409.
-  const missing = missingPortalConfig();
-  if (missing.length > 0) {
-    console.error('[portal] server configuration missing:', missing.join(', '));
-    return json({ error: 'Billing portal is not configured on the server.', code: 'server_not_configured', missing, supportEmail: SUPPORT_EMAIL }, 503);
-  }
+  // The session is verified FIRST. Only when the settings needed to verify it are absent is a 503 returned before it
+  // (a missing server setting is named, not reported as a misleading 401). Everything else waits for a valid session.
+  const authMissing = missingPortalConfig().filter((name) => name !== 'SUPABASE_SERVICE_ROLE_KEY');
+  if (authMissing.length > 0) return notConfigured(missingPortalConfig());
 
   try {
     return await openPortal(req);
@@ -72,9 +71,17 @@ async function handleRequest(req: Request): Promise<Response> {
   }
 }
 
+function notConfigured(missing: string[]): Response {
+  console.error('[portal] server configuration missing:', missing.join(', '));
+  return json({ error: 'Billing portal is not configured on the server.', code: 'server_not_configured', missing, supportEmail: SUPPORT_EMAIL }, 503);
+}
+
 async function openPortal(req: Request): Promise<Response> {
+  // 1. Who is asking: the Supabase session in the Authorization header. Nothing in the body or query is read.
   const user = await caller(req);
   if (!user) return json({ error: 'Sign in to manage billing.' }, 401);
+  const missing = missingPortalConfig();
+  if (missing.length > 0) return notConfigured(missing);
   if (!paddleConfigured()) {
     return json({
       error: 'Billing portal is not configured yet. Email ' + SUPPORT_EMAIL + ' for invoice or cancellation help.',
@@ -82,6 +89,7 @@ async function openPortal(req: Request): Promise<Response> {
     }, 503);
   }
 
+  // 2. Which Paddle customer: resolved server-side from that user's own profile row, never from the request.
   const ids = await profileBillingIds(user.id);
   if (!ids.customerId) {
     return json({

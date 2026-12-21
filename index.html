@@ -4,18 +4,19 @@
     <script>
       (function () {
         var host = String(location.hostname || '').toLowerCase();
-        // Keep traffic on hosts that actually serve this Vercel SPA.
-        // Do NOT force www → apex while apex DNS still points at a third party.
+        // https://sovereignapp.pro is the single canonical production origin.
+        // The apex, local development and Vercel Preview hosts are served as they are;
+        // www (and any other host) is sent to the apex. vercel.json already does the
+        // www redirect on the server; this is the in-browser backstop.
         if (
           host === 'sovereignapp.pro' ||
-          host === 'www.sovereignapp.pro' ||
           host === 'localhost' ||
           host === '127.0.0.1' ||
           host.endsWith('.vercel.app')
         ) {
           return;
         }
-        location.replace('https://www.sovereignapp.pro' + location.pathname + location.search + location.hash);
+        location.replace('https://sovereignapp.pro' + location.pathname + location.search + location.hash);
       })();
     </script>
     <script>

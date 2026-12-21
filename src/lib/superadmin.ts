@@ -29,8 +29,6 @@ export const SUPERADMIN_PLAN_TYPE = 'B2B_ENTERPRISE';
 
 export const OWNER_PRIVILEGES = {
   plan_rank: 3,
-  credits_remaining: 999999,
-  monthly_credit_limit: 999999,
   hasB2BAccess: true,
   hasBYOKAccess: true,
   planType: SUPERADMIN_PLAN_TYPE,

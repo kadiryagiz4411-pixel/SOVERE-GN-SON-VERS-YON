@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { useSession } from '@/contexts/SessionContext';
 import {
-  GUEST_ACTION_LIMIT,
   GUEST_GATE_EVENT,
   guestActionsRemaining,
   readGuestDraft,
@@ -50,7 +49,7 @@ export function SovereignGateModal({
   }, [user]);
 
   if (!open) return null;
-  const remaining = guestActionsRemaining();
+  const remaining = guestActionsRemaining(kind);
   const draft = readGuestDraft();
   const paidAsGuest = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('payment') === 'success';
@@ -65,16 +64,16 @@ export function SovereignGateModal({
         <h2 id="sovereign-gate-title" className="text-2xl font-bold text-slate-50">
           {paidAsGuest
             ? `Sign in to activate your ${formatUsd(SINGLE_PASS_USD)} pass`
-            : `You just used your ${GUEST_ACTION_LIMIT} free generations`}
+            : `You used your free ${kind === 'cv' ? 'CV' : 'proposal'}`}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
           {paidAsGuest
             ? 'Use the same email you paid with so the Single Pass binds to this account instantly. Your draft stays on this device.'
-            : `Sign in to keep this ${kind === 'cv' ? 'CV' : 'proposal'} and keep generating. Your draft stays on this device. Nothing is lost.`}
+            : `Sign in or upgrade to create more ${kind === 'cv' ? 'CVs' : 'proposals'}. Your free ${kind === 'cv' ? 'proposal' : 'CV'} is separate and is not affected. Your draft stays on this device. Nothing is lost.`}
         </p>
         {remaining <= 0 && (
           <p className="mt-3 text-xs text-amber-200/80">
-            Free guest limit reached{draft?.jobDescription ? ' · draft saved' : ''}.
+            Free guest {kind === 'cv' ? 'CV' : 'proposal'} used{draft?.jobDescription ? ' · draft saved' : ''}.
           </p>
         )}
         <div className="mt-6">

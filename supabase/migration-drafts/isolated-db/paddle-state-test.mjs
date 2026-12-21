@@ -235,6 +235,10 @@ const key = (sub, start, plan = 'pro', period = 'monthly') => `sub:${sub}:${star
   for (const status of ['canceled', 'past_due']) {
     const u = await mkUser();
     await su(`UPDATE public.profiles SET subscription_status=$2, monthly_credit_limit=500, remaining_credits=100, credits_remaining=100, credits_balance=100, single_pass_credits=1, free_proposals_left=0, free_cvs_left=0, credit_reset_date=now()+interval '5 days' WHERE user_id=$1`, [u.id, status]);
+    // past_due is spendable for a 7-day grace period (S7); this scenario is the state AFTER the grace has run out.
+    if (status === 'past_due') { // the clock trigger pins past_due_since; replica mode lets the fixture back-date it
+      await su(`SET session_replication_role = replica`); await su(`UPDATE public.profiles SET past_due_since = now() - interval '8 days' WHERE user_id=$1`, [u.id]); await su(`SET session_replication_role = origin`);
+    }
     const r = await svc(`SELECT public.ai_action_reserve($1::uuid,$2,'generic',20) AS r`, [u.id, `req-${crypto.randomUUID()}`]);
     ok(`${status}: monthly credits are not spendable, a Single Pass still is`, r.rows?.[0]?.r?.status === 'reserved' && r.rows[0].r.source === 'pass', JSON.stringify(r.rows?.[0]?.r));
     await su(`UPDATE public.profiles SET single_pass_credits=0 WHERE user_id=$1`, [u.id]);

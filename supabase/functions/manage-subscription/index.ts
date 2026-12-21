@@ -25,7 +25,7 @@ function maxPauseMonths(planType: string | null | undefined): number {
 }
 
 function portalUrl(): string {
-  return "https://www.sovereignapp.pro/settings/billing";
+  return "https://sovereignapp.pro/settings/billing";
 }
 
 Deno.serve(async (req) => {
