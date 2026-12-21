@@ -12,6 +12,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsPreflight, jsonResponse } from "../_shared/cors.ts";
+import { canonicalMonthlyCredits } from "../_shared/creditAlias.ts";
 
 type Action = "pause" | "unpause" | "portal";
 
@@ -114,7 +115,7 @@ Deno.serve(async (req) => {
         success: true,
         status: "paused",
         pauseUntil: resumesAt.toISOString(),
-        remainingCredits: profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0,
+        remainingCredits: canonicalMonthlyCredits(profile),
         message: `Account paused for up to ${months} months. Remaining credits are kept. Billing is not changed: pause or cancel the subscription in the billing portal to stop charges.`,
         portalUrl: billingPortal,
       });
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       success: true,
       status: restoredStatus,
-      remainingCredits: profile.remaining_credits ?? profile.credits_remaining ?? profile.credits_balance ?? 0,
+      remainingCredits: canonicalMonthlyCredits(profile),
       message: "Account resumed.",
       portalUrl: billingPortal,
     });

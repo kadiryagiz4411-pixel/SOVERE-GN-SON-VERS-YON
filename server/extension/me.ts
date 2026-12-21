@@ -7,6 +7,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv, missingNames } from '../_lib/env.js';
 import { isLapsedStatus, legacyLifetimeTier } from '../_lib/subscriptionPolicy.js';
 import { isAdminAppMetadata, isAdminProfile, isVerifiedOwner } from '../_lib/ownerIdentity.js';
+import { canonicalMonthlyCredits } from '../_lib/creditBalance.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -168,9 +169,8 @@ async function handleRequest(req: Request): Promise<Response> {
     const planType = String(profile.plan_type || profile.subscription_plan || appMeta.plan || '').toLowerCase();
     const b2bStatus = String(profile.b2b_subscription_status || '').toLowerCase();
     const planRank = saasPlanRank(profile);
-    const remainingCredits = Number(
-      profile.credits_remaining ?? profile.remaining_credits ?? 0,
-    );
+    // Canonical rule (same as the browser, the Edge Functions and SQL): remaining_credits first, never the stale alias.
+    const remainingCredits = canonicalMonthlyCredits(profile);
     const singlePassCredits = Number(profile.single_pass_credits ?? 0) || 0;
     const monthlyCreditLimit = Number(profile.monthly_credit_limit ?? 0);
     const subscriptionStatus = String(profile.subscription_status || 'active').toLowerCase();

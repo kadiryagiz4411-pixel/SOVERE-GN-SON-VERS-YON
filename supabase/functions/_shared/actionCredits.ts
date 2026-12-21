@@ -1,5 +1,6 @@
 export const COST_PER_ACTION = 20;
 import { isOwnerEmail } from "./ownerIdentity.ts";
+import { canonicalMonthlyCredits } from "./creditAlias.ts";
 
 // The Supabase client is passed in untyped so the Edge Functions and the Node tests can both supply it.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,18 +24,8 @@ export async function getCreditBalance(
     console.error("[credits] failed to read balance", error);
   }
 
-  const row = (data || {}) as {
-    remaining_credits?: number | null;
-    credits_remaining?: number | null;
-    credits_balance?: number | null;
-  };
-  if (row.remaining_credits != null && Number.isFinite(Number(row.remaining_credits))) {
-    return Math.max(0, Number(row.remaining_credits));
-  }
-  if (row.credits_remaining != null && Number.isFinite(Number(row.credits_remaining))) {
-    return Math.max(0, Number(row.credits_remaining));
-  }
-  return Math.max(0, Number(row.credits_balance ?? 0) || 0);
+  // One canonical rule for every balance reader (see _shared/creditAlias.ts).
+  return canonicalMonthlyCredits(data);
 }
 
 function allowanceKind(referenceType: string): "proposal" | "cv" | null {

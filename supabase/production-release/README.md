@@ -16,6 +16,7 @@ before it is applied to Production**.
 | `postcheck.sql` | Read-only. Every row must be `true` after the bundle is applied. |
 | `baseline-requirements.sql` | Read-only. Which baseline objects S0 requires (hard), creates when missing, or adds. Run it before the rehearsal. |
 | `s3-constraint-diagnostics.sql` | Read-only. Constraint definitions and the existing values that would violate the CHECK sets S3 installs (labels and counts only). |
+| `credit-discrepancy-readonly.sql` | Read-only, safe on the **current** Production (assumes nothing exists). One `SELECT` that reports the credit columns, triggers and function definitions present, two accounts whose three credit columns disagree (no identifiers), their `credit_transactions`, related row counts and aggregate distributions. Guarded by `tests/credit-readonly-queries.test.mjs`. See `docs/PRODUCTION_LAUNCH_CHECKLIST.md` section 5. |
 | `credit-reconciliation.sql` | Read-only, run after S14. Accounts whose balance is not explained by their credit history (ids and numbers only) and the manual correction procedure (`credit_admin_adjust`, one account at a time, never a batch update). |
 
 Regenerate after any migration change: `npm run build:migration-bundle` (the test suite fails when the committed bundle is stale).

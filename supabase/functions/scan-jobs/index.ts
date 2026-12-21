@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { legacyAiRouteDisabled } from "../_shared/legacyDisabled.ts";
 import { tryResolveEdgeOpenAIKey } from "../_shared/openaiKey.ts";
+import { canonicalMonthlyCredits } from "../_shared/creditAlias.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -77,7 +78,7 @@ Deno.serve(async (req) => {
       || plan === "elite"
       || plan.includes("enterprise")
       || plan.includes("agency");
-    if (!skipCredits && (profile.credits_balance || profile.remaining_credits || 0) < creditCost) {
+    if (!skipCredits && canonicalMonthlyCredits(profile) < creditCost) {
       return new Response(JSON.stringify({ error: "Insufficient credits" }), {
         status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

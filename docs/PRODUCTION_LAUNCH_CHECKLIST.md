@@ -93,3 +93,53 @@ Deploy the current code to Production only when all of these hold:
 5. `npm test`, both type checks and `npm run build` pass on the commit being deployed (they do on the working tree today).
 
 Until 1-3 are true the deployment must not start: with no service-role key and no Paddle values a deployed Production site cannot create a checkout or write a plan, and the old frontend would meet a changed database.
+
+## 5. Unresolved Production data-integrity issue: credit columns of two profiles
+
+**Status: UNRESOLVED. No balance was changed and none may be changed from code evidence alone.**
+
+Observed in Production (owner-supplied result, no identifiers kept): two FREE profiles; profile 1 has `remaining_credits` 400, `credits_remaining` 400, `credits_balance` 0; profile 2 has `remaining_credits` 400, `credits_remaining` 400 -> 100 (it differs), `credits_balance` 0.
+
+What the code proves:
+
+* The canonical spendable balance is `remaining_credits` (then `credits_remaining`, then `credits_balance`, only when the earlier column is NULL). A stored 0 is a real 0. One rule, three identical copies (`src/lib/creditAccounting.ts`, `server/_lib/creditBalance.ts`, `supabase/functions/_shared/creditAlias.ts`), tied together by `tests/credit-alias-consistency.test.mjs`.
+* Under that rule both profiles spend from **400**. The old browser code and the browser extension read `credits_remaining`, so profile 2 showed **100** there. Before the fix the extension (`server/extension/me.ts`) reported 100; it now reports the canonical value.
+* Nothing in the repository sets 400 or 100 for a FREE plan: the signup trigger gives 100/100/100 (S14), `reset_monthly_credits_if_due` resets to the plan limit (FREE default 50), and 400 is only a UI fallback label. So the entitlement of profile 2 (400 or 100) **cannot be determined from code**; it needs the credit history and the customer's plan history.
+* S0-S14 do not touch these rows: `credit-discrepancy-test.mjs` (real PostgreSQL 17, synthetic data) proves no balance or ledger row is written when the bundle is installed, that `credit_ledger_reconciliation()` reports the gap (service role only, read-only), that the first spend zeroes the free allowances first and aligns the aliases without hiding the historical gap, and that a replay is not charged twice.
+
+Read-only procedure (no write, no DDL, no personal data):
+
+1. Run `supabase/production-release/credit-discrepancy-readonly.sql` in the Production SQL Editor (one statement, `SELECT` only). It returns the columns, triggers and function definitions that exist, the two accounts (no identifiers), any `credit_transactions` for them, counts of related rows in other tables, and aggregate distributions.
+2. Decide the entitlement from that evidence (ledger rows, plan history, referral or promo records). If it still cannot be proven, ask the customer's own record (support history) rather than guessing.
+3. After S14 is applied, `supabase/production-release/credit-reconciliation.sql` lists the same accounts; the only sanctioned correction is `credit_admin_adjust`, one account at a time, with a written reason.
+
+Until step 2 is answered the safe behaviour is already in the code: nothing grants, removes or rewrites credits automatically.
+
+## 6. Release checklist (state at the commit that contains this section)
+
+Legend: PASS = executed and verified; FAIL = executed and failed; BLOCKED = needs an owner action; NOT VERIFIED = not executed; N/A = not applicable.
+
+| Item | Status | Evidence / next action |
+| --- | --- | --- |
+| Unit, integration and static tests (`npm test`) | PASS | 1039 tests, 0 failed (mocked Supabase/Paddle where stated in each file) |
+| API type check (`npm run typecheck`) and app type check (`tsc -p tsconfig.app.json`) | PASS | 0 errors each |
+| Lint (`npm run lint`) | PASS | 0 errors, 120 warnings (pre-existing) |
+| Production build (`npm run build`) | PASS | built; generated extension files restored afterwards |
+| Built bundle contains no secrets | PASS | no OpenAI/Paddle/JWT/service-role patterns in `dist`; only env-variable names appear in error text |
+| S0-S14 on real PostgreSQL 17 (synthetic data) | PASS | bundle, hardening, ledger, paddle-state, concurrency, credit-discrepancy, schema-check, clone-kit, release-rehearsal suites |
+| Production schema verified | FAIL | owner result: 249 objects missing, 19 baseline objects missing, S0-S14/H2 absent; the 19 names are still needed |
+| Production migration approved | BLOCKED | no migration may run until the 19 baseline objects are identified, a patch is rehearsed and the owner approves |
+| Credit discrepancy of two profiles | BLOCKED | section 5 |
+| Sandbox verified | NOT VERIFIED in this run | earlier Sandbox catalog and transaction checks exist; nothing was re-run here |
+| Vercel Production environment complete | BLOCKED | service-role key, `GUEST_QUOTA_SECRET`, `OWNER_EMAILS` and every Paddle value are missing (section 2) |
+| `npm run check:prod-env` against Production values | FAIL (expected, no Production values in this shell) | 5 of 28 checks passed locally; rerun with real values |
+| `npm run check:legal` | FAIL | `SELLER_PROFILE.businessAddress` and four `RETENTION_PROFILE` fields are empty in `src/config/legal.ts`: owner information required, not invented |
+| Paddle Live catalog (9 prices) and notification destination | BLOCKED | section 3 |
+| Paddle Live payment verified | NOT VERIFIED | no Live transaction was created |
+| Vercel Production deployment | NOT VERIFIED | not part of this task, gated by items above |
+| Dependency audit (`npm audit --omit=dev`) | FAIL (accepted, documented) | 5 findings (1 high, 4 moderate) all in the `vite-plugin-pwa -> workbox-build -> serialize-javascript/glob` build-time chain; nothing from it is shipped. The suggested fix downgrades `vite-plugin-pwa` to 0.2.1 (breaking) and was not applied |
+| Google sign-in redirect URLs in Supabase Auth | NOT VERIFIED | provider settings are not changed by the repository |
+
+## 7. Credit-account invariants covered by tests
+
+`tests/credit-alias-consistency.test.mjs` (aliases, 0 vs NULL, 400 vs 100, conflicting aliases, negative values, strings, extension display, repo-wide guard), `credit-discrepancy-test.mjs`, `credit-ledger-test`, `concurrency-test`, `paddle-state-test` and the release bundle suites (concurrent deductions, duplicate webhooks, repeated renewals, refunds, lapsed plans, reset boundaries, Single Pass, referral and ledger reconciliation) run on PostgreSQL 17 with synthetic data. They are local tests; none touches Production.
