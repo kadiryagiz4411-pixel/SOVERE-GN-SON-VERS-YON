@@ -172,8 +172,8 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
               About this estimate
             </h2>
             <p className="text-sm text-muted-foreground text-center">
-              Sovereign does not have access to {company.name}'s hiring data and publishes no statistics about its hiring process. 
-              The demo score above uses generic factors only and is not affiliated with or endorsed by {company.name}. 
+              Sovereign does not have access to {company.name}'s hiring data and publishes no statistics about its hiring process.
+              The demo score above uses generic factors only and is not affiliated with or endorsed by {company.name}.
               Company and product names are the property of their respective owners.
             </p>
           </div>
