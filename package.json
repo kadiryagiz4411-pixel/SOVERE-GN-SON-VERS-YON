@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.api.json --noEmit",
     "check:prod-env": "node scripts/checkProductionEnv.mjs",
     "check:legal": "node scripts/checkLegalReadiness.mjs",
+    "check:paddle-sandbox": "node scripts/checkPaddleSandbox.mjs",
     "build:migration-bundle": "node scripts/buildProductionMigrationBundle.mjs",
     "preview": "vite preview"
   },

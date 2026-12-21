@@ -19,6 +19,7 @@ import { isMisconfigured, missingVars } from "@/integrations/supabase/client";
 import { GuestGateHost } from "@/components/auth/GuestGateHost";
 import { BOOT_TIMEOUT_EVENT, BOOT_TIMEOUT_MS, emitBootTimeout, resetAppState } from "@/lib/resetAppState";
 import { unlockBodyScroll } from "@/lib/unlockScroll";
+import { SEOHead } from "@/components/seo/SEOHead";
 
 // ── ENV Configuration Banner ─────────────────────────────────────────────────
 // Shown as a fixed top bar whenever VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY
@@ -238,7 +239,7 @@ const AppRoutes = () => (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
       <Route path="/" element={<Index />} />
-      <Route path="/auth" element={<Auth />} />
+      <Route path="/auth" element={<><SEOHead title="Sign in or create an account | Sovereign" description="Sign in to Sovereign or create an account to use the AI CV builder, job analysis and application tools." canonical="https://sovereignapp.pro/auth" /><Auth /></>} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
@@ -253,9 +254,9 @@ const AppRoutes = () => (
       <Route path="/upgrade-success" element={<UpgradeSuccess />} />
       <Route path="/elite-activated" element={<EliteActivated />} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
-      <Route path="/install" element={<Install />} />
-      <Route path="/reviews" element={<Reviews />} />
-      <Route path="/cv-builder" element={<ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute>} />
+      <Route path="/install" element={<><SEOHead title="Install the Sovereign app | Sovereign" description="How to install Sovereign as an app on your device and use the browser extension." canonical="https://sovereignapp.pro/install" /><Install /></>} />
+      <Route path="/reviews" element={<><SEOHead title="Customer reviews | Sovereign" description="Reviews written by Sovereign customers. Only approved, genuine reviews are shown." canonical="https://sovereignapp.pro/reviews" /><Reviews /></>} />
+      <Route path="/cv-builder" element={<><SEOHead title="CV Builder | Sovereign" description="Build a CV with templates and export it as PDF or DOCX with Sovereign." canonical="https://sovereignapp.pro/cv-builder" /><ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute></>} />
       <Route path="/cvbuilder" element={<Navigate to="/cv-builder" replace />} />
       <Route path="/cv" element={<Navigate to="/cv-builder" replace />} />
       <Route path="/dashboard/builder" element={<ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute>} />

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { applyPage } from '../scripts/prerenderPublicPages.mjs';
+import { applyPage, buildAppShell } from '../scripts/prerenderPublicPages.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -25,14 +25,14 @@ test('applyPage injects title, description, canonical and markup into the root e
 });
 
 test('SPA catch-all rewrite does not swallow /.well-known, /assets, /api or static file extensions', () => {
-  const rule = vercel.rewrites.find((r) => r.destination === '/' && r.source !== '/');
+  const rule = vercel.rewrites.find((r) => r.destination === '/app-shell');
   assert.ok(rule, 'catch-all rewrite exists');
   // Vercel path-to-regexp sources with a leading lookahead are plain regular expressions.
   const re = new RegExp(`^${rule.source}$`);
   for (const p of ['/pricing', '/terms', '/dashboard', '/acceptance-rate/google/software-engineer', '/auth/callback']) {
     assert.ok(re.test(p), `${p} should reach the SPA`);
   }
-  for (const p of ['/.well-known/apple-developer-merchantid-domain-association', '/assets/missing.js', '/missing.png', '/robots.txt', '/api/health', '/sitemap.xml']) {
+  for (const p of ['/.well-known/apple-developer-merchantid-domain-association', '/assets/missing.js', '/missing.png', '/robots.txt', '/api/health', '/sitemap.xml', '/app-shell', '/app-shell.html']) {
     assert.ok(!re.test(p), `${p} must not be rewritten to the SPA shell`);
   }
 });
@@ -85,4 +85,74 @@ test('company acceptance-rate pages no longer publish invented third-party metri
   assert.doesNotMatch(t, /\$\{company\.ats_strictness_score\}\/100/);
   assert.doesNotMatch(t, /avg_applications_per_role\.toLocaleString/);
   assert.match(t, /not affiliated with/);
+});
+
+// ---- application shell (regression: React routes must never receive the home page HTML) -------------------
+
+const HOME_ONLY = [/Plans and prices/, /Sovereign is an AI-powered web application/, /\$8\.99/, /Kadir Ya/, /ld\+json/, /rel="canonical"/, /property="og:url"/];
+
+test('vercel.json sends React routes to /app-shell and never back to the prerendered home page "/"', () => {
+  const spa = vercel.rewrites.filter((r) => !r.source.startsWith('/api/'));
+  assert.equal(spa.length, 1);
+  assert.equal(spa[0].destination, '/app-shell');
+  assert.equal(vercel.rewrites.some((r) => r.destination === '/'), false);
+  const re = new RegExp(`^${spa[0].source}$`);
+  // the destination itself is excluded, so the rewrite cannot loop
+  assert.equal(re.test('/app-shell'), false);
+  // prerendered public pages are static files and win over the rewrite; the rewrite is only the fallback
+  for (const p of ['/auth', '/cv-builder', '/reviews', '/install', '/dashboard', '/demo']) assert.ok(re.test(p), p);
+});
+
+test('buildAppShell keeps an empty #root and drops every home-page-specific head part and the home noscript summary', () => {
+  const source = read('index.html');
+  assert.match(source, /rel="canonical"/); // the source still carries them: that is what must not reach the shell
+  const shell = buildAppShell(source);
+  assert.match(shell, /<div id="root"><\/div>/);
+  for (const re of HOME_ONLY) assert.doesNotMatch(shell, re, String(re));
+  assert.match(shell, /<script type="module"/);
+  assert.match(shell, /<noscript><main[^>]*><p>Sovereign needs JavaScript/);
+});
+
+test('buildAppShell refuses an already prerendered file', () => {
+  assert.throws(() => buildAppShell('<html><body><div id="root"><h1>x</h1></div></body></html>'), /refusing/);
+});
+
+test('the prerender script saves the shell before it writes any page and never overwrites it', () => {
+  const s = read('scripts/prerenderPublicPages.mjs');
+  const shellAt = s.indexOf('writeFileSync(shellPath, shell)');
+  const firstPageAt = s.indexOf('writeFileSync(target, html)');
+  assert.ok(shellAt > 0 && firstPageAt > shellAt, 'shell must be written first');
+  assert.ok(s.indexOf('buildAppShell(original)') < shellAt, 'shell is built from the untouched index.html only');
+  assert.match(s, /page\.path === '\/' \? original : shell/);
+});
+
+test('titles: routes without their own SEOHead get one in App.tsx', () => {
+  const app = read('src/App.tsx');
+  for (const [route, title] of [['/auth', 'Sign in'], ['/install', 'Install'], ['/reviews', 'reviews'], ['/cv-builder', 'CV Builder']]) {
+    const line = app.split('\n').find((l) => l.includes(`path="${route}"`));
+    assert.ok(line && line.includes('<SEOHead') && line.includes(title) && line.includes(`canonical="https://sovereignapp.pro${route}"`), route);
+  }
+});
+
+const built = existsSync(new URL('../dist/app-shell.html', import.meta.url));
+test('built output (when dist exists): shell is empty, pages keep their own content', { skip: built ? false : 'dist not built' }, () => {
+  const shell = read('dist/app-shell.html');
+  assert.match(shell, /<div id="root"><\/div>/);
+  for (const re of HOME_ONLY) assert.doesNotMatch(shell, re, String(re));
+  const expectations = {
+    'dist/index.html': [/\$8\.99/, /<link rel="canonical" href="https:\/\/sovereignapp\.pro" \/>/, /<title>Sovereign: AI CV builder/],
+    'dist/pricing/index.html': [/\$178\.99/, /<link rel="canonical" href="https:\/\/sovereignapp\.pro\/pricing" \/>/, /<title>Pricing \| Sovereign/],
+    'dist/features/index.html': [/Enterprise \/ Agency/, /canonical" href="https:\/\/sovereignapp\.pro\/features"/],
+    'dist/terms/index.html': [/Merchant of Record/, /canonical" href="https:\/\/sovereignapp\.pro\/terms"/, /Seller legal name/],
+    'dist/privacy/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/privacy"/, /Privacy/],
+    'dist/refund/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/refund"/, /14-Day Money-Back/],
+    'dist/contact/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/contact"/, /Contact/],
+  };
+  for (const [file, res] of Object.entries(expectations)) {
+    const html = read(file);
+    assert.doesNotMatch(html, /<div id="root"><\/div>/, file);
+    for (const re of res) assert.match(html, re, `${file} ${re}`);
+  }
+  // the non-home pages do not carry the home summary either
+  assert.doesNotMatch(read('dist/terms/index.html'), /Plans and prices \(USD/);
 });

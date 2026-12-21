@@ -136,3 +136,12 @@ describe('Paddle and OAuth', () => {
     assert.doesNotMatch(doc, /Authorized redirect URI\*\*: `https:\/\/(www\.)?sovereignapp\.pro/);
   });
 });
+
+describe('SPA fallback is a neutral application shell', () => {
+  test('the catch-all rewrite targets /app-shell, not the prerendered home page', () => {
+    const rewrites = JSON.parse(read('vercel.json')).rewrites;
+    const spa = rewrites.find((r) => !r.source.startsWith('/api/'));
+    assert.equal(spa.destination, '/app-shell');
+    assert.equal(rewrites.some((r) => r.destination === '/'), false);
+  });
+});
