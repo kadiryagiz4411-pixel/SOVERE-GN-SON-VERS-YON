@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Zap, Ticket, Check, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  getSubscriptionTiers, getOneTimeTier, getCheckoutUrlFor, resolveInheritedFeatures, formatUsd, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE,
+  getSubscriptionTiers, getOneTimeTier, getCheckoutUrlFor, resolveInheritedFeatures, formatUsd, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE,
 } from "@/config/pricing";
 import { Link } from "react-router-dom";
 import { ANNUAL_DISCOUNT_PERCENT } from "@/config/money";
@@ -112,6 +112,7 @@ export function PricingTable({
       <div className="mx-auto mt-6 max-w-3xl space-y-2 text-center text-xs text-slate-500">
         <p>{CREDIT_RULES_NOTE}</p>
         <p>{CREDIT_TERMS_NOTE}</p>
+        <p>{TAX_NOTE}</p>
         <p>
           Subscriptions renew automatically at the end of each billing period (monthly or annual) until
           cancelled. Subscription plans include a 14-day money-back guarantee, see our{" "}

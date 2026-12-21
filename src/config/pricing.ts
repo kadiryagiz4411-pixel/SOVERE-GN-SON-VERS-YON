@@ -49,6 +49,14 @@ export const CREDIT_RULES_NOTE =
 export const CREDIT_TERMS_NOTE =
   "Credits are a usage allowance for Sovereign only: they have no cash value, cannot be redeemed for money or transferred, and are not sold separately. When credits run out, AI actions pause until your next allocation, an upgrade, or a Single Pass. You are never charged for usage beyond the plan or pass you bought.";
 
+/**
+ * Tax and currency disclosure. The Paddle prices use tax mode "location": depending on where the
+ * customer is, tax is either already inside the listed price or added on top. Paddle shows the exact
+ * total, including tax, in the checkout before anything is charged.
+ */
+export const TAX_NOTE =
+  "Prices are in US dollars. Depending on your location, applicable taxes are either included in the price or added at checkout. Paddle shows your exact total, including tax, before you pay.";
+
 // ─── Core interface (v4 canonical schema) ─────────────────────────────────────
 
 export interface PricingTier {

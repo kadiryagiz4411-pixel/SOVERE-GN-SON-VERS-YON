@@ -280,6 +280,8 @@ It was run this way on 2026-12-21 and a second run produced a byte-identical fil
 - **Still not done:** H2 and S0-S14 on a Production **clone** (needs the owner's authorization and a copy of real data); S14/H2 on a Sandbox project. H2 stays **held** (not in the bundle).
 
 ### 15.4 Paddle: truthful status matrix
+> **Superseded in part on 2026-12-21.** The Live catalog (nine prices) and the Live webhook destination now exist, and the Live account has an onboarding verification in `pending` and a domain review in `action_required`. The Live columns below were written before that; the current, per-item audit with sources is [docs/PADDLE_ONBOARDING_AUDIT.md](PADDLE_ONBOARDING_AUDIT.md). Still true there: no Live transaction exists, the Live default payment link is empty, and Live payment is **NOT VERIFIED**.
+
 | Stage | Code | Sandbox evidence | Live evidence | Open external action |
 |---|---|---|---|---|
 | 02 Pricing and checkout | Done. Server-side transaction, amount compared with `PLAN_PRICES_CENTS`, no client price, no entitlement from the redirect. | **Read again today (read-only API):** all nine active Sandbox prices equal the repo table (Standard 899/8291, Pro 1699/15291, Elite 4399/39591, Agency/B2B 17899/161091, Single Pass 199, USD). | **None.** Live price IDs do not exist in this repo and were not invented. | Create the Live products/prices with the same amounts, put the IDs in Vercel Production, run `npm run check:prod-env`. |
@@ -291,7 +293,8 @@ Handler/portal/lifecycle tests (`tests/paddle-*.test.mjs`) are **mock** tests of
 
 ### 15.5 Domain and OAuth
 - Repo: `vercel.json` 308-redirects `www` to the apex, canonical/og tags and in-browser guard use the apex, SPA fallback and the `/api/*` rewrite are unchanged (`tests/canonical-domain.test.mjs`).
-- Live (re-read today, read-only HTTP): `https://sovereignapp.pro/` still answers **307 -> https://www.sovereignapp.pro/**; `www` answers 200. This is the Vercel **domain setting** (apex redirecting to www), not code. Not fixed, not claimed fixed. Owner action: Vercel -> Domains -> make `sovereignapp.pro` the primary domain, remove the apex -> www redirect, keep `www` redirecting to it with 308, then re-check with `curl -I`.
+- **Update 2026-12-21 (read-only HTTP):** `https://sovereignapp.pro/` now answers **200** and `https://www.sovereignapp.pro/` answers **308** to the apex, so the apex is canonical. The paragraph below describes the earlier state and its owner action is done.
+- Earlier state (superseded): `https://sovereignapp.pro/` answered **307 -> https://www.sovereignapp.pro/**; `www` answered 200. This is the Vercel **domain setting** (apex redirecting to www), not code. Owner action was: Vercel -> Domains -> make `sovereignapp.pro` the primary domain, remove the apex -> www redirect, keep `www` redirecting to it with 308, then re-check with `curl -I`.
 - OAuth: code returns to the visitor origin and the callback is the Supabase URL (tested). Not verified live. External settings still needed: Supabase Site URL `https://sovereignapp.pro` (plain URL, **not** Markdown), redirect allow-list for `https://sovereignapp.pro/**`, Google OAuth authorised redirect URI = the Supabase callback.
 
 ### 15.6 Owner actions that remain (none were taken here)
