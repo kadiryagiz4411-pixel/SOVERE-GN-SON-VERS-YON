@@ -8,6 +8,7 @@ import { completeChat, parseJsonObject } from './complete.js';
 import { sanitizeAiText, sanitizeDeep } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './tone.js';
 import { extractRequiredSkills, scoreOpportunity } from './matchScore.js';
+import { safeErrorMessage } from './safeLog.js';
 
 export type OptimizationType =
   | 'company-rewrite'
@@ -193,7 +194,7 @@ ${HUMAN_WRITING_RULES}`,
     return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: sanitizeDeep(parsed) });
   } catch (error: unknown) {
     const err = error as { message?: string };
-    console.error('optimize-proposal failed:', err?.message || error);
+    console.error('optimize-proposal failed:', safeErrorMessage(err?.message || error));
     return fallbackResponse('ai_error');
   }
 }

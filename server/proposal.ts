@@ -11,6 +11,7 @@ import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { runWithGate } from './_lib/aiGate.js';
+import { safeErrorMessage } from './_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -128,7 +129,7 @@ ${jobDescription}`,
     });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
-    console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
+    console.error('API route caught error:', safeErrorMessage(err?.message || error), safeErrorMessage(JSON.stringify(err?.response?.data ?? null)));
     return aiFailureResponse(error);
   }
   });

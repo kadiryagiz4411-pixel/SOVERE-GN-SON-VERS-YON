@@ -5,7 +5,7 @@
  * see. Used by scripts/prerenderPublicPages.mjs; the browser replaces this markup when the app mounts.
  */
 import { Link } from 'react-router-dom';
-import { PRICING_TIERS, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE, formatMoney } from '@/config/pricing';
+import { PRICING_TIERS, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE, formatMoney, pricingDisplayName } from '@/config/pricing';
 import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
 import { Header, Footer } from './StaticChrome';
 
@@ -20,7 +20,7 @@ function Plans() {
       <ul>
         {PRICING_TIERS.map((tier) => (
           <li key={tier.id}>
-            <h3>{tier.name}</h3>
+            <h3>{pricingDisplayName(tier)}</h3>
             <p>{tier.description}</p>
             <p>
               {tier.isOneTime

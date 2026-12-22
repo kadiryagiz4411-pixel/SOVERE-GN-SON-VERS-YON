@@ -296,6 +296,30 @@ describe('log safety', () => {
     assert.match(read('server/_lib/paddle.ts'), /checkout failed', result\.status, safeErrorMessage\(detail\)/);
     assert.match(read('server/billing/checkout.ts'), /Paddle failed', safeErrorMessage\(paddle\.error\)/);
   });
+
+  test('a provider key echoed in masked form is hidden too', async () => {
+    const { safeErrorMessage } = await import('../server/_lib/safeLog.ts');
+    const text = safeErrorMessage(new Error('Incorrect API key provided: sk-proj-********wXyZ. You can find your API key.'));
+    assert.doesNotMatch(text, /sk-proj|wXyZ/);
+  });
+
+  test('checkout never returns the raw Paddle error detail to the browser', () => {
+    const source = read('server/billing/checkout.ts');
+    assert.doesNotMatch(source, /error:\s*paddle\.error/);
+    assert.match(source, /Checkout is temporarily unavailable/);
+  });
+
+  test('AI and extension routes log upstream failures only through safeErrorMessage', () => {
+    for (const file of [
+      'server/generate-cv.ts', 'server/proposal.ts', 'server/generate-followup.ts', 'server/batch/evaluate.ts',
+      'server/extension/parse-dom.ts', 'server/extension/me.ts', 'server/extension/refresh.ts',
+      'server/_lib/complete.ts', 'server/_lib/optimizeProposal.ts', 'server/_lib/smartMatch.ts', 'server/_lib/aiGate.ts',
+    ]) {
+      const source = read(file);
+      assert.match(source, /safeErrorMessage/, `${file} imports safeErrorMessage`);
+      assert.doesNotMatch(source, /console\.(error|warn)\([^\n]*,\s*(errorData|details\.responseData|err\?\.response\?\.data[^,)\n]*)\);/, `${file} logs a raw upstream body`);
+    }
+  });
 });
 
 describe('three-tier pricing page with Paddle.PricePreview()', () => {
@@ -312,9 +336,20 @@ describe('three-tier pricing page with Paddle.PricePreview()', () => {
 
   test('Starter / Professional / Advanced are display names only; Agency and Single Pass remain', () => {
     const card = read('src/components/pricing/PricingCard.tsx');
-    assert.match(card, /standard: "Starter"/);
-    assert.match(card, /pro: "Professional"/);
-    assert.match(card, /elite: "Advanced"/);
+    const config = read('src/config/pricing.ts');
+    assert.match(config, /standard: "Starter"/);
+    assert.match(config, /pro: "Professional"/);
+    assert.match(config, /elite: "Advanced"/);
+    assert.match(card, /pricingDisplayName\(tier\)/);
+    // The buttons, the "Includes all features from…" lines and the prerendered page use the same names.
+    assert.match(card, /Subscribe Professional/);
+    assert.match(card, /Subscribe Advanced/);
+    assert.doesNotMatch(card, /Subscribe (Pro|Elite)"/);
+    assert.match(config, /from the Starter plan/);
+    assert.match(config, /from the Professional plan/);
+    assert.match(config, /from the Advanced plan/);
+    assert.doesNotMatch(config, /Includes all features from the (Standard|Pro|Elite) plan/);
+    assert.match(read('src/prerender/StaticPages.tsx'), /pricingDisplayName\(tier\)/);
     const table = read('src/components/pricing/PricingTable.tsx');
     assert.match(table, /md:grid-cols-3/);
     assert.match(table, /t\.id !== "enterprise"/);

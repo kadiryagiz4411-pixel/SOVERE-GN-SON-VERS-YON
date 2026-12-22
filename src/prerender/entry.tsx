@@ -25,7 +25,7 @@ export function prerenderAll(): PrerenderedPage[] {
   const productSummary = PRODUCT_DESCRIPTION.split('. ').slice(0, 1).join('. ') + '.';
   return [
     { path: '/', title: 'Sovereign: AI CV builder, job analysis and application assistant', description: productSummary, html: render('/', <StaticHome />) },
-    { path: '/pricing', title: 'Pricing | Sovereign', description: 'Sovereign plans and prices in USD: Standard, Pro, Elite, Enterprise / Agency and the one-time Single Pass. Subscriptions renew automatically until cancelled.', html: render('/pricing', <StaticPricing />) },
+    { path: '/pricing', title: 'Pricing | Sovereign', description: 'Sovereign plans and prices in USD: Starter, Professional, Advanced, Enterprise / Agency and the one-time Single Pass. Subscriptions renew automatically until cancelled.', html: render('/pricing', <StaticPricing />) },
     { path: '/features', title: 'Features | Sovereign', description: productSummary, html: render('/features', <StaticFeatures />) },
     { path: '/terms', title: 'Terms of Service | Sovereign', description: 'Terms of Service for Sovereign: seller identity, Merchant of Record, subscriptions, credits, acceptable use and liability.', html: render('/terms', <Terms />) },
     { path: '/privacy', title: 'Privacy Policy | Sovereign', description: 'How Sovereign processes personal data: categories, AI processing, processors, retention, your rights and contact.', html: render('/privacy', <Privacy />) },

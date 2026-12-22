@@ -20,6 +20,7 @@ import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { runWithGate } from '../_lib/aiGate.js';
 import { aiNotConfiguredResponse } from '../_lib/aiFailure.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 import { MAX_BATCH_CANDIDATES, MAX_BATCH_JOB_CONTEXT } from '../_lib/aiPolicy.js';
 import {
   buildExtractionUserPrompt,
@@ -193,7 +194,7 @@ async function handleRequest(req: Request): Promise<Response> {
               reports[index] = { report: validateAiExtraction(raw, input), source: 'ai' };
               continue;
             } catch (err) {
-              console.warn('[batch/evaluate] extraction failed', (err as { message?: string })?.message || 'error');
+              console.warn('[batch/evaluate] extraction failed', safeErrorMessage(err));
             }
           }
           reports[index] = { report: buildTextMatchReport(input), source: 'text_match' };
@@ -222,7 +223,7 @@ async function handleRequest(req: Request): Promise<Response> {
         ...(textMatchCount > 0 ? { message: TEXT_MATCH_NOTICE } : {}),
       });
     } catch (err) {
-      console.error('[batch/evaluate]', (err as { message?: string })?.message || 'error');
+      console.error('[batch/evaluate]', safeErrorMessage(err));
       return json({ error: AI_BUSY_MESSAGE }, 503);
     }
   });

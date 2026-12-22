@@ -11,6 +11,7 @@ import { completeChat, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
+import { safeErrorMessage } from './_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -218,7 +219,7 @@ ${lock} No markdown.`,
     return jsonNoStore({ success: true, ...AI_RESULT_META, followUp3, followUp7 });
   } catch (error: unknown) {
     const err = error as { message?: string };
-    console.error('generate-followup failed:', err?.message || error);
+    console.error('generate-followup failed:', safeErrorMessage(err?.message || error));
     return jsonNoStore({
       ...templateFallbackMeta('ai_error'),
       ...fallback,

@@ -143,7 +143,8 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     console.error('[checkout] Paddle failed', safeErrorMessage(paddle.error));
     return json({
-      error: paddle.error || 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
+      // Fixed text: Paddle's own detail goes to the (sanitized) log only, never to the browser.
+      error: 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
       fallbackUrl: `${origin}/pricing`,
       supportEmail: SUPPORT_EMAIL,
       bankTransfer: true,

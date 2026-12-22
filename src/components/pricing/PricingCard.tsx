@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { CheckoutButton } from "@/components/checkout/CheckoutButton";
 import {
   PricingTier, displayPrice, priceSuffix, billingCaption, formatUsd,
-  isHighlightedFeature, TIER_ID_TO_PLAN_TYPE,
+  isHighlightedFeature, TIER_ID_TO_PLAN_TYPE, pricingDisplayName,
 } from "@/config/pricing";
 import { createCheckout, type BillingCycle, type CheckoutPlanId } from "@/config/plans";
 import { sanitizeCheckoutUrl } from "@/lib/checkout";
@@ -16,13 +16,6 @@ interface PricingCardProps {
   userTier?: string;
   isSuperAdmin?: boolean;
 }
-
-/** Display names on the pricing cards only. Plan ids, entitlements, prices and Paddle price IDs are unchanged. */
-const PRICING_DISPLAY_NAME: Record<string, string> = {
-  standard: "Starter",
-  pro: "Professional",
-  elite: "Advanced",
-};
 
 // ─── Style maps derived from tier shape ────────────────────────────────────────
 
@@ -99,8 +92,8 @@ function ctaLabel(tier: PricingTier, _isAnnual: boolean, isCurrent: boolean, isS
   if (isSuperAdmin) return "Unlocked (SuperAdmin)";
   if (isCurrent) return "✓ Current Plan";
   if (tier.isEnterprise) return "Subscribe Enterprise";
-  if (tier.isPopular) return "Subscribe Pro";
-  if (tier.id === "elite") return "Subscribe Elite";
+  if (tier.isPopular) return "Subscribe Professional";
+  if (tier.id === "elite") return "Subscribe Advanced";
   return "Subscribe";
 }
 
@@ -158,7 +151,7 @@ export function PricingCard({
 
       {/* Name + description */}
       <div className="mb-5 pt-1">
-        <h3 className="text-lg font-bold text-slate-100">{PRICING_DISPLAY_NAME[tier.id] ?? tier.name}</h3>
+        <h3 className="text-lg font-bold text-slate-100">{pricingDisplayName(tier)}</h3>
         <p className="text-sm text-slate-400 mt-0.5 leading-snug">{tier.description}</p>
       </div>
 

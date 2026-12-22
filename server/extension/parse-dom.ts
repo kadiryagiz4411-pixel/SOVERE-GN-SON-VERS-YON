@@ -9,6 +9,7 @@ import { matchBand, scoreOpportunity } from '../_lib/matchScore.js';
 import { sanitizeAiText } from '../_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, SCREEN_ANALYST_RULES, PROPOSAL_CLOSER_RULES } from '../_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from '../_lib/outputLanguage.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 // Node runtime + no-store JSON is the Vite equivalent of Next.js
 // force-dynamic / revalidate 0 / fetchCache force-no-store.
@@ -127,7 +128,7 @@ async function completeJson(
     } catch {
       errorData = { raw: raw.slice(0, 800) };
     }
-    console.error('OpenAI API response error:', res.status, errorData);
+    console.error('OpenAI API response error:', res.status, safeErrorMessage(JSON.stringify(errorData)));
     const err = new Error(`OpenAI API error: ${res.status} ${res.statusText}`);
     (err as { response?: { data?: unknown } }).response = { data: errorData };
     throw err;
@@ -512,7 +513,7 @@ async function handleRequest(req: Request): Promise<Response> {
     }, 200, guestHeaders);
   } catch (error: unknown) {
     const details = openaiErrorDetails(error);
-    console.error('API route caught error:', details.message, details.responseData);
+    console.error('API route caught error:', safeErrorMessage(details.message), safeErrorMessage(JSON.stringify(details.responseData ?? null)));
     return aiFailureResponse(error);
   }
   });

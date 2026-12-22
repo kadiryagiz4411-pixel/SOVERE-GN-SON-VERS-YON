@@ -18,6 +18,7 @@ import {
   isByokEligible, isB2BEntitled, isProPlusEntitled, loadProfile, reserveAiAction, settleAiAction,
 } from './aiCredits.js';
 import { isVerifiedOwner } from './ownerIdentity.js';
+import { safeErrorMessage } from './safeLog.js';
 
 /**
  * One gate in front of every AI route. In this order it:
@@ -375,7 +376,7 @@ export async function runWithGate(
       console.error('[ai-gate] handler deadline exceeded');
       res = jsonNoStore({ success: false, error: 'ai_timeout', message: AI_BUSY_MESSAGE }, 504);
     } else {
-      console.error('[ai-gate] handler threw', (error as { message?: string })?.message || 'error');
+      console.error('[ai-gate] handler threw', safeErrorMessage((error as { message?: string })?.message || 'error'));
       res = jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
     }
   } finally {

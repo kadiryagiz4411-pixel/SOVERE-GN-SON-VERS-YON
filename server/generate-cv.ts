@@ -16,6 +16,7 @@ import { resolveRouteOperation } from './_lib/operationRoute.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { runWithGate } from './_lib/aiGate.js';
 import type { AiOperation } from './_lib/aiPolicy.js';
+import { safeErrorMessage } from './_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -218,7 +219,7 @@ ${CV_SECTION_FORMAT}`;
     });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };
-    console.error('API route caught error:', err?.message || error, err?.response?.data ?? null);
+    console.error('API route caught error:', safeErrorMessage(err?.message || error), safeErrorMessage(JSON.stringify(err?.response?.data ?? null)));
     return aiFailureResponse(error);
   }
   });

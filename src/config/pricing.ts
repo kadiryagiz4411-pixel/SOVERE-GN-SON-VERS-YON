@@ -57,6 +57,20 @@ export const CREDIT_TERMS_NOTE =
 export const TAX_NOTE =
   "Prices are in US dollars. Depending on your location, applicable taxes are either included in the price or added at checkout. Paddle shows your exact total, including tax, before you pay.";
 
+/**
+ * Names shown on the public pricing page (cards, buttons, "Includes all features from…" lines and the prerendered
+ * page). Plan ids, entitlements, prices and Paddle Price IDs are unchanged; only the label differs.
+ */
+const PRICING_DISPLAY_NAME: Record<string, string> = {
+  standard: "Starter",
+  pro: "Professional",
+  elite: "Advanced",
+};
+
+export function pricingDisplayName(tier: { id: string; name: string }): string {
+  return PRICING_DISPLAY_NAME[tier.id] ?? tier.name;
+}
+
 // ─── Core interface (v4 canonical schema) ─────────────────────────────────────
 
 export interface PricingTier {
@@ -138,7 +152,7 @@ export const PRICING_TIERS: PricingTier[] = [
     badge: "Most Popular",
     isPopular: true,
     features: [
-      "Includes all features from the Standard plan",
+      "Includes all features from the Starter plan",
       `${formatCredits(PLAN_MONTHLY_CREDITS.pro)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "AI CV optimization and cover letter generation",
       "Full access to premium resume templates",
@@ -160,7 +174,7 @@ export const PRICING_TIERS: PricingTier[] = [
     discountPercentage: annualSavingsPercent('elite'),
     badge: "Strategy Mode",
     features: [
-      "Includes all features from the Pro plan",
+      "Includes all features from the Professional plan",
       `${formatCredits(PLAN_MONTHLY_CREDITS.elite)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "Multi job proposal and cover letter engine",
       "Interactive interview simulator",
@@ -185,7 +199,7 @@ export const PRICING_TIERS: PricingTier[] = [
     badge: "Enterprise / HR Teams",
     isEnterprise: true,
     features: [
-      "Includes all features from the Elite plan",
+      "Includes all features from the Advanced plan",
       `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
       "Capacity to upload and analyze up to 3,000 resumes per month",
       "Corporate command center and persistent memory bank",

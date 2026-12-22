@@ -8,6 +8,7 @@ import { firstEnv, missingNames } from '../_lib/env.js';
 import { isLapsedStatus, legacyLifetimeTier } from '../_lib/subscriptionPolicy.js';
 import { isAdminAppMetadata, isAdminProfile, isVerifiedOwner } from '../_lib/ownerIdentity.js';
 import { canonicalMonthlyCredits } from '../_lib/creditBalance.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -236,7 +237,7 @@ async function handleRequest(req: Request): Promise<Response> {
     });
   } catch (error: unknown) {
     const err = error as { message?: string };
-    console.error('extension/me failed:', err?.message || error);
+    console.error('extension/me failed:', safeErrorMessage(err?.message || error));
     return jsonNoStore({ success: false, error: 'Could not resolve your plan.' }, 500);
   }
 }

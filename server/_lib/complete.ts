@@ -1,3 +1,5 @@
+import { safeErrorMessage } from './safeLog.js';
+
 /** A single model call never outlives the route's own deadline (see HANDLER_DEADLINE_MS). */
 export const OPENAI_REQUEST_TIMEOUT_MS = 40_000;
 
@@ -38,7 +40,7 @@ export async function completeChat(apiKey: string, opts: {
     } catch {
       errorData = { raw: raw.slice(0, 800) };
     }
-    console.error('OpenAI API response error:', res.status, errorData);
+    console.error('OpenAI API response error:', res.status, safeErrorMessage(JSON.stringify(errorData)));
     const err = new Error(`OpenAI API error: ${res.status} ${res.statusText}`) as Error & {
       response?: { data?: unknown };
     };

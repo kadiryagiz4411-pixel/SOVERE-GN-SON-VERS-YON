@@ -9,6 +9,8 @@ export function safeErrorMessage(err: unknown): string {
     .replace(/https?:\/\/\S+/gi, '<url>')
     .replace(/eyJ[A-Za-z0-9_-]{8,}(\.[A-Za-z0-9_-]+){0,2}/g, '<token>')
     .replace(/\b(pdl_(?:live|sdbx)_|live_|test_|pdl_ntfset_|sk-)[A-Za-z0-9_-]{6,}/g, '<secret>')
+    // Providers echo a masked key in their 401 text ("sk-proj-****abcd"): hide that too.
+    .replace(/\bsk-[A-Za-z0-9_*.-]{3,}/g, '<secret>')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 240);

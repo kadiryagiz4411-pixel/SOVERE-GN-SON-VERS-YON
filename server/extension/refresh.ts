@@ -5,6 +5,7 @@
 import { jsonNoStore, preflightNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv, missingNames } from '../_lib/env.js';
+import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
@@ -42,7 +43,7 @@ async function handleRequest(req: Request): Promise<Response> {
       email: data.user?.email || '',
     });
   } catch (err) {
-    console.error('extension/refresh failed', err);
+    console.error('extension/refresh failed', safeErrorMessage(err));
     return jsonNoStore({ error: 'Could not refresh your session. Please sign in again.' }, 500);
   }
 }

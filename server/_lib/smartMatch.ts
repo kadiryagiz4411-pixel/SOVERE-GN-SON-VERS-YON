@@ -9,6 +9,7 @@ import { sanitizeAiText } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_WRITING_RULES, SCREEN_ANALYST_RULES } from './tone.js';
 import { languageLock, resolveOutputLanguage } from './outputLanguage.js';
 import { extractRequiredSkills, scoreOpportunity } from './matchScore.js';
+import { safeErrorMessage } from './safeLog.js';
 
 function textOf(value: unknown, max = 8000): string {
   if (typeof value === 'string') return value.trim().slice(0, max);
@@ -246,7 +247,7 @@ ${languageLock(lang, resolvedLanguage.code)} No markdown. If the brief is UI chr
     return jsonNoStore({ success: true, ...normalize(parsed, fallback), ...AI_RESULT_META });
   } catch (error: unknown) {
     const err = error as { message?: string };
-    console.error('smart-match failed:', err?.message || error);
+    console.error('smart-match failed:', safeErrorMessage(err?.message || error));
     return heuristicResponse('ai_error');
   }
 }
