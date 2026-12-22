@@ -19,8 +19,21 @@ was added to Vercel, nothing was deployed.
 |---|---|---|---|
 | 02 Pricing page and checkout | Code complete and tested. Live configuration **incomplete** (default payment link empty, Live client token and API key not in Vercel) | Needs an approved checkout domain first | **NOT COMPLETE** |
 | 03 Fulfillment and provisioning | Code complete and tested. Live destination exists; Live signing secret in Vercel **NOT VERIFIED** (rotation owed) | None needed | **NOT VERIFIED in Live** |
-| 04 Verify your account | Website content ready for review except the seller postal address (owner-only) | Onboarding verification `pending`; domain review `action_required` | **NOT COMPLETE (external)** |
+| 04 Verify your account | Website content ready for review except the seller postal address (owner-only) | Onboarding verification `pending`; domain review `pending_review` (was `action_required`, re-read 2026-12-22) | **NOT COMPLETE (external)** |
 | 05 Test and go live | Preflight and runbook exist | Blocked by 02-04; no Live transaction was ever made | **NOT STARTED** |
+
+### Re-check 2026-12-22 (read-only Live and Sandbox connections, nothing written)
+
+- **Sandbox prices:** all nine active prices match the repo money table (Standard 899 / 8291, Pro 1699 / 15291, Elite 4399 / 39591,
+  Agency 17899 / 161091, Single Pass 199), USD, tax mode `location`. Sandbox checkout domain `sovereignapp.pro` is `approved`, Apple Pay `verified`.
+- **Sandbox webhook:** `ntfset_01ma61vwh...` is active and now points at the branch alias
+  `…git-3188a3-kadiryagiz4411-2809s-projects.vercel.app/api/billing/webhook` (previously an old alias). It is subscribed to every event the handler uses
+  (`transaction.paid/completed/payment_failed`, `subscription.*`, `adjustment.*`, `customer.*`). A real delivery to the current Preview was not observed.
+- **Live prices:** nine active prices, same amounts as the catalog (899 / 8291, 1699 / 15291, 4399 / 39591, 17899 / 161091, 199).
+- **Live domain `sovereignapp.pro`:** status `pending_review` (changed from `action_required`); Apple Pay `unverified`. The `domain` verification is `in_progress`
+  (step `automated_review` in progress); the `onboarding` verification is still `pending`. Default payment link is still empty.
+- **Live webhook:** `ntfset_01mab7mr6...` active at `sovereignapp.pro/api/billing/webhook`, 58 event types. The Live secret match in Vercel is still **NOT VERIFIED**.
+- **Pricing page:** now also shows a per-location "Checkout total" from `Paddle.PricePreview()`, see item 4 below.
 
 ## 02 Pricing page and checkout
 
@@ -52,8 +65,9 @@ sandbox environment call is left outside the guarded configuration.
    before payment). Wording follows the tax mode `location` that was read from the catalog.
 2. Default payment link (Live): empty. **Owner/Paddle dependent**, not settable until the domain is approved.
 3. `VITE_PADDLE_CLIENT_TOKEN` (`live_...`) and `PADDLE_API_KEY` are **absent from Vercel Production** by name. Adding them is the owner-authorized stage.
-4. Prices on the page are static USD from our config, not `Paddle.PricePreview()`. The checklist example uses
-   PricePreview for localized prices, but the verification list only requires that the site prices match the catalog, which they do. Not changed: switching would touch price rendering that is tested and would be a product decision.
+4. Prices on the page were static USD from our config. **Updated 2026-12-22:** each card now also shows a "Checkout total" line for the visitor's location,
+   taken from `Paddle.PricePreview()` (Paddle's own formatted strings, no arithmetic in our code; the server's Paddle totals are the fallback, and when Paddle cannot price the location the line is simply absent).
+   The static USD price on the card is unchanged and still matches the catalog.
 5. Paddle Retain (`pwCustomer`) is not used; it applies only if Retain is enabled. Not required.
 
 **Safe remediation done.** Item 1 above, with a test (`tests/paddle-onboarding-audit.test.mjs`).
