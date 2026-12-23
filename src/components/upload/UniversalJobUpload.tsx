@@ -71,7 +71,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         setIsRunning(false);
         return;
       }
-      setDetail(`Detected ${parsed.jobs.length} jobs — ranking…`);
+      setDetail(`Detected ${parsed.jobs.length} job postings — comparing with your profile…`);
 
       const memory = user?.id ? await loadMemory(user.id).catch(() => null) : null;
       const { rankedJobs } = await evaluateJobsBatch({
@@ -82,7 +82,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         onItem,
         onProgress: (p, done, total) => {
           setProgress(Math.round(p * 100));
-          setDetail(`Ranked ${done}/${total} jobs…`);
+          setDetail(`Compared ${done}/${total} job postings…`);
         },
       });
 
@@ -99,7 +99,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         }
       }
 
-      toast.success(`${rankedJobs.length} jobs ranked.`);
+      toast.success(`${rankedJobs.length} job postings compared with your profile.`);
       onBatchComplete({ batchId, rankedJobs, fileName: file.name });
     } catch (err) {
       const msg = (err as Error).message;
@@ -138,7 +138,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         ) : (
           <div className="flex flex-col items-center gap-3">
             <Upload className="w-7 h-7 text-primary" />
-            <p className="font-semibold">Drop a multi-job file (1–50+ postings)</p>
+            <p className="font-semibold">Drop a file with several job postings</p>
             <p className="text-sm text-muted-foreground">PDF, HTML, TXT — or paste the feed below</p>
           </div>
         )}
@@ -153,7 +153,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
       />
 
       <Button variant="gold" className="w-full h-12" disabled={isRunning} onClick={() => void runPipeline()}>
-        {isRunning ? <><Loader2 className="w-4 h-4 animate-spin" /> Ranking jobs…</> : <><Sparkles className="w-4 h-4" /> Rank Jobs & Score Win Probability</>}
+        {isRunning ? <><Loader2 className="w-4 h-4 animate-spin" /> Comparing job postings…</> : <><Sparkles className="w-4 h-4" /> Compare job postings</>}
       </Button>
 
       {isRunning && (
@@ -166,7 +166,7 @@ export default function UniversalJobUpload({ profile, onBatchComplete, onItem, c
         <p className="text-sm text-destructive flex items-center gap-1"><AlertCircle className="w-4 h-4" /> {error}</p>
       )}
       {!isRunning && progress === 100 && (
-        <p className="text-sm text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Ranking complete</p>
+        <p className="text-sm text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Comparison complete</p>
       )}
     </div>
   );

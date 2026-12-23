@@ -276,9 +276,9 @@ export const useProposalOptimization = () => {
       }
       const successMessages: Record<OptimizationType, string> = {
         'company-rewrite': 'Proposal rewritten for target company!',
-        'acceptance-score': 'Acceptance analysis complete!',
+        'acceptance-score': 'Advisory fit estimate ready.',
         'tone-optimization': 'Tone and structure optimized!',
-        'decision-maker': 'Decision-makers identified!',
+        'decision-maker': 'Suggested contact roles ready. These are estimates from the job text.',
         'outreach-messages': 'Outreach messages generated!',
         'full-strategy': 'Full strategy created!',
       };

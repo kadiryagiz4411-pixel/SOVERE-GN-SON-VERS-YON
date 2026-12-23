@@ -1,5 +1,7 @@
 # Paddle onboarding items 02-05: separate audit (2026-12-21)
 
+> **Current domain status (do not treat the dated reads below as current):** Live checkout domain approval is **Failed**. A later read-only check recorded the Live domain as `rejected` and domain verification as `failed` (`docs/compliance/PADDLE_CATALOG_AUDIT.md`). The 2026-12-21 `action_required` and 2026-12-22 `pending_review` lines in this file are historical. Sandbox `approved` is not Live approval. Nothing here claims the domain is approved.
+
 Scope: the four stages in the repo status matrix (docs/PRODUCTION_RELEASE.md 15.4), which follow Paddle's
 go-live checklist: **02** Build your pricing page and checkout, **03** Handle fulfillment and provisioning,
 **04** Verify your account, **05** Test and go live.
@@ -19,7 +21,7 @@ was added to Vercel, nothing was deployed.
 |---|---|---|---|
 | 02 Pricing page and checkout | Code complete and tested. Live configuration **incomplete** (default payment link empty, Live client token and API key not in Vercel) | Needs an approved checkout domain first | **NOT COMPLETE** |
 | 03 Fulfillment and provisioning | Code complete and tested. Live destination exists; Live signing secret in Vercel **NOT VERIFIED** (rotation owed) | None needed | **NOT VERIFIED in Live** |
-| 04 Verify your account | Website content ready for review except the seller postal address (owner-only) | Onboarding verification `pending`; domain review `pending_review` (was `action_required`, re-read 2026-12-22) | **NOT COMPLETE (external)** |
+| 04 Verify your account | Website content includes the owner-supplied seller postal address; domain approval is still external | Onboarding verification `pending`; domain review `pending_review` (was `action_required`, re-read 2026-12-22) | **NOT COMPLETE (external)** |
 | 05 Test and go live | Preflight and runbook exist | Blocked by 02-04; no Live transaction was ever made | **NOT STARTED** |
 
 ### Re-check 2026-12-22 (read-only Live and Sandbox connections, nothing written)
@@ -116,16 +118,16 @@ verification does not apply to an individual seller; identity verification does.
 - Identity verification and payout details: cannot be read through the API; **NOT VERIFIED**.
 
 **Implementation evidence.** Legal pages, contact page, noscript product summary, seller identity (Kadir Yağız), Merchant of Record wording,
-credit disclosures and the consent banner (see docs/PADDLE_REVIEW_PACKAGE.md). `npm run check:legal` still fails on one field: the seller postal address.
+credit disclosures and the consent banner (see docs/PADDLE_REVIEW_PACKAGE.md). The owner-supplied postal address is in `src/config/legal.ts`.
 
 **Missing requirements.**
-1. Seller postal address (`SELLER_PROFILE.businessAddress`): visible placeholder remains. Owner-only; never invented.
-2. Whatever Paddle asks for in the domain review (`action_required`): shown only in the dashboard under Website approval; this is the real blocker for automated review.
-3. Enterprise / Agency plan (candidate ranking and hiring verdicts) is the main acceptable-use question (automated decisions about people). Disclosed as advisory, behavior unchanged; Paddle may still object.
+1. Seller postal address (`SELLER_PROFILE.businessAddress`): owner-supplied and published on the legal pages: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. The Paddle seller record still needs the owner to confirm the same address.
+2. Current Live domain approval status is **Failed** (`rejected`). The earlier `action_required` status is historical. The rejection reason is shown only in the dashboard under Website approval.
+3. Historical note: an earlier Enterprise / Agency design ranked candidates. The current local product produces document evidence reports and does not score, rank, or recommend people. Paddle may still review that plan. This file does not claim Paddle has accepted it.
 4. The affiliate "earn 30% every recurring month" page was a possible referral-program concern. The program has since been retired (see docs/AFFILIATE_RETIREMENT.md).
 
 **Safe remediation done.** All content fixes from the review package; no further code change is possible for Paddle's decision.
-**Owner actions.** Add the postal address; open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency before submitting (the affiliate program is retired; earned commissions still need your decision, see docs/AFFILIATE_RETIREMENT.md); read the draft reply in the review package (not sent).
+**Owner actions.** Confirm the Paddle seller address matches the published address; open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency before submitting (the affiliate program is retired; earned commissions still need your decision, see docs/AFFILIATE_RETIREMENT.md); read the draft reply in the review package (not sent).
 
 ## 05 Test and go live
 
@@ -144,7 +146,7 @@ verify: transaction `completed`, webhook delivery 2xx, customer and subscription
 **Owner actions.** Only after 02-04 are complete and the owner authorizes the stage: create the 100% discount, make the purchase, then review the transaction, delivery log and database rows together.
 
 ## Order of remaining work (nothing below has been done)
-1. Owner: postal address; answer the domain review; identity and payout details; AUP decision.
+1. Owner: confirm the published postal address in the Paddle seller record; answer the domain review; identity and payout details; AUP decision.
 2. Paddle: approve domain, then onboarding verification.
 3. Owner: default payment link; rotate webhook secret.
 4. **Separate authorization:** Live client token and API key in Vercel Production, redeploy.

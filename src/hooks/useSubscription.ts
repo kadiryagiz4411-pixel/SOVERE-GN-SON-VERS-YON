@@ -1,5 +1,9 @@
 /**
- * useSubscription — pause / resume / portal for subscriptions.
+ * useSubscription — account pause / resume and the billing portal.
+ *
+ * "Pause" here is an ACCOUNT pause: it stops credit-using generation (and Enterprise / Agency document analysis), keeps the
+ * credits and does not change billing. Sovereign offers no subscription pause; customers cancel in the billing portal.
+ * The pause has no end date: it lasts until the customer resumes the account.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,9 +19,6 @@ import { resolveRemainingCredits } from "@/lib/credits";
 export type { SubscriptionStatus };
 export type PauseAudience = "b2c" | "b2b";
 
-export const B2C_PAUSE_MONTHS = 6;
-export const B2B_PAUSE_MONTHS = 3;
-
 export const CUSTOMER_PORTAL_FALLBACK = "/settings/billing";
 
 export interface SubscriptionState {
@@ -25,11 +26,9 @@ export interface SubscriptionState {
   planType: string;
   billingPeriod: "monthly" | "yearly" | null;
   pausedAt: string | null;
-  pauseUntil: string | null;
   pauseReason: string | null;
   remainingCredits: number;
   audience: PauseAudience;
-  maxPauseMonths: number;
   isPaid: boolean;
 }
 
@@ -59,7 +58,7 @@ export function useSubscription() {
     setLoading(true);
     try {
       const { data } = await fetchProfileByAuthId(user.id,
-        "plan_type, subscription_plan, subscription_status, billing_period, subscription_paused_at, subscription_pause_until, subscription_pause_reason, remaining_credits, credits_remaining, credits_balance",
+        "plan_type, subscription_plan, subscription_status, billing_period, subscription_paused_at, subscription_pause_reason, remaining_credits, credits_remaining, credits_balance",
       );
       const planType = String((data as any)?.plan_type ?? (data as any)?.subscription_plan ?? "free");
       const audience: PauseAudience = isB2BPlan(planType) ? "b2b" : "b2c";
@@ -69,11 +68,9 @@ export function useSubscription() {
         planType,
         billingPeriod: periodRaw.includes("year") || periodRaw === "annual" ? "yearly" : periodRaw === "monthly" ? "monthly" : null,
         pausedAt: (data as any)?.subscription_paused_at ?? null,
-        pauseUntil: (data as any)?.subscription_pause_until ?? null,
         pauseReason: (data as any)?.subscription_pause_reason ?? null,
         remainingCredits: resolveRemainingCredits(data as any),
         audience,
-        maxPauseMonths: audience === "b2b" ? B2B_PAUSE_MONTHS : B2C_PAUSE_MONTHS,
         isPaid: PAID_PLANS.has(planType) && planType !== "free",
       });
     } catch (err) {
@@ -95,7 +92,6 @@ export function useSubscription() {
       status?: SubscriptionStatus;
       error?: string;
       portalUrl?: string;
-      pauseUntil?: string;
       remainingCredits?: number;
       message?: string;
     }>("manage-subscription", { action, reason });

@@ -41,7 +41,7 @@ import {
 import { BYOK_STORAGE_KEY, hasByokKey } from '@/services/aiService';
 import { toast } from 'sonner';
 import { useSubscription } from '@/hooks/useSubscription';
-import { PauseSubscriptionModal } from '@/components/subscription/PauseSubscriptionModal';
+import { PauseAccountModal } from '@/components/subscription/PauseAccountModal';
 import { SubscriptionPausedBanner } from '@/components/subscription/SubscriptionPausedBanner';
 import { AccountEnginePanel } from '@/components/settings/AccountEnginePanel';
 import { InvoiceRequestModal } from '@/components/InvoiceRequestModal';
@@ -332,13 +332,13 @@ const ProfileSettings = () => {
         {subscription.isPaused && (
           <div className="mb-6">
             <SubscriptionPausedBanner
-              pauseUntil={subscription.pauseUntil}
               remainingCredits={subscription.remainingCredits}
+              includesDocumentAnalysis={subscription.audience === 'b2b'}
               busy={subscription.busy}
               onUnpause={async () => {
                 const result = await subscription.unpause();
                 if (result.error) toast.error(result.error);
-                else toast.success('Subscription resumed.');
+                else toast.success('Account resumed.');
               }}
             />
           </div>
@@ -589,7 +589,7 @@ const ProfileSettings = () => {
             <div className="flex flex-wrap gap-2">
               {!subscription.isPaused && subscription.status !== 'canceled' && (
                 <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowPauseModal(true)}>
-                  <PauseCircle className="w-4 h-4" /> Pause Subscription
+                  <PauseCircle className="w-4 h-4" /> Pause account
                 </Button>
               )}
               <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowInvoiceModal(true)}>
@@ -599,7 +599,7 @@ const ProfileSettings = () => {
           </div>
         )}
 
-        <PauseSubscriptionModal
+        <PauseAccountModal
           open={showPauseModal}
           onOpenChange={setShowPauseModal}
           audience={subscription.audience ?? 'b2c'}
@@ -607,7 +607,7 @@ const ProfileSettings = () => {
           onConfirm={async (reason) => {
             const result = await subscription.pause(reason);
             if (result.error) toast.error(result.error);
-            else toast.success('Subscription paused. Remaining credits were kept.');
+            else toast.success('Account paused. Your credits were kept. Billing continues as normal.');
           }}
         />
         <InvoiceRequestModal
@@ -644,7 +644,7 @@ const ProfileSettings = () => {
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Have an Organization License Key?</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Bootcamp students, agency clients, and corporate users. enter your key to activate institutional access.
+                  If your organization issued a license key, enter it here. A key is not a public plan and is not sold on the Pricing page.
                 </p>
               </div>
             </div>

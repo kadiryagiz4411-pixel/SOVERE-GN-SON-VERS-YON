@@ -11,23 +11,23 @@ const Features = () => {
   const additionalFeatures = [
     {
       icon: Zap,
-      title: extra?.instant?.title || 'Instant Generation',
-      description: extra?.instant?.description || 'Get professional proposals in under 30 seconds. No more staring at blank pages.',
+      title: extra?.instant?.title || 'Proposal drafts',
+      description: extra?.instant?.description || 'Generate a proposal draft that you review before sending. Timing depends on the service.',
     },
     {
       icon: LineChart,
-      title: extra?.insights?.title || 'Performance Insights',
-      description: extra?.insights?.description || 'Track which proposals win and learn what works best for your niche.',
+      title: extra?.insights?.title || 'Application tracker',
+      description: extra?.insights?.description || 'Record the status of applications you track yourself. Sovereign does not learn hiring outcomes from employers.',
     },
     {
       icon: Clock,
-      title: extra?.time?.title || 'Time Tracking',
-      description: extra?.time?.description || 'See exactly how much time you save with assisted workflows.',
+      title: extra?.time?.title || 'Proposal workspace',
+      description: extra?.time?.description || 'Keep drafts and job text together while you prepare an application.',
     },
     {
       icon: Users,
-      title: extra?.clients?.title || 'Client Management',
-      description: extra?.clients?.description || 'Keep all your client communications and proposals organized in one place.',
+      title: extra?.clients?.title || 'Application records',
+      description: extra?.clients?.description || 'Keep the proposals and application notes you save in the workspace.',
     },
   ];
 

@@ -182,20 +182,20 @@ export const calculateFreelanceScore = (
   let percentile = '';
   let interpretation = '';
   if (overallScore >= 85) {
-    percentile = 'Top 5%';
-    interpretation = 'Outstanding proposal. High probability of client engagement.';
+    percentile = 'Higher overlap';
+    interpretation = 'Advisory fit estimate: the proposal covers many terms from the brief. This is not a probability of a reply.';
   } else if (overallScore >= 70) {
-    percentile = 'Top 20%';
-    interpretation = 'Strong proposal. Small tweaks could push you to the top.';
+    percentile = 'Strong overlap';
+    interpretation = 'Advisory fit estimate: overlap is strong, and a few gaps remain. This is not a ranking against other freelancers.';
   } else if (overallScore >= 55) {
-    percentile = 'Top 40%';
-    interpretation = 'Decent proposal but needs more specificity and proof.';
+    percentile = 'Partial overlap';
+    interpretation = 'Advisory fit estimate: the proposal can use more specific proof from the brief.';
   } else if (overallScore >= 40) {
-    percentile = 'Top 60%';
-    interpretation = 'Below average. Significant improvements needed.';
+    percentile = 'Limited overlap';
+    interpretation = 'Advisory fit estimate: several terms from the brief are missing. This is not a finding about the person.';
   } else {
-    percentile = 'Bottom 40%';
-    interpretation = 'High rejection risk. Fundamental restructuring needed.';
+    percentile = 'Low overlap';
+    interpretation = 'Low advisory overlap. Review the proposal structure. This is not a rejection prediction.';
   }
 
   const suggestions: string[] = [];

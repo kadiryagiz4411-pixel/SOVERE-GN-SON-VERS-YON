@@ -216,23 +216,23 @@ export const calculateAcceptanceScore = (
   let percentile = '';
   let interpretation = '';
   if (overallScore >= 80) {
-    percentile = 'Top 10%';
-    interpretation = 'Strong optimization, but competition remains a factor.';
+    percentile = 'Higher overlap';
+    interpretation = 'Advisory fit estimate: many terms from the job text are present. This is not a ranking against other applicants.';
   } else if (overallScore >= 70) {
-    percentile = 'Top 20%';
-    interpretation = 'Solid application with room for targeted improvement.';
+    percentile = 'Strong overlap';
+    interpretation = 'Advisory fit estimate: overlap is usable, with room to tighten the wording.';
   } else if (overallScore >= 60) {
-    percentile = 'Top 40%';
-    interpretation = 'Competitive application. Focus on keyword alignment and ATS optimization.';
+    percentile = 'Partial overlap';
+    interpretation = 'Advisory fit estimate: some terms match. Review keyword alignment and formatting.';
   } else if (overallScore >= 50) {
-    percentile = 'Top 60%';
-    interpretation = 'Below average. Significant improvements needed in experience framing.';
+    percentile = 'Limited overlap';
+    interpretation = 'Advisory fit estimate: several terms from the job text are missing. This is not a finding about the person.';
   } else if (overallScore >= 40) {
-    percentile = 'Top 75%';
-    interpretation = 'High rejection risk. Address critical gaps in keywords and formatting.';
+    percentile = 'Low overlap';
+    interpretation = 'Low advisory overlap with this checklist. Review keywords and formatting. This is not a rejection prediction.';
   } else {
-    percentile = 'Bottom 30%';
-    interpretation = 'Fundamental optimization needed to compete effectively.';
+    percentile = 'Thin overlap';
+    interpretation = 'Low advisory overlap. Review the CV against the job text. This is not a hiring prediction.';
   }
 
   const hints: string[] = [];

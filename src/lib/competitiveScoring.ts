@@ -2,7 +2,7 @@
 // COMPETITIVE SCORING ENGINE — Two-Layer Architecture
 // ============================================================
 // Layer 1: Raw Optimization Score (internal)
-// Layer 2: Competitive Acceptance Probability (user-visible)
+// Layer 2: Advisory fit estimate (user-visible). Not an acceptance probability.
 // ============================================================
 
 // ---- COMPETITION MODIFIERS ----
@@ -103,12 +103,12 @@ function calibrateScore(rawAdjusted: number): number {
 // ---- PERCENTILE & INTERPRETATION ----
 
 function getPercentile(score: number): string {
-  if (score >= 80) return 'Top 10%';
-  if (score >= 70) return 'Top 20%';
-  if (score >= 60) return 'Top 40%';
-  if (score >= 50) return 'Top 60%';
-  if (score >= 40) return 'Top 75%';
-  return 'Bottom 30%';
+  if (score >= 80) return 'Higher overlap';
+  if (score >= 70) return 'Strong overlap';
+  if (score >= 60) return 'Partial overlap';
+  if (score >= 50) return 'Limited overlap';
+  if (score >= 40) return 'Low overlap';
+  return 'Thin overlap';
 }
 
 function getCompetitionLevel(adjustmentMultiplier: number): CompetitionLevel {
@@ -119,28 +119,28 @@ function getCompetitionLevel(adjustmentMultiplier: number): CompetitionLevel {
 
 function getInterpretation(score: number, competitionLevel: CompetitionLevel): string {
   if (score >= 80) {
-    return 'Strong optimization, but competition remains a factor. Your application stands out — maintain this quality.';
+    return 'Advisory fit estimate: the draft covers many terms from the job text. Review it before you send it.';
   }
   if (score >= 70) {
     return competitionLevel === 'High Competitive Pressure'
-      ? 'Well-optimized application in a highly competitive field. Targeted improvements could push you into the top tier.'
-      : 'Solid application with room for targeted improvement. Focus on the specific gaps below.';
+      ? 'Advisory fit estimate: overlap is moderate to strong. This is not a ranking against other applicants.'
+      : 'Advisory fit estimate: there is usable overlap, with specific gaps listed below.';
   }
   if (score >= 55) {
-    return 'Competitive application that needs sharper positioning. Focus on keyword alignment and specific proof points.';
+    return 'Advisory fit estimate: the draft can be tightened around the job text. Focus on keyword alignment and specific proof points.';
   }
   if (score < 55) {
-    return 'Optimization needed to compete effectively. Address the key gaps below to significantly improve your chances.';
+    return 'Advisory fit estimate: several terms from the job text are missing. This is not a prediction of rejection.';
   }
-  return 'Competitive analysis complete. See breakdown for specific areas to improve.';
+  return 'Advisory fit estimate complete. See the breakdown for specific areas to improve.';
 }
 
 function getContextLabel(score: number): string {
-  if (score >= 80) return 'Highly Competitive';
-  if (score >= 70) return 'Strong';
-  if (score >= 55) return 'Competitive';
-  if (score >= 40) return 'Developing';
-  return 'Needs Optimization';
+  if (score >= 80) return 'Higher overlap';
+  if (score >= 70) return 'Strong overlap';
+  if (score >= 55) return 'Partial overlap';
+  if (score >= 40) return 'Limited overlap';
+  return 'Low overlap';
 }
 
 // ---- CORPORATE SCORING ENGINE ----

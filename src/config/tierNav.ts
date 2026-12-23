@@ -16,8 +16,7 @@ export const ELITE_NAV_ITEMS: TierNavItem[] = [
   { to: '/portfolio-builder', label: 'Portfolio Builder', icon: Globe, required: 'elite' },
   { to: '/cv-analyzer', label: 'CV Analyzer', icon: ShieldAlert, required: 'elite' },
   { to: '/dashboard/intelligence', label: 'Intelligence Hub', icon: Sparkles, required: 'pro' },
-  { to: '/dashboard/proposals', label: 'Multi-Job Proposals', icon: ClipboardList, required: 'pro' },
-  { to: '/batch-proposal', label: 'B2B Batch Generator', icon: ClipboardList, required: 'pro' },
+  { to: '/dashboard/proposals', label: 'Multi-Job Proposals', icon: ClipboardList, required: 'elite' },
   { to: '/knowledge-base', label: 'Agency Knowledge Base', icon: BookOpen, required: 'pro' },
   { to: '/crm', label: 'Proposals CRM', icon: Trophy, required: 'elite' },
 ];
@@ -29,7 +28,7 @@ export const ENTERPRISE_NAV_ITEMS: TierNavItem[] = [
   { to: '/dashboard/candidates', label: 'CV Intake', icon: Users, required: 'enterprise' },
   { to: '/dashboard/builder', label: 'CV Builder', icon: FileText, required: 'enterprise' },
   { to: '/cv-batch-analyzer', label: 'Legacy Batch Analyzer', icon: ScanSearch, required: 'enterprise' },
-  { to: '/batch-upload', label: 'Batch Upload & Rank', icon: Upload, required: 'enterprise' },
+  { to: '/batch-upload', label: 'Batch Upload', icon: Upload, required: 'enterprise' },
   { to: '/team', label: 'Team Workspace', icon: Users, required: 'enterprise' },
   { to: '/talent-pool', label: 'Document Library', icon: Database, required: 'enterprise' },
   { to: '/organization', label: 'Org Dashboard', icon: Building2, required: 'enterprise' },

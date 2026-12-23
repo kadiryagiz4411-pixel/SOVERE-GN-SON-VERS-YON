@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Sovereign. Candidate and Proposal Intelligence",
+  "name": "Sovereign. Job and document helper",
   "version": "1.8.0",
-  "description": "Scan an Upwork job or the CVs on screen and send them to your Sovereign workspace. Upload your CV. Never auto-submits.",
+  "description": "Read a job page you choose and send the text to your Sovereign workspace. Upload your own CV. Never auto-submits.",
   "permissions": [
     "activeTab",
     "scripting",

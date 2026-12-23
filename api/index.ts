@@ -10,6 +10,7 @@ import generateCv from '../server/generate-cv.js';
 import generateFollowup from '../server/generate-followup.js';
 import opportunities from '../server/opportunities.js';
 import proposal from '../server/proposal.js';
+import multiJobProposal from '../server/multi-job-proposal.js';
 import batchEvaluate from '../server/batch/evaluate.js';
 import billingCheckout from '../server/billing/checkout.js';
 import billingConfigCheck from '../server/billing/config-check.js';
@@ -40,6 +41,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/generate-followup': generateFollowup,
   '/api/opportunities': opportunities,
   '/api/proposal': proposal,
+  '/api/multi-job-proposal': multiJobProposal,
   '/api/batch/evaluate': batchEvaluate,
   '/api/billing/checkout': billingCheckout,
   '/api/billing/config-check': billingConfigCheck,

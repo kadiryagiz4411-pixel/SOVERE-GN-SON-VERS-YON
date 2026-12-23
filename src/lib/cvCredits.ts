@@ -29,7 +29,8 @@ export const incrementCVGenerations = (): number => {
   return next;
 };
 
-// Plan-based CV limits
+// Legacy browser counter. The sold CV entitlement is the credit ledger, the free first CV, and Single Pass credits.
+// CVBuilder does not use these daily numbers to block generation.
 export const CV_LIMITS = {
   free: 1,
   pro: 3,

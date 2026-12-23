@@ -1,16 +1,18 @@
 import { Link } from 'react-router-dom';
-import { LegalPage, LegalSection } from '@/components/legal/LegalPage';
+import { LegalPage, LegalSection, SellerIdentityBlock } from '@/components/legal/LegalPage';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
-import { MERCHANT_OF_RECORD_STATEMENT, PADDLE_BUYER_SUPPORT_URL, SELLER_PROFILE } from '@/config/legal';
+import { MERCHANT_OF_RECORD_STATEMENT, PADDLE_BUYER_SUPPORT_URL, SELLER_PROFILE, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 
 export default function RefundPolicyPage() {
   return (
     <LegalPage title="Refund Policy">
       <LegalSection title="1. Digital services and Paddle as Merchant of Record">
+        <SellerIdentityBlock />
         <p>
           Sovereign sells digital services: AI-generated proposals, CV optimizations, workspace access, and related software features. Nothing physical is shipped.
         </p>
         <p>{MERCHANT_OF_RECORD_STATEMENT}</p>
+        <p>{SUPPORT_RESPONSIBILITY_STATEMENT}</p>
         <p>
           Refunds are issued by Paddle to the original payment method. Your statutory consumer rights are not affected by this policy.
         </p>

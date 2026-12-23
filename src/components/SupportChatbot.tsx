@@ -15,11 +15,11 @@ interface Message {
 const FAQ: Record<string, { q: string[]; a: string }[]> = {
   en: [
     { q: ['pricing', 'cost', 'price', 'how much', 'plan'], a: PRICE_FAQ },
-    { q: ['trial', 'free trial', 'try'], a: 'Yes! We offer a limited free trial for Pro features. Look for the "Claim Free Trial" banner on your dashboard after signing up.' },
+    { q: ['trial', 'free trial', 'try'], a: 'A free account includes a small number of generations. Paid plans are listed on the Pricing page. There is no guaranteed free Elite trial.' },
     { q: ['cancel', 'refund', 'money back'], a: 'Direct SaaS plans have a 14 day money back guarantee. Email ' + SELLER_PROFILE.supportEmail + ' or see /refund.' },
     { q: ['how', 'work', 'use', 'start', 'begin'], a: `1. Try 2 free generations. No account needed\n2. Paste a job description in the dashboard\n3. Click Analyze to get a proposal that reads like a person wrote it\n4. Copy, download, or email the result. ${singlePassLabel()} if you just want to try once.` },
-    { q: ['elite', 'strategy', 'analytics'], a: 'Elite includes visual acceptance graphs, company match recommendations, decision maker identification, multi channel outreach messages, and a full application strategy.' },
-    { q: ['pro', 'acceptance', 'score', 'probability'], a: 'Pro gives you acceptance probability scoring (%), company specific optimization, tone selection, proposals from your 2,500 monthly credits, and proposal history.' },
+    { q: ['elite', 'strategy', 'analytics'], a: 'Elite includes multi-job proposal drafting, interview practice, outreach drafts, and an advisory fit estimate. No interview or job outcome is guaranteed.' },
+    { q: ['pro', 'acceptance', 'score', 'probability'], a: 'Pro gives you an advisory fit estimate (%), company-specific drafting, tone selection, proposals from your 2,500 monthly credits, and proposal history. The estimate is not a prediction that an employer will accept the application.' },
     { q: ['tone', 'aggressive', 'calm', 'professional'], a: 'Pro and Elite users can choose from 4 tones: Professional, Aggressive, Calm, and Consistent. Each adjusts how your proposal reads to match different company cultures.' },
     { q: ['download', 'export', 'email', 'save'], a: 'You can copy, download as .txt, or email your proposal directly from the dashboard. Pro and Elite users can also save to their proposal history.' },
     { q: ['language', 'turkish', 'german', 'french'], a: 'Sovereign supports English, Turkish, German, and French. The engine detects the job posting language and drafts proposals to match.' },
@@ -30,7 +30,7 @@ const FAQ: Record<string, { q: string[]; a: string }[]> = {
     { q: ['deneme', 'trial', 'ücretsiz'], a: 'Evet! Pro özellikleri için sınırlı ücretsiz deneme sunuyoruz. Kaydolduktan sonra panelinizdeki "Ücretsiz Deneme" bannerine bakın.' },
     { q: ['iptal', 'iade', 'para'], a: 'Ödemeler güvenli ödeme sayfasında alınır. İade talepleri için satın alma sonrası 14 gün içinde ' + SELLER_PROFILE.supportEmail + ' adresine ulaşın.' },
     { q: ['nasıl', 'kullan', 'başla'], a: '1. Ücretsiz kayıt olun\n2. İş ilanını panele yapıştırın\n3. Analiz Et ile teklif alın\n4. Kopyalayın, indirin veya e-posta ile gönderin!' },
-    { q: ['elite', 'strateji', 'analitik'], a: 'Elite şunları içerir: görsel kabul grafikleri, şirket eşleşme önerileri, karar verici tespiti, çok kanallı iletişim mesajları ve tam başvuru stratejisi.' },
+    { q: ['elite', 'strateji', 'analitik'], a: 'Elite; çoklu iş teklifi taslağı, mülakat pratiği, iletişim taslakları ve tavsiye niteliğinde bir uyum tahmini içerir. Mülakat veya iş sonucu garanti edilmez.' },
     { q: ['ton', 'agresif', 'sakin', 'profesyonel'], a: 'Pro ve Elite kullanıcılar 4 ton seçebilir: Profesyonel, Agresif, Sakin ve Tutarlı. Her biri teklif üslubunu farklı şirket kültürlerine uyacak şekilde ayarlar.' },
     { q: ['dil', 'türkçe', 'almanca', 'fransızca'], a: 'Sovereign İngilizce, Türkçe, Almanca ve Fransızca destekler. Motor iş ilanı dilini algılayıp buna göre teklif üretir.' },
     { q: ['iletişim', 'destek', 'yardım'], a: 'Bize ' + SELLER_PROFILE.supportEmail + ' adresinden ulaşabilirsiniz. Genellikle 24 saat içinde yanıt veriyoruz.' },

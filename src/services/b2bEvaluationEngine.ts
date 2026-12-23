@@ -1,5 +1,9 @@
 import { supabase, getSupabaseUrl, getSupabaseAnonKey } from "@/integrations/supabase/client";
 import { readStoredReport, type EvidenceReport } from "@/lib/b2b/evidenceReport";
+import {
+  CV_BUCKET, deleteBatchWithPorts, deleteDocumentWithPorts, mayDeleteDocuments,
+  type BatchDeletionOutcome, type DeletionOutcome, type DeletionPorts, type StoredDocumentRef,
+} from "@/services/b2b/documentDeletion";
 
 // ─── Type Definitions ────────────────────────────────────────────────────────
 
@@ -172,6 +176,103 @@ export async function uploadCV(
   return data.path;
 }
 
+// ─── Delete a document, or a whole single-file batch ─────────────────────────
+// The logic (order of steps, failure handling) lives in src/services/b2b/documentDeletion.ts and is tested without a
+// network. Here it is wired to the signed-in user's own session, so every query is still subject to row-level security.
+
+const deletionPorts: DeletionPorts = {
+  async getUserId() {
+    const { data: { user } } = await supabase.auth.getUser();
+    return user?.id ?? null;
+  },
+  async getMemberRole(organizationId, userId) {
+    const { data, error } = await supabase
+      .from("organization_members")
+      .select("role")
+      .eq("organization_id", organizationId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? String((data as { role?: string }).role ?? "") : null;
+  },
+  async findDocument(id, organizationId) {
+    const { data, error } = await supabase
+      .from("candidate_evaluations")
+      .select("id, organization_id, cv_storage_path")
+      .eq("id", id)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as StoredDocumentRef | null) ?? null;
+  },
+  async removeFile(path) {
+    const { data, error } = await supabase.storage.from(CV_BUCKET).remove([path]);
+    if (error) throw error;
+    const removed = Array.isArray(data) ? data.length : 0;
+    if (removed > 0) return removed;
+    // Storage answers "nothing removed" both when the file is gone and when a policy refused. Look for the file
+    // before treating it as gone, so a refused removal is never mistaken for a finished one.
+    const slash = path.lastIndexOf("/");
+    const { data: listed, error: listError } = await supabase.storage
+      .from(CV_BUCKET)
+      .list(path.slice(0, slash), { search: path.slice(slash + 1), limit: 10 });
+    if (listError) throw listError;
+    if ((listed ?? []).some((o) => o.name === path.slice(slash + 1))) throw new Error("storage refused the removal");
+    return 0;
+  },
+  async deleteRow(id, organizationId) {
+    const { data, error } = await supabase
+      .from("candidate_evaluations")
+      .delete()
+      .eq("id", id)
+      .eq("organization_id", organizationId)
+      .select("id");
+    if (error) throw error;
+    return data?.length ?? 0;
+  },
+  async clearStoragePath(id, organizationId) {
+    const { error } = await supabase
+      .from("candidate_evaluations")
+      .update({ cv_storage_path: null })
+      .eq("id", id)
+      .eq("organization_id", organizationId);
+    if (error) throw error;
+  },
+};
+
+/** Whether the signed-in user holds a role that may delete the organization's documents (owner or hr_manager). */
+export async function canDeleteDocuments(organizationId: string): Promise<boolean> {
+  try {
+    const userId = await deletionPorts.getUserId();
+    if (!userId) return false;
+    return mayDeleteDocuments(await deletionPorts.getMemberRole(organizationId, userId));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes one uploaded document: its original file in the private `organization-cvs` bucket and the row that holds
+ * its report (for records made by earlier versions, the stored score columns and search vector are on the same row
+ * and go with it). Throws DocumentDeletionError with a safe message; resolves with `not_found` when the document is
+ * already gone or not visible to the caller.
+ */
+export function deleteDocumentRecord(record: Pick<DocumentRecord, "id" | "organization_id">): Promise<DeletionOutcome> {
+  return deleteDocumentWithPorts(deletionPorts, record);
+}
+
+/** Deletes a single-file batch the signed-in user uploaded, with its documents, evaluation rows, share links and decisions (cascade). */
+export function deleteBatchUpload(batchId: string): Promise<BatchDeletionOutcome> {
+  return deleteBatchWithPorts({
+    getUserId: deletionPorts.getUserId,
+    async deleteOwnBatch(id, userId) {
+      const { data, error } = await supabase.from("batch_uploads").delete().eq("id", id).eq("user_id", userId).select("id");
+      if (error) throw error;
+      return data?.length ?? 0;
+    },
+  }, batchId);
+}
+
 // ─── Create evaluation record ─────────────────────────────────────────────────
 
 export async function createEvaluationRecord(params: {
@@ -209,7 +310,7 @@ export async function triggerAIEvaluation(params: {
 
   // Diagnostic — surfaces auth state in the console for debugging.
   const userEmail = sessionData.session?.user?.email;
-  console.log('[Auth Check]', { component: 'triggerAIEvaluation', userId: sessionData.session?.user?.id, email: userEmail, hasSession: !!token });
+  console.log('[Auth Check]', { component: 'triggerAIEvaluation', userId: sessionData.session?.user?.id, hasSession: !!token });
 
   if (!token) {
     throw new Error('Please sign in to continue.');
@@ -246,7 +347,13 @@ export async function triggerAIEvaluation(params: {
     if (response.status === 401) {
       throw new Error('Authentication failed (401) — please sign out and sign back in, then retry.');
     }
-    throw new Error(errText);
+    // The function answers { error, message }: show the message, not raw JSON.
+    let message = errText;
+    try {
+      const parsed = JSON.parse(errText) as { message?: unknown };
+      if (typeof parsed.message === "string" && parsed.message) message = parsed.message;
+    } catch { /* keep the raw text */ }
+    throw new Error(message);
   }
 }
 

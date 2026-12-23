@@ -89,7 +89,7 @@ test('company acceptance-rate pages no longer publish invented third-party metri
 
 // ---- application shell (regression: React routes must never receive the home page HTML) -------------------
 
-const HOME_ONLY = [/Plans and prices/, /Sovereign is an AI-powered web application/, /\$8\.99/, /Kadir Ya/, /ld\+json/, /rel="canonical"/, /property="og:url"/];
+const HOME_ONLY = [/Plans and prices/, /not a recruitment agency/, /\$8\.99/, /Kadir Ya/, /ld\+json/, /rel="canonical"/, /property="og:url"/];
 
 test('vercel.json sends React routes to /app-shell and never back to the prerendered home page "/"', () => {
   const spa = vercel.rewrites.filter((r) => !r.source.startsWith('/api/'));

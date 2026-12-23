@@ -186,7 +186,7 @@ const Organization = () => {
 
       if (!hasOrgAccess) {
         // Not an admin: show the connect / member view instead of bouncing the user away.
-        console.warn('[Auth Check]', { component: 'Organization', userId, callerEmail, orgRole: profile.org_role });
+        console.warn('[Auth Check]', { component: 'Organization', userId, orgRole: profile.org_role });
         setIsAdmin(false);
         if (!profile.org_id) { setLoading(false); return; }
       }

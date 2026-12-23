@@ -32,6 +32,14 @@ export function originFrom(req: Request): string {
   return `${proto}://${host}`;
 }
 
+/** Live checkout may be created only for the canonical sales host. Preview hosts are refused. */
+export function liveCheckoutHostAllowed(req: Request): boolean {
+  if (firstEnv('PADDLE_ENV') !== 'production') return true;
+  const url = new URL(req.url);
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host).split(',')[0].trim().toLowerCase().split(':')[0];
+  return host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro';
+}
+
 function isSinglePass(planId?: string): boolean {
   return /single.?pass|one.?pass|one.?time/.test(String(planId || '').toLowerCase());
 }
@@ -97,6 +105,13 @@ async function handleRequest(req: Request): Promise<Response> {
 
     const identity = await callerIdentity(req);
     const origin = originFrom(req);
+    if (!liveCheckoutHostAllowed(req)) {
+      return json({
+        error: 'Live checkout is available only on https://sovereignapp.pro.',
+        fallbackUrl: `${CANONICAL_ORIGIN}/pricing`,
+        supportEmail: SUPPORT_EMAIL,
+      }, 403);
+    }
     const priceId = paddlePriceId(planId, billingCycle);
 
     if (!paddleConfigured()) {
@@ -138,7 +153,7 @@ async function handleRequest(req: Request): Promise<Response> {
         priceId: paddle.priceId,
         provider: 'paddle',
         amountCents: planAmountCents(planId, billingCycle),
-        ...(isSinglePass(planId) ? { description: `Single Pass: one tailored CV and job match report. $${SINGLE_PASS_USD.toFixed(2)}, no subscription.` } : {}),
+        ...(isSinglePass(planId) ? { description: `Single Pass: one AI generation, for example one tailored CV or one proposal. $${SINGLE_PASS_USD.toFixed(2)}, one-time, no subscription. Job match analysis does not use this pass.` } : {}),
       });
     }
     console.error('[checkout] Paddle failed', safeErrorMessage(paddle.error));

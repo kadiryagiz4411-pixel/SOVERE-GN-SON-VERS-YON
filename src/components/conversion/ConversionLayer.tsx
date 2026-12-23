@@ -171,7 +171,7 @@ export const StickyCTA = () => {
         }}
       >
         <Crown className="w-4 h-4 mr-2" />
-        Check My Acceptance Score
+        Check my fit estimate
         <ArrowRight className="ml-2 w-4 h-4" />
       </Button>
     </div>

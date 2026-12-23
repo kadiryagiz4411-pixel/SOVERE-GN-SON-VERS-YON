@@ -6,6 +6,14 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { fetchOrgTeam, orgMessage, type OrgLanguage, type OrgTeamMember } from '@/lib/organization';
 import { readStoredReport } from '@/lib/b2b/evidenceReport';
 import EvidenceReportView from '@/components/b2b/EvidenceReportView';
+import { deleteBatchUpload } from '@/services/b2bEvaluationEngine';
+import { DocumentDeletionError } from '@/services/b2b/documentDeletion';
+import { logComplianceEvent } from '@/lib/complianceAudit';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { toast } from 'sonner';
 
 /**
  * Batch document reports shared inside one organization.
@@ -43,6 +51,13 @@ const COPY = {
     candidates: 'belge',
     open: 'Raporları göster',
     close: 'Kapat',
+    del: 'Toplu işlemi sil',
+    delTitle: 'Bu toplu işlem ve raporları silinsin mi?',
+    delBody: 'Yüklediğiniz bu toplu işlemdeki tüm belgeler, raporlar ve bu işleme bağlı paylaşım bağlantıları kalıcı olarak silinir. Bu geri alınamaz.',
+    delConfirm: 'Kalıcı olarak sil',
+    delCancel: 'Vazgeç',
+    deleted: 'Toplu işlem silindi.',
+    gone: 'Bu toplu işlem zaten silinmiş veya size ait değil.',
     legacy: 'Bu belge, belge raporlarından önce işlendi; gösterilecek rapor yok.',
     loadFailed: 'Toplu belge raporları yüklenemedi.',
     noResults: 'Bu toplu işlemde belge yok.',
@@ -56,6 +71,13 @@ const COPY = {
     candidates: 'documents',
     open: 'Show reports',
     close: 'Close',
+    del: 'Delete batch',
+    delTitle: 'Delete this batch and its reports?',
+    delBody: 'Every document in this batch you uploaded, its reports and any share links to it are permanently deleted. This cannot be undone.',
+    delConfirm: 'Delete permanently',
+    delCancel: 'Cancel',
+    deleted: 'Batch deleted.',
+    gone: 'This batch was already deleted or is not yours.',
     legacy: 'This document was processed before document reports existed; there is no report to show.',
     loadFailed: 'Batch document reports could not be loaded.',
     noResults: 'This batch has no documents.',
@@ -75,6 +97,26 @@ export function SharedBatchResults() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [rows, setRows] = useState<DocumentRow[]>([]);
   const [loadingRows, setLoadingRows] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    try {
+      const outcome = await deleteBatchUpload(deleteId);
+      void logComplianceEvent({ action: 'delete_batch', resource_type: 'batch_upload', resource_id: deleteId, metadata: { outcome: outcome.status } });
+      toast[outcome.status === 'deleted' ? 'success' : 'info'](outcome.status === 'deleted' ? t.deleted : t.gone);
+      setDeleteId(null);
+      setOpenId(null);
+      await load();
+    } catch (err) {
+      void logComplianceEvent({ action: 'delete_batch_failed', resource_type: 'batch_upload', resource_id: deleteId, metadata: { error_code: err instanceof DocumentDeletionError ? err.code : 'unknown' } });
+      toast.error(err instanceof DocumentDeletionError ? err.message : t.loadFailed);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -153,9 +195,16 @@ export function SharedBatchResults() {
                     {b.created_at ? ` · ${new Date(b.created_at).toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-US')}` : ''}
                   </p>
                 </div>
-                <button type="button" onClick={() => void openBatch(b.id)} className="text-xs text-violet-400 hover:underline">
-                  {openId === b.id ? t.close : t.open}
-                </button>
+                <div className="flex items-center gap-3">
+                  {mine && (
+                    <button type="button" onClick={() => setDeleteId(b.id)} className="text-xs text-red-400 hover:underline">
+                      {t.del}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => void openBatch(b.id)} className="text-xs text-violet-400 hover:underline">
+                    {openId === b.id ? t.close : t.open}
+                  </button>
+                </div>
               </div>
               {openId === b.id && (
                 <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
@@ -186,6 +235,21 @@ export function SharedBatchResults() {
           );
         })}
       </ul>
+
+      <AlertDialog open={deleteId !== null} onOpenChange={(open) => { if (!open && !deleting) setDeleteId(null); }}>
+        <AlertDialogContent className="border-slate-700 bg-slate-900 text-slate-200">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.delTitle}</AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">{t.delBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} className="border-slate-700 bg-slate-800 text-slate-300">{t.delCancel}</AlertDialogCancel>
+            <AlertDialogAction disabled={deleting} onClick={(e) => { e.preventDefault(); void confirmDelete(); }} className="bg-red-600 text-white hover:bg-red-500">
+              {t.delConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

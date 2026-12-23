@@ -110,6 +110,17 @@ describe('server-issued origin', () => {
     assert.equal(checkout.originFrom(req('preview-abc.vercel.app')), 'https://preview-abc.vercel.app');
     assert.equal(checkout.originFrom(req('localhost:3000')), 'http://localhost:3000');
   });
+
+  test('live checkout is refused on preview hosts and allowed only on the sales hosts', () => {
+    process.env.PADDLE_ENV = 'production';
+    assert.equal(checkout.liveCheckoutHostAllowed(req('sovereignapp.pro')), true);
+    assert.equal(checkout.liveCheckoutHostAllowed(req('www.sovereignapp.pro')), true);
+    assert.equal(checkout.liveCheckoutHostAllowed(req('preview-abc.vercel.app')), false);
+    assert.equal(checkout.liveCheckoutHostAllowed(req('evil.example')), false);
+    delete process.env.PADDLE_ENV;
+    assert.equal(checkout.liveCheckoutHostAllowed(req('preview-abc.vercel.app')), true);
+    assert.match(read('src/lib/paddleClient.ts'), /host === 'sovereignapp\.pro' \|\| host === 'www\.sovereignapp\.pro'/);
+  });
 });
 
 describe('Paddle and OAuth', () => {

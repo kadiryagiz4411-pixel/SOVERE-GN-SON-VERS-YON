@@ -11,13 +11,13 @@ const STEPS = [
     step: '02',
     icon: Cpu,
     title: 'Analyze and optimize',
-    description: 'The engine matches your profile against the role, platform, and competition level.',
+    description: 'The software compares your profile with the role and the job text.',
   },
   {
     step: '03',
     icon: Award,
-    title: 'Score and apply',
-    description: 'See your acceptance probability, improvement suggestions, and apply with confidence.',
+    title: 'Review and apply',
+    description: 'See an advisory fit estimate and improvement suggestions, then decide yourself whether to apply.',
   },
 ];
 

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { FileUp, Gauge, CheckCircle2 } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
 import { toast } from 'sonner';
 import { useSession } from '@/contexts/SessionContext';
@@ -308,22 +308,9 @@ export function ExtensionSecondPart() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-            <div className="mb-2 flex items-center gap-1.5 text-zinc-500">
-              <Gauge className="h-3.5 w-3.5" />
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em]">Processing Speed</span>
-            </div>
-            <p className="text-2xl font-semibold tabular-nums text-zinc-50">&lt; 0.2s</p>
-          </div>
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-            <div className="mb-2 flex items-center gap-1.5 text-zinc-500">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em]">Data Accuracy</span>
-            </div>
-            <p className="text-2xl font-semibold tabular-nums text-zinc-50">PDF</p>
-          </div>
-        </div>
+        <p className="text-xs leading-relaxed text-zinc-500">
+          Import stores the file in this browser. If you are signed in, matching profile fields are also written to your account. This is not a speed or accuracy guarantee.
+        </p>
       </div>
     </div>
   );

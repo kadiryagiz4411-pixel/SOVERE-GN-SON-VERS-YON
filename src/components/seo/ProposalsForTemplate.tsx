@@ -14,7 +14,7 @@ interface ProposalsForTemplateProps {
 
 export function ProposalsForTemplate({ stack }: ProposalsForTemplateProps) {
   const title = `${stack.query} — AI proposal template | Sovereign`;
-  const description = `Win ${stack.intent} with a tailored ${stack.query} proposal. Instant Fit Score, skill-gap map, and AI rewrite.`;
+  const description = `Draft a ${stack.query} proposal and review an advisory overlap estimate for your own text. Results are not guaranteed.`;
   const canonical = `${APP_DOMAIN}/proposals-for/${stack.slug}`;
   const related = PROPOSAL_STACKS.filter((item) => item.slug !== stack.slug).slice(0, 6);
 

@@ -68,9 +68,9 @@ export async function fetchComplianceLogs(): Promise<ComplianceAuditEntry[]> {
 
 export function downloadComplianceExport(entries: ComplianceAuditEntry[]): void {
   const lines = [
-    '# Sovereign GDPR / KVKK Compliance Audit Export',
+    '# Sovereign access log export (document actions: ids and outcome codes only)',
     `# Generated: ${new Date().toISOString()}`,
-    '# Legal basis: GDPR Art. 6(1)(f) legitimate interest / KVKK Art. 5',
+    '# The legal_basis column is a label the application records by default. It is not a legal determination and does not certify compliance.',
     '',
     'timestamp,action,resource_type,resource_id,legal_basis',
     ...entries.map((e) =>

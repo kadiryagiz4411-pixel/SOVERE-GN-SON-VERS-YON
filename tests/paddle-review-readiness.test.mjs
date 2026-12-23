@@ -18,7 +18,7 @@ describe('crawler-visible product summary (index.html noscript)', () => {
   const noscript = html.slice(html.indexOf('<noscript>\r\n      <main') >= 0 ? html.indexOf('<noscript>\r\n      <main') : html.indexOf('<noscript>\n      <main'));
 
   test('describes the product, lists every plan price and links the legal pages', () => {
-    assert.ok(noscript.includes('Sovereign is an AI-powered web application'));
+    assert.ok(noscript.includes('Sovereign is software'));
     for (const text of ['$8.99', '$82.91', '$16.99', '$152.91', '$43.99', '$395.91', '$178.99', '$1,610.91', '$1.99']) {
       assert.ok(noscript.includes(text), `${text} missing from the noscript summary`);
     }
@@ -149,8 +149,9 @@ describe('retention wording states verified behavior and invents no period', () 
     assert.match(read('src/components/legal/LegalPage.tsx'), /RETENTION_BEHAVIOR\[field\]/);
   });
 
-  test('businessAddress stays an owner-only field with a visible gate, never filled with invented data', () => {
-    assert.match(legal, /businessAddress: ''/);
+  test('businessAddress is the owner-supplied address and is not an invented placeholder', () => {
+    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
+    assert.doesNotMatch(legal, /businessAddress: ''/);
     assert.match(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
   });
 });

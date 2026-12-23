@@ -8,8 +8,8 @@ import { Link } from 'react-router-dom';
 
 export default function FitScoreChecker() {
   const { user } = useSession();
-  const title = 'Upwork Proposal & Resume Match Checker. Free Fit Score';
-  const description = 'Paste a job brief and your proposal. Get an instant Fit Score (0–100%) and see if clients will filter you out before you send.';
+  const title = 'Upwork Proposal & Resume Match Checker. Free advisory estimate';
+  const description = 'Paste a job brief and your proposal. Sovereign shows an advisory overlap estimate for your own text. It is not a prediction that a client will reject you.';
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
@@ -21,7 +21,7 @@ export default function FitScoreChecker() {
         schema={{
           '@context': 'https://schema.org',
           '@type': 'WebApplication',
-          name: 'Sovereign Fit Score Checker',
+          name: 'Sovereign advisory match checker',
           url: `${APP_DOMAIN}/fit-score`,
           applicationCategory: 'BusinessApplication',
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },

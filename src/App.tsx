@@ -257,7 +257,7 @@ const AppRoutes = () => (
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
       <Route path="/install" element={<><SEOHead title="Install the Sovereign app | Sovereign" description="How to install Sovereign as an app on your device and use the browser extension." canonical="https://sovereignapp.pro/install" /><Install /></>} />
       <Route path="/reviews" element={<><SEOHead title="Customer reviews | Sovereign" description="Reviews written by Sovereign customers. Only approved, genuine reviews are shown." canonical="https://sovereignapp.pro/reviews" /><Reviews /></>} />
-      <Route path="/cv-builder" element={<><SEOHead title="CV Builder | Sovereign" description="Build a CV with templates and export it as PDF or DOCX with Sovereign." canonical="https://sovereignapp.pro/cv-builder" /><ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute></>} />
+      <Route path="/cv-builder" element={<><SEOHead title="CV Builder | Sovereign" description="Build a CV and export it as PDF or DOCX with Sovereign." canonical="https://sovereignapp.pro/cv-builder" /><ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute></>} />
       <Route path="/cvbuilder" element={<Navigate to="/cv-builder" replace />} />
       <Route path="/cv" element={<Navigate to="/cv-builder" replace />} />
       <Route path="/dashboard/builder" element={<ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute>} />

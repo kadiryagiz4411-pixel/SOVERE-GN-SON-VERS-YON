@@ -21,13 +21,14 @@ export async function generateAutoFillPayload(
   // A proposal is a paid operation: one request to the verified /api/proposal.
   // If it fails, the error propagates to the caller. There is no browser-side
   // OpenAI call and no canned text standing in for the generated proposal.
+  // The only caller that uses the Elite multi-job route: the server checks the plan before it reserves any credit.
   const { text } = await runPaidProposal({
     jobDescription: [job.title, job.painPoint, job.summary].filter(Boolean).join('\n'),
     userProfile: {
       skills: profile.skills,
       experience: profile.experience || profile.bio,
     },
-  });
+  }, { route: 'multi-job' });
   const proposal = sanitizeAiText(text);
   return { proposal, payload: proposal };
 }

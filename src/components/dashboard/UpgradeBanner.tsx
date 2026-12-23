@@ -10,27 +10,27 @@ interface UpgradeBannerProps {
 const translations = {
   en: {
     upgradePro: 'Upgrade to Pro',
-    proDesc: '2,500 monthly credits, acceptance score & more',
+    proDesc: '2,500 monthly credits, advisory fit estimate & more',
     upgradeElite: 'Upgrade to Elite',
-    eliteDesc: 'Outreach messages, decision-maker ID & full strategy',
+    eliteDesc: 'Outreach drafts, suggested contact roles & multi-job proposals',
   },
   tr: {
     upgradePro: 'Pro\'ya Yükselt',
-    proDesc: 'Aylık 2.500 kredi, kabul skoru ve daha fazlası',
+    proDesc: 'Aylık 2.500 kredi, tavsiye uyum tahmini ve daha fazlası',
     upgradeElite: 'Elite\'e Yükselt',
-    eliteDesc: 'İletişim mesajları, karar verici tespiti ve tam strateji',
+    eliteDesc: 'İletişim taslakları, önerilen iletişim rolleri ve çoklu iş teklifleri',
   },
   de: {
     upgradePro: 'Auf Pro upgraden',
-    proDesc: '2.500 monatliche Credits, Akzeptanz-Score und mehr',
+    proDesc: '2.500 monatliche Credits, hinweisende Fit-Schätzung und mehr',
     upgradeElite: 'Auf Elite upgraden',
-    eliteDesc: 'Outreach-Nachrichten, Entscheider-ID und volle Strategie',
+    eliteDesc: 'Outreach-Entwürfe, vorgeschlagene Kontaktrollen und Mehrfach-Angebote',
   },
   fr: {
     upgradePro: 'Passer à Pro',
-    proDesc: '2 500 crédits mensuels, score d\'acceptation et plus',
+    proDesc: '2 500 crédits mensuels, estimation indicative d\'adéquation et plus',
     upgradeElite: 'Passer à Elite',
-    eliteDesc: 'Messages de prospection, identification décideur et stratégie complète',
+    eliteDesc: 'Brouillons de contact, rôles suggérés et propositions multi-offres',
   },
 };
 

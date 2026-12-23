@@ -39,7 +39,7 @@ export function PricingTable({
   const userTier = plan.tier ?? resolvedPlanType;
 
   const allTiers = getSubscriptionTiers().filter(t => Boolean(t));
-  // Three main tiers (Starter / Professional / Advanced); Agency / B2B stays available as its own card below them.
+  // Three main tiers (Standard / Pro / Elite); Agency / B2B stays available as its own card below them.
   const subscriptionTiers = allTiers.filter(t => t.id !== "enterprise");
   const agencyTier = showEnterprise ? allTiers.find(t => t.id === "enterprise") : undefined;
 
@@ -132,6 +132,11 @@ export function PricingTable({
           {" "}and{" "}
           <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>.
           Prices are in USD. Payments are processed by Paddle.com, our Merchant of Record.
+        </p>
+        <p>
+          Enterprise / Agency pricing and product description:{" "}
+          <a href="/enterprise-agency-pricing.pdf" className="underline underline-offset-2 hover:text-slate-300">download the informational PDF</a>.
+          It is not a negotiated contract.
         </p>
       </div>
     </div>

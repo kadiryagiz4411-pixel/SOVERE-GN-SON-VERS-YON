@@ -3,7 +3,7 @@ import { useHardLoadingTimeout } from "@/hooks/useHardLoadingTimeout";
 import { useNavigate } from "react-router-dom";
 import {
   Building2, Upload, BarChart3, Users, Briefcase,
-  Zap, Crown, AlertCircle, Loader2, Database, Settings,
+  Zap, Crown, Loader2, Database, Settings,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ import {
 import BulkCVUploader from "@/components/b2b/BulkCVUploader";
 import DocumentReportList from "@/components/b2b/DocumentReportList";
 import JobPostingManager from "@/components/b2b/JobPostingManager";
-import CreditMeter from "@/components/b2b/CreditMeter";
+import { MAX_BULK_UPLOAD_FILES, BULK_ANALYSES_PER_MINUTE } from "@/config/b2bLimits";
 import { FeatureGate } from "@/components/entitlements/FeatureGate";
 import { toast } from "sonner";
 import { resolveOrgProfile, SUPERADMIN_ORG, isSuperadminEmail } from "@/lib/superadminOrg";
@@ -247,8 +247,6 @@ export default function B2BDashboard() {
     );
   }
 
-  const evalUsagePct = Math.min(100, (org.cv_evaluations_used / org.cv_evaluations_limit) * 100);
-
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {/* Top Nav */}
@@ -266,7 +264,7 @@ export default function B2BDashboard() {
                   Enterprise B2B
                 </Badge>
               </div>
-              <p className="text-xs text-slate-500">AI CV Intelligence & Job Requirements Analysis</p>
+              <p className="text-xs text-slate-500">Team Document Evidence Analysis (AI-assisted)</p>
             </div>
           </div>
 
@@ -278,7 +276,6 @@ export default function B2BDashboard() {
               limit={org.max_seats}
               pct={Math.min(100, (org.used_seats / org.max_seats) * 100)}
             />
-            <CreditMeter orgId={org.id} compact />
           </div>
 
           <div className="flex items-center gap-2">
@@ -464,14 +461,10 @@ export default function B2BDashboard() {
                       </p>
                     </div>
 
-                    {evalUsagePct >= 90 && (
-                      <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                        <AlertCircle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                        <p className="text-sm text-amber-300">
-                          You've used {evalUsagePct.toFixed(0)}% of your monthly CV analysis quota.
-                        </p>
-                      </div>
-                    )}
+                    <p className="mb-4 text-xs text-slate-500">
+                      Limits that apply: up to {MAX_BULK_UPLOAD_FILES.toLocaleString("en-US")} files per upload, {BULK_ANALYSES_PER_MINUTE} analyses
+                      per minute per user. Document analysis here does not use your subscription credits.
+                    </p>
 
                     <BulkCVUploader
                       jobPosting={selectedJob}

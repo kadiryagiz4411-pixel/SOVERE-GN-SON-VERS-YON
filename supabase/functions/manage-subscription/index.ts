@@ -1,9 +1,11 @@
 /**
  * manage-subscription
- * Pause / unpause the account inside the app (Supabase).
+ * Pause / unpause the ACCOUNT inside the app (Supabase). Sovereign has no subscription pause.
  *
- * An app pause freezes AI use and monthly credits; it does NOT change Paddle billing. Paddle keeps
- * charging until the customer pauses or cancels the subscription in the Paddle customer portal.
+ * An app pause stops credit-using generation (and Enterprise / Agency document analysis) and freezes the monthly
+ * credits; it does NOT change Paddle billing. Paddle keeps charging until the customer cancels the subscription
+ * in the Paddle customer portal. The pause has no end date and no automatic resume: it lasts until the customer
+ * resumes the account (an earlier version stored a "pause until" date that nothing enforced; it is no longer written).
  * app_paused records the user's intent. It is distinct from a pause Paddle reported
  * (paddle_subscription_status = 'paused'), which only a Paddle resume lifts, so unpausing here can
  * never reactivate a paused, past_due, canceled or refunded subscription.
@@ -15,15 +17,6 @@ import { corsPreflight, jsonResponse } from "../_shared/cors.ts";
 import { canonicalMonthlyCredits } from "../_shared/creditAlias.ts";
 
 type Action = "pause" | "unpause" | "portal";
-
-function isB2B(planType: string | null | undefined): boolean {
-  const p = (planType ?? "").toLowerCase();
-  return p === "b2b_enterprise" || p === "enterprise" || p.includes("b2b");
-}
-
-function maxPauseMonths(planType: string | null | undefined): number {
-  return isB2B(planType) ? 3 : 6;
-}
 
 function portalUrl(): string {
   return "https://sovereignapp.pro/settings/billing";
@@ -70,7 +63,6 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Profile not found" }, 404);
     }
 
-    const planType = (profile.plan_type || profile.subscription_plan || "free") as string;
     const billingPortal = portalUrl();
 
     if (action === "portal") {
@@ -86,15 +78,12 @@ Deno.serve(async (req) => {
 
     if (action === "pause") {
       if (status === "paused") {
-        return jsonResponse({ error: "Subscription is already paused." }, 409);
+        return jsonResponse({ error: "The account is already paused." }, 409);
       }
-      // Only a running subscription can be paused in the app.
+      // Only an account with a running subscription can be paused in the app.
       if (status !== "active" && status !== "trialing") {
-        return jsonResponse({ error: "Only an active subscription can be paused." }, 409);
+        return jsonResponse({ error: "Only an account with an active subscription can be paused." }, 409);
       }
-      const months = maxPauseMonths(planType);
-      const resumesAt = new Date();
-      resumesAt.setMonth(resumesAt.getMonth() + months);
 
       // Conditional: only a running subscription is paused, even if a webhook changed it since the read.
       const { data: paused, error: pauseErr } = await admin.from("profiles").update({
@@ -102,21 +91,20 @@ Deno.serve(async (req) => {
         is_account_paused: true,
         app_paused: true,
         subscription_paused_at: new Date().toISOString(),
-        subscription_pause_until: resumesAt.toISOString(),
+        subscription_pause_until: null,
         subscription_pause_reason: reason,
         updated_at: new Date().toISOString(),
       }).or(`user_id.eq.${userId},id.eq.${userId}`).in("subscription_status", ["active", "trialing"]).select("id");
       if (pauseErr) return jsonResponse({ error: "Could not pause the account." }, 500);
       if (!paused || paused.length === 0) {
-        return jsonResponse({ error: "Only an active subscription can be paused." }, 409);
+        return jsonResponse({ error: "Only an account with an active subscription can be paused." }, 409);
       }
 
       return jsonResponse({
         success: true,
         status: "paused",
-        pauseUntil: resumesAt.toISOString(),
         remainingCredits: canonicalMonthlyCredits(profile),
-        message: `Account paused for up to ${months} months. Remaining credits are kept. Billing is not changed: pause or cancel the subscription in the billing portal to stop charges.`,
+        message: "Account paused. Credit-using generation is paused until you resume the account. Remaining credits are kept. Billing continues as normal: cancel the subscription in the billing portal to stop future charges.",
         portalUrl: billingPortal,
       });
     }

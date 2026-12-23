@@ -39,7 +39,7 @@ export const AcceptancePredictorSection = () => {
     setDragOver(false);
     const file = e.dataTransfer.files[0];
     if (file) {
-      setJobDesc(`[📄 ${file.name} uploaded. Paste job description for best results]`);
+      setJobDesc(`[${file.name} was selected. This page did not read the file. Paste the job description to continue.]`);
       trackEvent('acceptance_predictor_file_drop');
     }
   };
@@ -132,8 +132,8 @@ export const AcceptancePredictorSection = () => {
                     <Sparkles className="w-8 h-8 text-primary animate-pulse" />
                   </div>
                 </div>
-                <h3 className="text-xl font-semibold text-foreground mb-2">Preparing your analysis...</h3>
-                <p className="text-sm text-muted-foreground">Analyzing ATS compatibility, keyword density, and role fit</p>
+                <h3 className="text-xl font-semibold text-foreground mb-2">Nothing has been scored yet</h3>
+                <p className="text-sm text-muted-foreground">The fit analysis runs after you create an account. This step does not score the listing.</p>
               </motion.div>
             )}
 

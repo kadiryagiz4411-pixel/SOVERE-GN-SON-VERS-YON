@@ -30,7 +30,7 @@ export function ExtensionDownloadSection() {
             Analyze the open job. Pitch in one click.
           </h2>
           <p className="mt-4 max-w-2xl text-base text-slate-400">
-            The side panel reads the job you opened, then drafts a proposal or tailored CV for that listing. Personal plans stay on B2C. Agency plans unlock B2B lead routing. Forms are never submitted automatically.
+            The side panel reads the job you opened, then drafts a proposal or tailored CV for that listing. Forms are never submitted automatically. Enterprise / Agency document analysis is a separate workspace tool, not a lead-routing feature.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">

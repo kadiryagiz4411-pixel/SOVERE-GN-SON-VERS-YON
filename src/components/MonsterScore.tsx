@@ -19,7 +19,7 @@ export function MonsterScore({
         <div
           className="relative shrink-0 overflow-hidden"
           style={{ width: size, height: size }}
-          aria-label={`Fit score ${safe} out of 100`}
+          aria-label={`Advisory fit estimate ${safe} out of 100`}
         >
           <svg className="absolute inset-0 -rotate-90" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
             <circle cx={size / 2} cy={size / 2} r={r} stroke="#27272a" strokeWidth="8" fill="none" />
@@ -44,7 +44,7 @@ export function MonsterScore({
           </div>
         </div>
         <div className="min-w-0">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-500">Fit Score</p>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-500">Advisory fit estimate</p>
           <p className={`mt-1 font-semibold text-zinc-100 ${compact ? 'text-sm' : 'text-base'}`}>
             {safe}/100
           </p>
@@ -56,7 +56,7 @@ export function MonsterScore({
         onClick={() => openMonsterTweet(safe)}
         className="mt-3 inline-flex w-full items-center justify-center rounded-md border border-amber-500/40 bg-zinc-950 px-3 py-2.5 text-xs font-extrabold uppercase tracking-wide text-amber-300"
       >
-        Share fit score
+        Share advisory fit estimate
       </button>
     </div>
   );

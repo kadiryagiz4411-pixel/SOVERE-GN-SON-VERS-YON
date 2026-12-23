@@ -42,33 +42,58 @@ export interface SharedDocument {
 /** The generated types do not list every table or RPC this module uses. */
 const db = supabase as unknown as SupabaseClient;
 
-function makeCode(): string {
-  const bytes = new Uint8Array(6);
+/** True when the database rejected a write because `share_links.expires_at` is not in this schema. */
+export function isMissingShareExpiryColumn(error: { message?: string; code?: string } | null | undefined): boolean {
+  const message = String(error?.message ?? '');
+  if (error?.code === '42703' && /expires_at/i.test(message)) return true;
+  return /expires_at/i.test(message) && /(does not exist|could not find|schema cache)/i.test(message);
+}
+
+/** 128 random bits, URL-safe (22 characters). Links made by earlier versions are shorter and keep working. */
+export function makeCode(): string {
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  return Array.from(bytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 10);
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export async function createShareLink(opts: {
   userId: string;
   batchId: string;
   title?: string;
+  /** Hashed by the database on the way in; it is never stored or returned in plain text. */
   passcode?: string;
+  /** Optional lifetime. Without it the link stays open until its owner closes it. */
+  expiresInDays?: number;
 }): Promise<ShareLink> {
   const shareCode = makeCode();
+  const expiresAt = opts.expiresInDays && opts.expiresInDays > 0
+    ? new Date(Date.now() + opts.expiresInDays * 86_400_000).toISOString()
+    : null;
+  const row = {
+    user_id: opts.userId,
+    batch_id: opts.batchId,
+    share_code: shareCode,
+    passcode: opts.passcode || null,
+    title: opts.title || 'Document reports',
+    is_active: true,
+  };
+  // Production share_links has no expires_at until the share-link proposal is applied. The default create
+  // path does not send the column. A requested expiry is sent only when asked; if the column is absent the
+  // insert fails before a row exists, and the caller gets a clear error instead of the database message.
   const { data, error } = await db
     .from('share_links')
-    .insert({
-      user_id: opts.userId,
-      batch_id: opts.batchId,
-      share_code: shareCode,
-      passcode: opts.passcode || null,
-      title: opts.title || 'Document reports',
-      is_active: true,
-    })
-    .select('id, batch_id, share_code, passcode, title')
+    .insert(expiresAt ? { ...row, expires_at: expiresAt } : row)
+    .select('id, batch_id, share_code, title')
     .single();
 
-  if (error || !data) throw new Error(error?.message || 'Could not create share link');
+  if (error || !data) {
+    if (expiresAt && isMissingShareExpiryColumn(error)) {
+      throw new Error('A share-link expiry cannot be saved until the database supports it. The link was not created.');
+    }
+    throw new Error(error?.message || 'Could not create share link');
+  }
   void logActivity({
     userId: opts.userId,
     activityType: 'SHARE_LINK_CREATED',
@@ -80,9 +105,15 @@ export async function createShareLink(opts: {
     id: data.id as string,
     batchId: data.batch_id as string,
     shareCode: data.share_code as string,
-    passcode: (data.passcode as string) ?? null,
+    passcode: null,
     title: (data.title as string) ?? null,
   };
+}
+
+/** Closes a link. Only the link's owner can (row level security); the link stops opening at once. */
+export async function revokeShareLink(shareId: string): Promise<void> {
+  const { error } = await db.from('share_links').update({ is_active: false }).eq('id', shareId);
+  if (error) throw new Error(error.message || 'Could not close the link');
 }
 
 export function shareUrl(code: string): string {
@@ -90,7 +121,7 @@ export function shareUrl(code: string): string {
 }
 
 export type SharePortalResult =
-  | { locked: true; title: string | null }
+  | { locked: true; title: string | null; throttled?: boolean }
   | { locked: false; link: ShareLink; documents: SharedDocument[] };
 
 interface PortalCandidateRow {
@@ -109,6 +140,8 @@ interface PortalCandidateRow {
 
 interface PortalPayload {
   locked?: boolean;
+  /** Too many wrong passcodes or unknown codes from this client: try again later. */
+  throttled?: boolean;
   title?: string | null;
   share_id?: string;
   batch_id?: string;
@@ -126,7 +159,7 @@ export async function loadShareByCode(code: string, passcode?: string): Promise<
   const { data, error } = await db.rpc('get_share_portal', { p_code: code, p_passcode: passcode ?? null });
   const payload = data as PortalPayload | null;
   if (error || !payload) return null;
-  if (payload.locked) return { locked: true, title: payload.title ?? null };
+  if (payload.locked) return { locked: true, title: payload.title ?? null, throttled: payload.throttled === true };
 
   const batchId = String(payload.batch_id ?? '');
 

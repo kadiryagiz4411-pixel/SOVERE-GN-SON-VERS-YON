@@ -24,7 +24,7 @@ import { inspectHiringTarget, stashPoachJob } from '@/services/poachingEngine';
 import {
   Loader2, Crown, Copy,
   ChevronDown, Target, TrendingUp,
-  Shield, Users, Sparkles,
+  Shield, Sparkles,
 } from 'lucide-react';
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -63,15 +63,15 @@ const ApplyQueue = () => {
 
   const txt = {
     title: language === 'tr' ? 'Akıllı Başvuru Kuyruğu' : language === 'de' ? 'Intelligente Bewerbungswarteschlange' : language === 'fr' ? 'File de candidature intelligente' : 'Preloaded Apply Queue',
-    subtitle: language === 'tr' ? 'Sovereign siz yokken en iyi fırsatları buldu' : language === 'de' ? 'Sovereign hat die besten Chancen gefunden' : language === 'fr' ? 'Sovereign a trouvé les meilleures opportunités' : 'Sovereign found your best opportunities while you were away',
+    subtitle: language === 'tr' ? 'Taradığınız ilanları profilinizle karşılaştırın. Sonuçlar tavsiye amaçlıdır.' : language === 'de' ? 'Vergleichen Sie gescannte Anzeigen mit Ihrem Profil. Die Ergebnisse sind Hinweise.' : language === 'fr' ? 'Comparez les annonces analysées avec votre profil. Les résultats sont indicatifs.' : 'Compare scanned listings with your profile. The estimates are advisory.',
     scan: language === 'tr' ? 'Tara ve Yenile' : language === 'de' ? 'Scannen & Aktualisieren' : language === 'fr' ? 'Analyser & Actualiser' : 'Scan & Refresh',
     scanning: language === 'tr' ? 'Taranıyor...' : language === 'de' ? 'Wird gescannt...' : language === 'fr' ? 'Analyse en cours...' : 'Scanning…',
     copyProposal: language === 'tr' ? 'Teklifi kopyala' : language === 'de' ? 'Vorschlag kopieren' : language === 'fr' ? 'Copier la proposition' : 'Copy Proposal',
     viewOriginal: language === 'tr' ? 'Platformda gör / başvur ↗' : language === 'de' ? 'Auf der Plattform öffnen ↗' : language === 'fr' ? 'Voir / postuler ↗' : 'View / Apply on Platform ↗',
     noItems: language === 'tr' ? 'Henüz fırsat yok. Tarama yaparak başlayın.' : language === 'de' ? 'Noch keine Chancen. Starten Sie einen Scan.' : language === 'fr' ? 'Pas encore d\'opportunités. Lancez une recherche.' : 'No opportunities yet. Start a scan to find matches.',
-    acceptance: language === 'tr' ? 'Kabul Olasılığı' : language === 'de' ? 'Annahmequote' : language === 'fr' ? 'Probabilité d\'acceptation' : 'Acceptance Probability',
+    acceptance: language === 'tr' ? 'Uyum tahmini' : language === 'de' ? 'Fit-Schätzung' : language === 'fr' ? 'Estimation d\'adéquation' : 'Advisory fit estimate',
     whyThis: language === 'tr' ? 'Neden bu iş?' : language === 'de' ? 'Warum dieser Job?' : language === 'fr' ? 'Pourquoi ce poste ?' : 'Why this job?',
-    doNotApply: language === 'tr' ? 'Bu işe başvurmamalısınız' : language === 'de' ? 'Sie sollten sich NICHT bewerben' : language === 'fr' ? 'Vous ne devriez PAS postuler' : 'You should NOT apply to this job',
+    doNotApply: language === 'tr' ? 'Tavsiye: örtüşme düşük. Başvurup başvurmamaya siz karar verirsiniz.' : language === 'de' ? 'Hinweis: geringe Überschneidung. Sie entscheiden, ob Sie sich bewerben.' : language === 'fr' ? 'Indication : faible recoupement. Vous décidez de postuler ou non.' : 'Advisory: overlap is low. You decide whether to apply.',
     editProposal: language === 'tr' ? 'Teklifi Düzenle' : language === 'de' ? 'Vorschlag bearbeiten' : language === 'fr' ? 'Modifier la proposition' : 'Edit Proposal',
     all: language === 'tr' ? 'Tümü' : language === 'de' ? 'Alle' : language === 'fr' ? 'Tout' : 'All',
     pending: language === 'tr' ? 'Bekleyen' : language === 'de' ? 'Ausstehend' : language === 'fr' ? 'En attente' : 'Pending',
@@ -293,10 +293,8 @@ const ApplyQueue = () => {
                               }`}>
                                 {item.urgency === 'high' ? '🔥' : item.urgency === 'medium' ? '⚡' : '📋'} {item.urgency}
                               </span>
-                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                                item.competition_level === 'low' ? 'bg-green-500/15 text-green-400' : item.competition_level === 'high' ? 'bg-red-500/15 text-red-400' : 'bg-amber-500/15 text-amber-400'
-                              }`}>
-                                <Users className="w-3 h-3 inline mr-0.5" /> {item.competition_level}
+                              <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-muted text-muted-foreground">
+                                Advisory
                               </span>
                               {item.status === 'applied' && (
                                 <Badge className="bg-blue-500/20 text-blue-400 text-[10px]">Applied</Badge>
@@ -322,7 +320,7 @@ const ApplyQueue = () => {
                             </div>
                             <div className={`flex flex-col items-center min-w-[55px] rounded-lg p-2 bg-gradient-to-b ${getScoreBg(item.acceptance_probability)}`}>
                               <span className={`text-lg font-bold ${getScoreColor(item.acceptance_probability)}`}>{item.acceptance_probability}%</span>
-                              <span className="text-[8px] text-muted-foreground uppercase">{language === 'tr' ? 'Kabul' : 'Accept'}</span>
+                              <span className="text-[8px] text-muted-foreground uppercase">{language === 'tr' ? 'Uyum' : 'Fit'}</span>
                             </div>
                           </div>
 
@@ -374,7 +372,7 @@ const ApplyQueue = () => {
                             </ul>
                           </div>
 
-                          {/* Acceptance Probability Breakdown */}
+                          {/* Advisory fit estimate */}
                           <div className="bg-muted/30 rounded-lg p-3">
                             <h4 className="text-xs font-semibold text-foreground uppercase mb-2 flex items-center gap-1">
                               <Shield className="w-3 h-3 text-primary" /> {txt.acceptance}: {item.acceptance_probability}%
@@ -387,14 +385,9 @@ const ApplyQueue = () => {
                                 style={{ width: `${item.acceptance_probability}%` }}
                               />
                             </div>
-                            <div className="flex justify-between mt-1">
-                              <span className="text-[10px] text-muted-foreground">
-                                {language === 'tr' ? 'Rekabet' : 'Competition'}: {item.competition_level}
-                              </span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {language === 'tr' ? 'Müşteri Kalitesi' : 'Client Quality'}: {item.client_quality_score}%
-                              </span>
-                            </div>
+                            <p className="text-[10px] text-muted-foreground mt-1">
+                              Advisory fit estimate only. It is not an acceptance probability and not a measure of client quality or competition.
+                            </p>
                           </div>
 
                           {/* Generated Proposal (editable) */}

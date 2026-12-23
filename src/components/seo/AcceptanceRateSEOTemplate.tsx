@@ -37,7 +37,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
 
   const metaTitle = `Application Match Estimate: ${role.name} at ${company.name} | Sovereign`;
   const metaDescription = `Estimate how well your resume matches a ${role.name} job posting at ${company.name}. Illustrative, advisory estimate only: Sovereign is not affiliated with ${company.name} and has no access to its hiring data.`;
-  const keywords = `${company.name} ${role.name} acceptance rate, ${company.name} hiring rate, ${role.name} ${company.name} chances, ${company.name} application success rate`;
+  const keywords = `${company.name} ${role.name} application, ${company.name} job posting, ${role.name} CV match, ${company.name} application preparation`;
 
   const relatedRoles = getRelatedRolesForCompany(company.slug);
   const relatedCompanies = getRelatedCompaniesForRole(role.slug);
@@ -58,7 +58,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
         mainEntity: [
           {
             '@type': 'Question',
-            name: `What is the acceptance rate for ${role.name} at ${company.name}?`,
+            name: `Does Sovereign publish an acceptance rate for ${role.name} at ${company.name}?`,
             acceptedAnswer: {
               '@type': 'Answer',
               text: `Sovereign has no access to ${company.name}'s hiring data and cannot tell you its real acceptance rate. The score shown on this page is an illustrative estimate from generic factors; it is not a statement about ${company.name}'s hiring practices, and no outcome is guaranteed.`,
@@ -66,15 +66,15 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
           },
           {
             '@type': 'Question',
-            name: `How can I improve my chances of getting hired as a ${role.name} at ${company.name}?`,
+            name: `How can I compare my CV with a ${role.name} posting at ${company.name}?`,
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `Focus on ATS keyword optimization (matching ${role.core_keywords.slice(0, 5).join(', ')}), quantify achievements with metrics, and align your experience with ${company.name}'s ${company.culture_tone_type} culture. Sovereign's AI can calculate your exact acceptance probability.`,
+              text: `You can compare your own CV with a ${role.name} job text, including keywords such as ${role.core_keywords.slice(0, 5).join(', ')}. Sovereign gives an advisory estimate. It cannot calculate whether ${company.name} will accept an application.`,
             },
           },
           {
             '@type': 'Question',
-            name: 'How is the acceptance rate calculated?',
+            name: 'How is the advisory fit estimate calculated?',
             acceptedAnswer: {
               '@type': 'Answer',
               text: 'Sovereign calculates an advisory match estimate using a weighted formula: Keyword Match (30%), Experience Alignment (30%), ATS Optimization (20%), Role Difficulty (10%), and a generic competitiveness factor (10%). It is an estimate to help you improve your application, not a prediction of an employer decision.',
@@ -128,8 +128,8 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
                     {demoScore.overallScore}%
                   </div>
                   <div>
-                    <div className="text-sm font-medium text-foreground">{demoScore.percentile}</div>
-                    <div className="text-xs text-muted-foreground">Average applicant score</div>
+                    <div className="text-sm font-medium text-foreground">Illustrative sample</div>
+                    <div className="text-xs text-muted-foreground">Illustrative only. Not a hiring probability.</div>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -151,13 +151,13 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
                 </div>
                 <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    ⚡ This is the <strong>average</strong> score. Get your <strong>personalized</strong> score →
+                    This is an illustrative sample from generic factors. It is not an employer statistic.
                   </p>
                 </div>
               </div>
 
               <Button size="lg" variant="gold" className="text-base px-8 py-6" onClick={() => navigate('/auth?mode=signup')}>
-                Check My {company.name} Acceptance Rate
+                Check a fit estimate for my CV
                 <ArrowRight className="ml-2 w-5 h-5" />
               </Button>
               <p className="text-xs text-muted-foreground mt-3">Free to start · No credit card required</p>
@@ -183,10 +183,10 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
         <section className="py-12">
           <div className="container mx-auto px-4 max-w-4xl">
             <h2 className="text-2xl font-bold text-foreground mb-6">
-              How We Calculate Your Acceptance Rate
+              How the advisory fit estimate is described
             </h2>
             <p className="text-muted-foreground mb-6">
-              Sovereign's acceptance score is a logically derived weighted formula. No artificial manipulation. No inflated numbers for upselling.
+              Sovereign shows an advisory fit estimate from the CV and the job text. It is not an acceptance rate and not a probability of being hired.
             </p>
             <div className="space-y-3">
               {[
@@ -237,10 +237,10 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
         <section className="py-12 bg-gradient-to-r from-primary/10 to-amber-500/10 border-y border-border">
           <div className="container mx-auto px-4 text-center">
             <h2 className="text-2xl font-bold text-foreground mb-3">
-              Get your {company.name} acceptance score
+              Get an advisory fit estimate for a {company.name} posting
             </h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Upload your resume. Get your real probability in 30 seconds.
+              Upload your CV and compare it with the job text. The estimate is advisory and no outcome is guaranteed.
             </p>
             <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>
               Check My Score Now
@@ -265,7 +265,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
                       className="bg-card border border-border rounded-lg p-3 text-sm font-medium text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
                     >
                       {r.name}
-                      <div className="text-xs text-muted-foreground mt-0.5">Difficulty: {r.difficulty_index}/100</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">Compare your CV with this role</div>
                     </Link>
                   ))}
                 </div>
@@ -294,7 +294,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
             {/* Cross-links */}
             <div className="flex flex-wrap gap-3">
               <Link to={`/get-hired-at/${company.slug}`} className="text-xs text-primary hover:underline">
-                How to Get Hired at {company.name} →
+                Prepare an application for {company.name} →
               </Link>
               <Link to={`/resume-for/${company.slug}/${role.slug}`} className="text-xs text-primary hover:underline">
                 {role.name} Resume for {company.name} →
@@ -314,7 +314,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
               Stop Guessing Your Odds at {company.name}
             </h2>
             <p className="text-muted-foreground mb-6">
-              Get your exact acceptance probability for {role.name} at {company.name}. Free, instant, data-driven.
+              Compare your own CV with a {role.name} job text. The result is an advisory estimate, not a prediction of {company.name}'s decision.
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>

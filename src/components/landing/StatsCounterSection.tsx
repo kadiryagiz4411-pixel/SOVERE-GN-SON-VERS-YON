@@ -9,34 +9,34 @@ import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
 const translations = {
   en: {
     stats: [
-      { value: 20, suffix: '', label: 'Credits per AI action', icon: FileText },
+      { value: 20, suffix: '', label: 'Credits per generation', icon: FileText },
       { value: 4, suffix: '', label: 'Subscription plans + Single Pass', icon: Users },
       { value: 2, suffix: '', label: 'Free generations to start', icon: TrendingUp },
-      { value: 50, suffix: '+', label: 'Languages Supported', icon: Globe },
+      { value: 14, suffix: '', label: 'CV output languages', icon: Globe },
     ],
   },
   tr: {
     stats: [
-      { value: 20, suffix: '', label: 'AI işlemi başına kredi', icon: FileText },
+      { value: 20, suffix: '', label: 'Üretim başına kredi', icon: FileText },
       { value: 4, suffix: '', label: 'Abonelik planı + Single Pass', icon: Users },
       { value: 2, suffix: '', label: 'Başlangıç için ücretsiz üretim', icon: TrendingUp },
-      { value: 50, suffix: '+', label: 'Desteklenen Dil', icon: Globe },
+      { value: 14, suffix: '', label: 'CV çıktı dili', icon: Globe },
     ],
   },
   de: {
     stats: [
-      { value: 20, suffix: '', label: 'Credits pro KI-Aktion', icon: FileText },
+      { value: 20, suffix: '', label: 'Credits pro Generierung', icon: FileText },
       { value: 4, suffix: '', label: 'Abo-Pläne + Single Pass', icon: Users },
       { value: 2, suffix: '', label: 'Kostenlose Generierungen zum Start', icon: TrendingUp },
-      { value: 50, suffix: '+', label: 'Unterstützte Sprachen', icon: Globe },
+      { value: 14, suffix: '', label: 'CV-Ausgabesprachen', icon: Globe },
     ],
   },
   fr: {
     stats: [
-      { value: 20, suffix: '', label: "Crédits par action IA", icon: FileText },
+      { value: 20, suffix: '', label: "Crédits par génération", icon: FileText },
       { value: 4, suffix: '', label: 'Plans d\'abonnement + Single Pass', icon: Users },
       { value: 2, suffix: '', label: 'Générations gratuites pour commencer', icon: TrendingUp },
-      { value: 50, suffix: '+', label: 'Langues supportées', icon: Globe },
+      { value: 14, suffix: '', label: 'Langues de sortie du CV', icon: Globe },
     ],
   },
 };

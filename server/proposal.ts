@@ -26,7 +26,15 @@ function textOf(value: unknown, max = 10000): string {
   }
 }
 
-async function handleRequest(req: Request): Promise<Response> {
+/**
+ * How a route that shares this handler differs from the ordinary one. `/api/proposal` uses the default (any plan, guests within
+ * their quota). `/api/multi-job-proposal` (server/multi-job-proposal.ts) adds `requiredPlan: 'elite'`, which the gate enforces
+ * from the database profile before any reservation, BYOK check or model call.
+ */
+export type ProposalRouteOptions = { service: string; requiredPlan?: 'elite' };
+const ORDINARY_ROUTE: ProposalRouteOptions = { service: 'proposal' };
+
+async function handleRequest(req: Request, route: ProposalRouteOptions = ORDINARY_ROUTE): Promise<Response> {
   const method = String(req.method || 'GET').toUpperCase();
   if (method === 'OPTIONS' || req.headers.get('access-control-request-method')) {
     return preflight();
@@ -36,14 +44,14 @@ async function handleRequest(req: Request): Promise<Response> {
       ok: true,
       success: true,
       message: 'Sovereign API is LIVE and fully reachable.',
-      service: 'proposal',
+      service: route.service,
     });
   }
   if (method !== 'POST') return jsonNoStore({ error: 'Method not allowed' }, 405);
 
   // Identity, guest quota, rate limits, body bounds and the credit reservation
   // are enforced by the gate before any model call (server/_lib/aiGate.ts).
-  return runWithGate(req, { operation: 'proposal' }, async ({ body: rawBody }) => {
+  return runWithGate(req, { operation: 'proposal', ...(route.requiredPlan ? { requiredPlan: route.requiredPlan } : {}) }, async ({ body: rawBody }) => {
   const body = rawBody as unknown as {
     jobDescription?: string;
     prompt?: string;
@@ -135,7 +143,12 @@ ${jobDescription}`,
   });
 }
 
-const api = exposeApi(handleRequest);
+/** Same handler, different route options (used by server/multi-job-proposal.ts). */
+export function proposalRequestHandler(route: ProposalRouteOptions): (req: Request) => Promise<Response> {
+  return (req) => handleRequest(req, route);
+}
+
+const api = exposeApi((req) => handleRequest(req));
 export const OPTIONS = api.OPTIONS;
 export const GET = api.GET;
 export const HEAD = api.HEAD;

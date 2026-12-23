@@ -334,21 +334,21 @@ describe('three-tier pricing page with Paddle.PricePreview()', () => {
     assert.doesNotMatch(lib, /Intl\.NumberFormat|toFixed|parseFloat|Math\.round/);
   });
 
-  test('Starter / Professional / Advanced are display names only; Agency and Single Pass remain', () => {
+  test('Standard / Pro / Elite display names match the Paddle product names; Agency and Single Pass remain', () => {
     const card = read('src/components/pricing/PricingCard.tsx');
     const config = read('src/config/pricing.ts');
-    assert.match(config, /standard: "Starter"/);
-    assert.match(config, /pro: "Professional"/);
-    assert.match(config, /elite: "Advanced"/);
+    assert.match(config, /standard: "Standard"/);
+    assert.match(config, /pro: "Pro"/);
+    assert.match(config, /elite: "Elite"/);
     assert.match(card, /pricingDisplayName\(tier\)/);
     // The buttons, the "Includes all features from…" lines and the prerendered page use the same names.
-    assert.match(card, /Subscribe Professional/);
-    assert.match(card, /Subscribe Advanced/);
-    assert.doesNotMatch(card, /Subscribe (Pro|Elite)"/);
-    assert.match(config, /from the Starter plan/);
-    assert.match(config, /from the Professional plan/);
-    assert.match(config, /from the Advanced plan/);
-    assert.doesNotMatch(config, /Includes all features from the (Standard|Pro|Elite) plan/);
+    assert.match(card, /Subscribe Pro"/);
+    assert.match(card, /Subscribe Elite"/);
+    assert.doesNotMatch(card, /Subscribe (Professional|Advanced|Starter)/);
+    assert.match(config, /from the Standard plan/);
+    assert.match(config, /from the Pro plan/);
+    assert.match(config, /from the Elite plan/);
+    assert.doesNotMatch(config, /Starter|Professional|Advanced/);
     assert.match(read('src/prerender/StaticPages.tsx'), /pricingDisplayName\(tier\)/);
     const table = read('src/components/pricing/PricingTable.tsx');
     assert.match(table, /md:grid-cols-3/);

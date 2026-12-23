@@ -66,9 +66,9 @@ export default function ProposalEngineModule() {
 
   return (
     <GatedAppPage
-      required="pro"
+      required="elite"
       featureName="Multi-Job Proposal Engine"
-      description="Drop a feed of job postings. Sovereign ranks win probability and writes paste-ready proposals."
+      description="Drop a feed of job postings. Sovereign writes a paste-ready proposal for each posting you choose. It does not rank people or recommend a hiring decision."
     >
       <FeatureGuard feature="freelance_pitch">
         <div className="min-h-screen bg-background">
@@ -80,15 +80,15 @@ export default function ProposalEngineModule() {
                 Multi-Job Proposal Engine
               </h1>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                One job feed in. Ranked opportunities out. Inject a direct 3-sentence solution. no generic cover letters.
+                One job feed in. A paste-ready proposal for each posting you choose. It does not rank people.
               </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-6">
               <h2 className="text-sm font-semibold mb-1">Upload Job Postings / RFPs</h2>
               <p className="text-xs text-muted-foreground mb-4">
-                Scoring against {skillProfile.name} · {(skillProfile.skills.length || 0)} saved skills
-                {!skillProfile.skills.length && '. Add skills in Profile for sharper ranking'}
+                Compared with {skillProfile.name} · {(skillProfile.skills.length || 0)} saved skills
+                {!skillProfile.skills.length && '. Add skills in Profile for a closer comparison'}
               </p>
               <UniversalJobUpload
                 profile={skillProfile}
@@ -99,14 +99,15 @@ export default function ProposalEngineModule() {
 
             {jobs.length > 0 && (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold">{jobs.length} jobs ranked</h2>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-lg font-bold">{jobs.length} job postings</h2>
                   {jobs[0]?.autoFillPayload && (
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Copy className="w-3 h-3" /> Last payload copied
                     </span>
                   )}
                 </div>
+                <p className="text-xs text-muted-foreground">Ordered by an advisory fit estimate against your profile. This compares job postings. It does not rank people.</p>
                 <StreamingGrid
                   mode="jobs"
                   items={jobs}

@@ -44,10 +44,10 @@ export function evaluateFitScore(jobText: string, proposalText: string): FitScor
     missing: match.missingSkills.slice(0, 6),
     panic,
     warning: panic
-      ? `Fit Score: ${score}% – High rejection risk. Clients filter this out instantly.`
-      : `Fit Score: ${score}% — this draft can still be tightened before you send it.`,
+      ? `Advisory fit estimate: ${score}%. The draft and the brief have little overlap.`
+      : `Advisory fit estimate: ${score}%. This draft can still be tightened before you send it.`,
     summary: panic
-      ? 'The brief and this proposal barely overlap. A client scanning the first screen will skip it.'
-      : 'There is usable overlap. Sovereign can still rewrite the opener so it leads with a first-week result.',
+      ? 'The brief and this draft share few of the same terms. This is a document comparison, not a prediction that a client will reject you.'
+      : 'There is usable overlap. You can still rewrite the opener yourself before you send it.',
   };
 }

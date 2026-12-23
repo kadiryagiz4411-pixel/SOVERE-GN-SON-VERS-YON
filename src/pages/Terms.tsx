@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { LegalPage, LegalSection, SellerIdentityBlock } from '@/components/legal/LegalPage';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
-import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
+import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 
 export default function TermsOfServicePage() {
   return (
@@ -32,6 +32,7 @@ export default function TermsOfServicePage() {
         <p>
           Paddle is the reseller for payments, taxes, invoices and refund requests. It does not operate the Sovereign software: the seller named above remains responsible for the software, its content and availability, product support, and for complying with the laws that apply to the seller.
         </p>
+        <p>{SUPPORT_RESPONSIBILITY_STATEMENT}</p>
       </LegalSection>
 
       <LegalSection title="4. User Responsibilities and Acceptable Use">
@@ -58,10 +59,10 @@ export default function TermsOfServicePage() {
             <strong className="text-white">Automatic renewal.</strong> Subscriptions renew automatically at the end of each billing period (monthly or annual) at the then-current price shown at checkout, until you cancel.
           </li>
           <li>
-            <strong className="text-white">Credits.</strong> Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise / Agency) credits per month. Each AI action uses 20 credits. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.
+            <strong className="text-white">Credits.</strong> Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise / Agency) credits per month. Credits pay for generation: writing a proposal or cover letter, generating a CV and optimizing a CV each use 20 credits. The first proposal and first CV of every account are free, and a generation that fails is not charged. Job match analysis, proposal refinement, follow-up drafts, interview practice and Enterprise / Agency document analysis do not use credits. Credits are allocated when the monthly credit cycle is processed. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up. Pausing your account in the app stops generation that uses credits (and, for Enterprise / Agency, document analysis) and keeps your credits; it does not stop billing. To stop future charges, cancel your subscription in the billing portal.
           </li>
           <li>
-            <strong className="text-white">What credits are.</strong> Credits are a usage allowance for Sovereign only. They have no cash value, are not priced or sold separately, cannot be redeemed for money (other than a refund of the payment through Paddle), cannot be transferred to another person or account, and can be used only for Sovereign's AI actions. When your credits are used up, AI actions are paused until your next allocation, until you upgrade your plan from the Pricing page, or until you buy a Single Pass. You are never charged for usage beyond the plan or pass you bought.
+            <strong className="text-white">What credits are.</strong> Credits are a usage allowance for Sovereign only. They have no cash value, are not priced or sold separately, cannot be redeemed for money (other than a refund of the payment through Paddle), cannot be transferred to another person or account, and can be used only for Sovereign's generation tools. When your credits are used up, generation is paused until your next allocation, until you upgrade your plan from the Pricing page, or until you buy a Single Pass. You are never charged for usage beyond the plan or pass you bought.
           </li>
           <li>
             <strong className="text-white">Changing plans.</strong> You can upgrade from the Pricing page. To downgrade or change between monthly and annual billing, email us at{' '}
@@ -81,13 +82,13 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="6. Intellectual Property">
         <p>
-          Sovereign owns the platform, branding, and software. You retain ownership of resumes and job text you upload. Subject to these terms, we grant you a limited license to use generated reports and proposals for your own recruiting or job search workflow. You may not resell the service, scrape our APIs, or reverse engineer the product.
+          Sovereign is software. The seller owns the platform, branding, and software. You retain ownership of resumes and job text you upload. Subject to these terms, we grant you a limited license to use generated reports and proposals for your own job search or for document review your organization is authorized to perform. Sovereign is not a recruitment agency, staffing agency, or placement service. You may not resell the service, scrape our APIs, or reverse engineer the product.
         </p>
       </LegalSection>
 
       <LegalSection title="7. Generated outputs. Not professional advice">
         <p>
-          Document reports, ATS scores for your own CV, fit scores for your own job search, and cover letters are assistive outputs generated with AI. They are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
+          Document reports, ATS scores for your own CV, fit scores for your own job search, and cover letters are assistive outputs generated with AI: the content you submit is sent to a third-party AI model (OpenAI, see the <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>), and the output can be wrong. AI-assisted reading of documents is different from an automated hiring decision: Sovereign does the first and never the second. The outputs are not legal, hiring, or employment advice. Sovereign does not guarantee interviews, job offers, placements, proposal acceptance, or income, and results vary by person, role, and employer. Final decisions belong to you.
         </p>
         <p>
           Employer and agency tools (Enterprise / Agency plan). If you upload other people's CVs, Sovereign produces a document report for each file: what the document states (skills, experience, qualifications), where it mentions each job requirement you entered, with a source excerpt, and which requirements have no mention in the extracted text. A requirement with no mention is not a finding that the person lacks that skill, because documents are incomplete and text extraction can miss content. Sovereign does not score, rank, categorize or recommend people, does not label documents as suitable or unsuitable, does not detect fraud or assess authenticity, and does not hire, reject, shortlist or screen anyone. Any decision about a person is made by you and by people you appoint, outside the service, after reviewing the original documents. Reports can contain errors. You are responsible for having a lawful basis and giving candidates any required notice, and for complying with employment, anti-discrimination, data-protection and AI laws that apply to you.
@@ -96,7 +97,7 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="8. Limitation of Liability">
         <p>
-          The service is provided “as is.” To the maximum extent permitted by law, Sovereign and its operators are not liable for indirect, incidental, special, consequential, or lost profit damages, or for decisions made using generated rankings. Our aggregate liability for a claim is limited to the fees you paid to us for the service in the three months before the claim. Nothing in these terms limits any statutory consumer right that cannot be excluded by law.
+          The service is provided “as is.” To the maximum extent permitted by law, Sovereign and its operators are not liable for indirect, incidental, special, consequential, or lost profit damages, or for decisions made using generated outputs. Our aggregate liability for a claim is limited to the fees you paid to us for the service in the three months before the claim. Nothing in these terms limits any statutory consumer right that cannot be excluded by law.
         </p>
       </LegalSection>
 

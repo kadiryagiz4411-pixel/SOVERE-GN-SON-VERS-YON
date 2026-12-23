@@ -23,10 +23,10 @@ const AcceptanceScorePage = () => {
         </div>
         <h1 className="text-3xl md:text-5xl font-bold leading-tight mb-4">
           Before You Apply Anywhere,{' '}
-          <span className="text-primary">Check Your Acceptance Score</span>
+          <span className="text-primary">Check an advisory fit estimate</span>
         </h1>
         <p className="text-muted-foreground text-base md:text-lg mb-8 max-w-xl">
-          Most applications get rejected because of hidden structural and tonal mistakes. Fix them before you submit.
+          Review structural and tone issues in your own application text before you submit. The score is an advisory estimate, not a prediction of an employer decision.
         </p>
         <LeadForm source="acceptance_score_hero" tag="lead_only" />
       </section>
@@ -39,7 +39,7 @@ const AcceptanceScorePage = () => {
             {[
               { icon: AlertTriangle, color: 'text-red-400', text: 'Many applications can be improved with small, fixable changes' },
               { icon: Clock, color: 'text-amber-400', text: 'Recruiters scan your application in seconds. First impression is everything' },
-              { icon: Target, color: 'text-green-400', text: 'Small tone shifts dramatically impact acceptance rates' },
+              { icon: Target, color: 'text-green-400', text: 'Tone and structure can change how your own application reads. No acceptance rate is predicted.' },
             ].map((item, i) => (
               <div key={i} className="flex items-start gap-4">
                 <div className="mt-0.5 shrink-0">
@@ -101,7 +101,7 @@ export const LeadForm = ({ source, tag }: { source: string; tag: string }) => {
 
       trackEvent('lead_form_submit' as any, { label: source, value: tag });
       setSubmitted(true);
-      toast({ title: '✅ Check your inbox!', description: 'Your acceptance score is on the way.' });
+      toast({ title: 'Check your inbox', description: 'Your advisory fit estimate is on the way.' });
     } catch {
       toast({ title: 'Something went wrong', description: 'Please try again.', variant: 'destructive' });
     } finally {
@@ -113,7 +113,7 @@ export const LeadForm = ({ source, tag }: { source: string; tag: string }) => {
     return (
       <div className="bg-primary/10 border border-primary/20 rounded-xl p-6 text-center w-full max-w-md">
         <p className="text-primary font-semibold text-lg">🎉 You're in!</p>
-        <p className="text-muted-foreground text-sm mt-1">We'll send your Acceptance Score shortly.</p>
+        <p className="text-muted-foreground text-sm mt-1">We'll send your advisory fit estimate shortly. It is not a prediction of an employer decision.</p>
       </div>
     );
   }

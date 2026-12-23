@@ -30,7 +30,7 @@ export const CVOptimizerSection = () => {
       {
         icon: Download,
         title: language === 'tr' ? 'İndir' : language === 'de' ? 'Herunterladen' : language === 'fr' ? 'Télécharger' : 'Download',
-        desc: language === 'tr' ? 'PDF veya TXT olarak optimize edilmiş CV\'nizi alın' : language === 'de' ? 'Optimierten CV als PDF oder TXT erhalten' : language === 'fr' ? 'Obtenez votre CV optimisé en PDF ou TXT' : 'Get your optimized CV as PDF or TXT',
+        desc: language === 'tr' ? 'Optimize CV\'nizi PDF veya DOCX olarak indirin' : language === 'de' ? 'Laden Sie den optimierten CV als PDF oder DOCX herunter' : language === 'fr' ? 'Téléchargez le CV optimisé en PDF ou DOCX' : 'Download the optimized CV as PDF or DOCX',
       },
     ],
     features: [

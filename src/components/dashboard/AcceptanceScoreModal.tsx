@@ -77,7 +77,7 @@ export const AcceptanceScoreModal = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <TrendingUp className="w-5 h-5 text-primary" />
-            Acceptance Probability Analysis
+            Advisory fit analysis
           </DialogTitle>
         </DialogHeader>
 
@@ -89,18 +89,11 @@ export const AcceptanceScoreModal = ({
                 {score}%
               </div>
               <div className="text-sm text-muted-foreground mt-1">
-                {competitiveResult?.contextLabel ?? (score >= 70 ? 'Strong' : score >= 55 ? 'Competitive' : 'Needs Optimization')}
+                {competitiveResult?.contextLabel ?? (score >= 70 ? 'Strong overlap' : score >= 55 ? 'Partial overlap' : 'Low overlap')}
               </div>
-              {competitiveResult && (
-                <div className="flex items-center justify-center gap-2 mt-2">
-                  <Badge variant="outline" className="text-[10px]">
-                    {competitiveResult.competitionLevel}
-                  </Badge>
-                  <Badge variant="outline" className="text-[10px]">
-                    {competitiveResult.percentile}
-                  </Badge>
-                </div>
-              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Advisory fit estimate only. It is not a ranking against other applicants and not a hiring probability.
+              </p>
               <div className="mt-4 relative">
                 <div className="w-full h-3 bg-muted rounded-full overflow-hidden">
                   <div
@@ -250,10 +243,7 @@ export const AcceptanceScoreModal = ({
                 </div>
                 <div className="mt-3 space-y-1.5">
                   <p className="text-xs text-muted-foreground">
-                    🏆 Competitive Percentile: <strong className="text-foreground">{competitiveResult.percentile}</strong>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    📊 Competition Level: <strong className="text-foreground">{competitiveResult.competitionLevel}</strong>
+                    The estimate describes the application text. It does not rank you against other applicants.
                   </p>
                 </div>
               </div>
@@ -264,7 +254,7 @@ export const AcceptanceScoreModal = ({
               <div className="border-t border-border pt-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
                   <Crown className="w-3 h-3 text-amber-500" />
-                  <span>Score simulation, percentile rank & competitive scenarios available with Elite</span>
+                  <span>Elite can compare the advisory estimate before and after you revise the text</span>
                 </div>
               </div>
             )}

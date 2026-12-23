@@ -165,7 +165,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
   const eliteNav = isSuperAdmin
     ? ELITE_NAV_ITEMS
     : ELITE_NAV_ITEMS.filter((item) => {
-      if (item.to === '/batch-proposal' || item.to === '/knowledge-base' || item.to === '/dashboard/proposals' || item.to === '/dashboard/intelligence') return showAgencyTools;
+      if (item.to === '/knowledge-base' || item.to === '/dashboard/proposals' || item.to === '/dashboard/intelligence') return showAgencyTools;
       return true;
     });
   const enterpriseNav = ENTERPRISE_NAV_ITEMS;

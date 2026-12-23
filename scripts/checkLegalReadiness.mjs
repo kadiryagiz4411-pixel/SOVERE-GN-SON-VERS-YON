@@ -27,7 +27,7 @@ function main() {
     console.log('PASS  all required legal / seller fields are filled');
     return;
   }
-  for (const m of missing) console.log(`FAIL  ${m} is empty - the public pages would show an OWNER INPUT REQUIRED placeholder`);
+  for (const m of missing) console.log(`FAIL  ${m} is empty - owner input is still required before the seller disclosure is complete`);
   console.log(`\n${missing.length} blocking field(s). Fill them in src/config/legal.ts with real, verifiable values.`);
   process.exit(1);
 }

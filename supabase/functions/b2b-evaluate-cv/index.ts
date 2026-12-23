@@ -1,5 +1,5 @@
 /**
- * b2b-evaluate-cv: Sovereign Agency document analysis (AI CV Intelligence & Job Requirements Analysis).
+ * b2b-evaluate-cv: Sovereign Agency document analysis (AI-assisted document evidence reports).
  *
  * Reads ONE uploaded CV and reports what the document states, with excerpts, next to the job requirements the
  * customer wrote. It does not evaluate the person: there is no score, no ranking, no hire / reject / shortlist
@@ -39,6 +39,10 @@ interface EvaluationRequest {
 // Per-user ceiling on analyses started in a rolling minute. The Edge Function has
 // no shared counter store, so it counts the evaluation rows this user has claimed.
 const MAX_EVALUATIONS_PER_MINUTE = 30;
+// Server-side backstop for the 2,000-file upload limit shown in the bulk uploader (src/config/b2bLimits.ts
+// MAX_BULK_UPLOAD_FILES): an organization may not have more documents than this waiting or in flight at once.
+// Counted from the organization's own rows, so a client that skips the interface check is still refused here.
+const MAX_QUEUED_DOCUMENTS = 2000;
 const MAX_CV_CHARS = 20000;
 const MAX_JD_CHARS = 8000;
 
@@ -103,6 +107,17 @@ Deno.serve(async (req: Request) => {
     if (countError) return bad(503, "rate_limit_unavailable", "Please try again shortly.");
     if ((recent ?? 0) >= MAX_EVALUATIONS_PER_MINUTE) {
       return bad(429, "rate_limited", "Too many analyses. Please wait a minute and try again.");
+    }
+
+    // 4b. Queue ceiling for the organization (waiting + in flight), counted before the model is called.
+    const { count: queued, error: queueError } = await supabase
+      .from("candidate_evaluations")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", caller.orgId)
+      .in("processing_status", ["pending", "processing"]);
+    if (queueError) return bad(503, "queue_check_unavailable", "Please try again shortly.");
+    if ((queued ?? 0) > MAX_QUEUED_DOCUMENTS) {
+      return bad(429, "queue_limit_exceeded", `At most ${MAX_QUEUED_DOCUMENTS} documents can be queued for analysis at once. Wait for the queue to finish and upload the rest.`);
     }
 
     // 5. Claim the row atomically BEFORE any model call. It must belong to the caller's

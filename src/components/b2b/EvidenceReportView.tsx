@@ -57,6 +57,7 @@ export default function EvidenceReportView({ report }: { report: EvidenceReport 
         {report.source === "ai_extraction"
           ? "Extracted by AI from the document text. Every excerpt below was checked against the document."
           : "Text search only: this report was built by searching the document text. No AI extraction was used."}
+        {" "}Information explicitly present in the source is shown with an excerpt. Summaries restate that text. A missing mention means the extracted text did not show it. It is not a finding about the person. Information that cannot be verified from the document is listed as missing or unclear.
       </p>
 
       {report.requirements.length > 0 && (

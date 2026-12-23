@@ -123,6 +123,28 @@ export function isProPlusEntitled(row: ProfileRow, email: string, emailConfirmed
   return /(^|_)(pro|elite|enterprise|agency|b2b)(_|$)/.test(planBlob(row));
 }
 
+/**
+ * Elite-level entitlement for the Multi-job proposal workspace (`/api/multi-job-proposal`), from database rows only.
+ *
+ * Allowed:  verified owner, admin profile, legacy lifetime tier >= 3, an Elite plan (also while the account is paused, so the
+ *           gate answers `account_paused` and not `elite_required`), an active Enterprise / Agency subscription
+ *           (`b2b_subscription_status = active`, an enterprise / agency plan, or `b2b_access = true` for a verified org
+ *           owner / admin or an Agency fulfillment), none of them canceled, unpaid, expired, past_due beyond the 7-day grace, or paused.
+ * Refused:  Free, Single Pass, Standard, Pro, a B2B trial (`is_trial_active` / `b2b_subscription_status = trialing`) and any lapsed
+ *           subscription. The client must never be consulted; an unreadable profile is the caller's 503, never an allow.
+ */
+export function isEliteEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
+  if (isVerifiedOwner(email, emailConfirmed)) return true;
+  if (isAdminProfile(row)) return true;
+  if (legacyLifetimeTier(row.legacy_lifetime_tier) >= 3) return true; // legacy lifetime Elite / Enterprise level
+  if (isSubscriptionLapsed(row)) return false;
+  const blob = planBlob(row);
+  if (/(^|_)elite(_|$)/.test(blob)) return true; // a paused Elite account is refused later as account_paused
+  if (isPausedStatus(row.subscription_status)) return false;
+  if (String(row.b2b_subscription_status || '').toLowerCase() === 'active') return true;
+  return row.b2b_access === true || /(^|_)(enterprise|agency)(_|$)/.test(blob) || blob.includes('b2b_enterprise');
+}
+
 /** Mirrors src/lib/b2bTrial.ts resolveB2BAccess, evaluated from database rows only. */
 export function isB2BEntitled(row: ProfileRow, email: string, emailConfirmed = false): boolean {
   // An owner address only counts once the Auth user's email is confirmed.

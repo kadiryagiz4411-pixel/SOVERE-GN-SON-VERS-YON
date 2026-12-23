@@ -153,22 +153,22 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
   MONTHLY_CV_OPTIMIZE: {
     featureKey:  'MONTHLY_CV_OPTIMIZE',
     minTier:     'standard',
-    title:       'Monthly CV Optimizations',
-    description: 'Up to 5 tailored CV optimizations included every month.',
+    title:       'CV Optimization',
+    description: 'Tailored CV optimization, paid from your monthly credits (20 credits per generation). There is no separate monthly cap.',
     upgradeHint: upgradeHint('standard'),
   },
   MONTHLY_COVER_LETTER: {
     featureKey:  'MONTHLY_COVER_LETTER',
     minTier:     'standard',
-    title:       'Monthly Cover Letters',
-    description: 'Up to 3 custom cover letters per month.',
+    title:       'Cover Letter Generation',
+    description: 'Custom cover letters and proposals, paid from your monthly credits (20 credits per generation). There is no separate monthly cap.',
     upgradeHint: upgradeHint('standard'),
   },
   STANDARD_TEMPLATES: {
     featureKey:  'STANDARD_TEMPLATES',
     minTier:     'standard',
-    title:       'Standard Template Library',
-    description: 'Access to our curated library of Standard resume templates.',
+    title:       'Standard Templates (reserved)',
+    description: 'Reserved. No resume template library is offered today and this gate does not unlock anything.',
     upgradeHint: upgradeHint('standard'),
   },
 
@@ -177,21 +177,21 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
     featureKey:  'UNLIMITED_CV_OPTIMIZE',
     minTier:     'pro',
     title:       'High-Volume CV Optimizations',
-    description: 'Tailored CV optimizations, limited only by your monthly credits (20 credits per action).',
+    description: 'Tailored CV optimizations, limited only by your monthly credits (20 credits per generation).',
     upgradeHint: upgradeHint('pro'),
   },
   UNLIMITED_COVER_LETTER: {
     featureKey:  'UNLIMITED_COVER_LETTER',
     minTier:     'pro',
     title:       'High-Volume Cover Letters',
-    description: 'Generate custom cover letters from your monthly credits (20 credits per action).',
+    description: 'Generate custom cover letters from your monthly credits (20 credits per generation).',
     upgradeHint: upgradeHint('pro'),
   },
   PREMIUM_TEMPLATES: {
     featureKey:  'PREMIUM_TEMPLATES',
     minTier:     'pro',
-    title:       'Premium Resume Templates',
-    description: 'Full access to all premium and modern resume template designs.',
+    title:       'Premium Templates (reserved)',
+    description: 'Reserved. No resume template library is offered today and this gate does not unlock anything.',
     upgradeHint: upgradeHint('pro'),
   },
   ATS_KEYWORD_INJECTOR: {
@@ -204,8 +204,8 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
   MULTI_LANGUAGE_SUPPORT: {
     featureKey:  'MULTI_LANGUAGE_SUPPORT',
     minTier:     'pro',
-    title:       'Multi-Language CV Generation',
-    description: 'Generate and export CVs in English, German, Turkish, Spanish, and French.',
+    title:       'CV Output Language (reserved)',
+    description: 'Reserved. The language of a generated CV is not restricted by plan today and this gate does not unlock anything.',
     upgradeHint: upgradeHint('pro'),
   },
 
@@ -228,7 +228,7 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
     featureKey:  'PRIORITY_LLM_SPEED',
     minTier:     'elite',
     title:       'Priority Speed',
-    description: 'High-priority execution queue. Fastest response times.',
+    description: 'Reserved for Elite. No separate execution queue is used today, so this gate changes nothing in how fast a request runs.',
     upgradeHint: upgradeHint('elite'),
   },
   PORTFOLIO_WEB_EXPORT: {
@@ -258,14 +258,14 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
     featureKey:  'BULK_CV_PARSER',
     minTier:     'enterprise',
     title:       'Bulk CV Parser',
-    description: 'Batch upload and analyze up to 3,000 CVs per month for your team.',
+    description: 'Bulk upload of up to 2,000 CV files per upload for your team, with a document report for each file.',
     upgradeHint: upgradeHint('enterprise'),
   },
   MULTI_SEAT_ACCESS: {
     featureKey:  'MULTI_SEAT_ACCESS',
     minTier:     'enterprise',
     title:       'Multi-Seat Team Workspace',
-    description: 'Organization workspace with 1 Owner + 5 Recruiter seats.',
+    description: 'Organization workspace. The seat limit is the limit stored for the organization.',
     upgradeHint: upgradeHint('enterprise'),
   },
   AI_FRAUD_DETECTOR: {
@@ -278,8 +278,8 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
   XAI_COMPLIANCE_REPORTS: {
     featureKey:  'XAI_COMPLIANCE_REPORTS',
     minTier:     'enterprise',
-    title:       'Source-Evidence & GDPR/KVKK Reports',
-    description: 'Source-excerpt audit logs and GDPR/KVKK compliant PDF export reports.',
+    title:       'Source-Evidence Reports and Audit Log',
+    description: 'Source-excerpt audit logs and PDF export of document reports, for your own records.',
     upgradeHint: upgradeHint('enterprise'),
   },
   TALENT_POOL_VECTOR_SEARCH: {
@@ -300,7 +300,7 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
     featureKey:  'GDPR_COMPLIANCE_EXPORT',
     minTier:     'enterprise',
     title:       'GDPR / KVKK Audit Export',
-    description: 'Legal audit logger and compliance export for stored document data.',
+    description: 'Export of the access log and stored document data, to help you answer access and deletion requests. It is not legal advice and does not make you compliant by itself.',
     upgradeHint: upgradeHint('enterprise'),
   },
 };

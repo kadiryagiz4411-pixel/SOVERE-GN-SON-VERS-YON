@@ -186,8 +186,8 @@ export const FEATURE_META: Record<keyof Omit<PlanLimits, 'dailyProposals' | 'dai
     tier: 'pro',
   },
   hasAcceptanceScore: {
-    name: 'Acceptance Probability Score',
-    description: 'Know your chances before you hit send',
+    name: 'Advisory fit estimate',
+    description: 'An advisory estimate of how your text matches the job. Not a hiring probability.',
     tier: 'pro',
   },
   hasToneOptimization: {
@@ -196,18 +196,18 @@ export const FEATURE_META: Record<keyof Omit<PlanLimits, 'dailyProposals' | 'dai
     tier: 'pro',
   },
   hasDecisionMakerIdentification: {
-    name: 'Decision-Maker Identification',
-    description: 'Find the right people to contact at target companies',
+    name: 'Suggested contact roles',
+    description: 'Estimates likely reviewer roles from the job text. It does not identify a named person.',
     tier: 'elite',
   },
   hasOutreachMessages: {
     name: 'Outreach Message Generation',
-    description: 'Personalized LinkedIn and email messages that get responses',
+    description: 'LinkedIn and email drafts that you review and send yourself',
     tier: 'elite',
   },
   hasFullStrategy: {
-    name: 'Full Application Strategy',
-    description: 'Complete strategy with insights on why applications fail and how to fix them',
+    name: 'Full application strategy',
+    description: 'Draft notes on your own proposal text. Suggestions are estimates, not a hiring probability.',
     tier: 'elite',
   },
 };

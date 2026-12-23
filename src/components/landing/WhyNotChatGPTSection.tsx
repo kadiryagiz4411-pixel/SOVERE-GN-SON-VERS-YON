@@ -7,7 +7,7 @@ export const WhyNotChatGPTSection = () => {
   const painPoints = [
     {
       icon: Building2,
-      text: t.whyNotChatGPT?.points?.[0] || 'Which companies you should apply to',
+      text: t.whyNotChatGPT?.points?.[0] || 'Which parts of your own application text can be clearer',
     },
     {
       icon: Sliders,
@@ -15,7 +15,7 @@ export const WhyNotChatGPTSection = () => {
     },
     {
       icon: XCircle,
-      text: t.whyNotChatGPT?.points?.[2] || 'Why your applications are getting rejected',
+      text: t.whyNotChatGPT?.points?.[2] || 'Where your draft is missing terms from the job text',
     },
   ];
 
@@ -75,10 +75,10 @@ export const WhyNotChatGPTSection = () => {
                 </div>
                 <div className="text-left">
                   <p className="text-2xl md:text-3xl font-bold text-gradient-gold">
-                    {t.whyNotChatGPT?.sovereignDoes || 'Sovereign does.'}
+                    {t.whyNotChatGPT?.sovereignDoes || 'Sovereign helps with that.'}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {t.whyNotChatGPT?.tagline || 'Trained to get you accepted.'}
+                    {t.whyNotChatGPT?.tagline || 'Software for preparing your own application.'}
                   </p>
                 </div>
               </div>

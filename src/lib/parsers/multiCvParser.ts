@@ -1,7 +1,8 @@
 /**
  * multiCvParser.ts
  * ─────────────────────────────────────────────────────────────────────────────
- * Accepts a SINGLE File (HTML, TXT, or PDF containing 1–200+ CVs inside it)
+ * Accepts a SINGLE File (HTML, TXT, or PDF containing several CVs inside it; at most
+ * MAX_MULTI_CV_DOCUMENTS are analyzed per file, see src/config/b2bLimits.ts)
  * and returns an array of CandidateProfile objects.
  *
  * Parsing strategy (priority order):

@@ -8,14 +8,18 @@ import type { GuestKind } from './guestQuota.js';
  * table only.
  *
  * Prices are the existing product rules and are not changed here:
- *  - one proposal or CV generation costs 20 credits (Terms: "Each AI action
- *    uses 20 credits"), after the account's one free proposal / one free CV;
+ *  - one proposal or CV generation costs 20 credits (Terms section 5: writing a
+ *    proposal or cover letter, generating a CV and optimizing a CV each use 20
+ *    credits), after the account's one free proposal / one free CV;
  *  - smart-match, proposal optimisation, follow-up/interview prep and the
  *    extension page parser are not charged today. They stay uncharged, but they
  *    now need a verified identity (follow-up) or the guest quota, and are rate
  *    limited. To start charging one of them, change its `credits` below.
- *  - batch document analysis is billed to an organisation's B2B credit
- *    ledger, not the personal credit balance (see the documented limitation).
+ *  - Agency / batch document analysis (`batch_evaluate`) is not metered:
+ *    `credits: 0`, it does not touch the personal credit balance, and nothing
+ *    deducts from the organisation's B2B credit ledger either (that ledger is
+ *    read-only). It is bounded by technical limits only (src/config/b2bLimits.ts
+ *    and the rate limit below), not by credits.
  */
 export const SERVER_COST_PER_ACTION = 20;
 

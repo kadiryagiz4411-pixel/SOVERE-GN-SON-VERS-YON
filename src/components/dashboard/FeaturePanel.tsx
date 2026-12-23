@@ -49,8 +49,8 @@ interface FeatureItem {
 const PRO_FEATURES: FeatureItem[] = [
   {
     id: 'hasAcceptanceScore',
-    name: 'Acceptance Score',
-    description: 'Know your success probability (%)',
+    name: 'Advisory fit estimate',
+    description: 'An estimate of how your text matches the job. Not a hiring probability.',
     tier: 'pro',
     icon: BarChart3,
     optimizationType: 'acceptance-score',
@@ -77,8 +77,8 @@ const PRO_FEATURES: FeatureItem[] = [
 const ELITE_FEATURES: FeatureItem[] = [
   {
     id: 'hasFullStrategy',
-    name: 'Visual Probability Graph',
-    description: 'See your acceptance odds visually',
+    name: 'Full application strategy',
+    description: 'Draft notes on your proposal text. Not a hiring probability.',
     tier: 'elite',
     icon: BarChart3,
     optimizationType: 'full-strategy',
@@ -292,7 +292,7 @@ export const FeaturePanel = ({
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mb-3">Diagnosis: Know why you're getting ignored</p>
+          <p className="text-xs text-muted-foreground mb-3">Review where your application text can be improved</p>
           <div className="space-y-2">
             {PRO_FEATURES.map(renderFeatureButton)}
           </div>
@@ -310,7 +310,7 @@ export const FeaturePanel = ({
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mb-3">Strategy & Execution: Get replies and results</p>
+          <p className="text-xs text-muted-foreground mb-3">Drafting tools for the proposal you review and send yourself</p>
           <div className="space-y-2">
             {ELITE_FEATURES.map(renderFeatureButton)}
           </div>

@@ -210,7 +210,7 @@ async function handleRequest(req: Request): Promise<Response> {
       /** ISO code detected from the target webpage. Never the browser locale. */
       target_language?: string;
       targetLanguage?: string;
-      /** B2B block: candidate scoring or proposal tuning. Isolates the prompt. */
+      /** B2B block: candidate document extraction (no scoring or ranking) or proposal tuning. Isolates the prompt. */
       analysisMode?: 'candidate' | 'proposal' | '';
       /** Text extracted from a file dropped into the active B2B block only. */
       uploadedText?: string;

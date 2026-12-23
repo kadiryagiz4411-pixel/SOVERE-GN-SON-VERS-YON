@@ -69,6 +69,11 @@ export type PostLiveOptions = {
    * charging twice. A new id is generated when omitted.
    */
   requestId?: string;
+  /**
+   * Only for postLiveProposal: 'multi-job' posts to /api/multi-job-proposal, the Elite workspace route that the server
+   * guards with a plan check. Every other caller keeps the ordinary /api/proposal.
+   */
+  route?: 'multi-job';
 };
 
 /** Network failure vs. an abort/timeout, so the UI can say the right thing. */
@@ -136,7 +141,8 @@ export function postLiveCv(body: Record<string, unknown>, options?: PostLiveOpti
 }
 
 export function postLiveProposal(body: Record<string, unknown>, options?: PostLiveOptions) {
-  return postLiveJson<{ proposal?: string; proposalText?: string; error?: string }>('/api/proposal', body, options);
+  const path = options?.route === 'multi-job' ? '/api/multi-job-proposal' : '/api/proposal';
+  return postLiveJson<{ proposal?: string; proposalText?: string; error?: string }>(path, body, options);
 }
 
 export function postLiveSmartMatch(body: Record<string, unknown>) {

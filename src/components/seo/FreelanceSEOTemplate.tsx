@@ -99,22 +99,22 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
                 Stop Sending Generic {platformName} Proposals as a {profession.label}
               </h1>
               <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-                {platform === 'upwork' && `Upwork's top ${profession.label}s use structured, cluster-optimized proposals — not copy-paste templates. Sovereign generates proposals tailored to your exact profession and platform.`}
-                {platform === 'fiverr' && `Fiverr buyer requests require short, punchy responses. Sovereign generates ${profession.label}-specific proposals optimized for Fiverr's format.`}
-                {platform === 'generic' && `Whether you're pitching clients directly or through platforms, Sovereign creates ${profession.label} proposals using proven ${cluster?.label} cluster templates.`}
+                {platform === 'upwork' && `Sovereign drafts a ${profession.label} proposal from the listing you paste. You review it before you send it. No reply or project is guaranteed.`}
+                {platform === 'fiverr' && `Sovereign drafts a short ${profession.label} response from the buyer request you paste. You review it before you send it. No reply is guaranteed.`}
+                {platform === 'generic' && `Sovereign drafts a ${profession.label} proposal from the brief you provide, using the ${cluster?.label} template structure. You review it before you send it.`}
               </p>
 
               {/* Score Preview Mock */}
               <div className="bg-card border border-border rounded-2xl p-6 mb-8 max-w-lg mx-auto text-left shadow-lg">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-medium text-muted-foreground">Proposal Acceptance Score</span>
-                  <Badge className="bg-emerald-500/20 text-emerald-600 border-emerald-500/30">Live Preview</Badge>
+                  <span className="text-sm font-medium text-muted-foreground">Sample advisory fit estimate</span>
+                  <Badge className="bg-emerald-500/20 text-emerald-600 border-emerald-500/30">Illustration</Badge>
                 </div>
                 <div className="flex items-center gap-4 mb-4">
                   <div className="text-5xl font-bold text-emerald-500">74%</div>
                   <div>
-                    <div className="text-sm font-medium text-foreground">Top 20%</div>
-                    <div className="text-xs text-muted-foreground">Before optimization</div>
+                    <div className="text-sm font-medium text-foreground">Sample only</div>
+                    <div className="text-xs text-muted-foreground">Not a live result or hiring probability</div>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -136,7 +136,7 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
                 </div>
                 <div className="mt-4 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
                   <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                    ⚡ <strong>3 optimizations</strong> could push you to <strong>Top 5%</strong>
+                    This sample is an advisory estimate for illustration. It is not a ranking against other freelancers.
                   </p>
                 </div>
               </div>
@@ -186,7 +186,7 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
             <div className="grid md:grid-cols-3 gap-6">
               {[
                 { icon: Target, title: 'Cluster-Optimized', desc: `Templates designed specifically for ${cluster?.label} professionals. Not generic AI.`, tier: 'Free' },
-                { icon: BarChart3, title: 'Acceptance Score', desc: 'Real probability score based on hook strength, skill relevance, and platform competition.', tier: 'Free' },
+                { icon: BarChart3, title: 'Fit estimate', desc: 'An advisory estimate from the proposal text and the job text. It is not a probability that a client will accept the bid.', tier: 'Free' },
                 { icon: Crown, title: 'Multi-Variant', desc: 'Technical, Persuasive, Standout, and Strategic proposal variants.', tier: 'Pro' },
               ].map((item) => (
                 <div key={item.title} className="bg-card border border-border rounded-xl p-5 text-center">
@@ -243,10 +243,10 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
         <section className="py-16">
           <div className="container mx-auto px-4 text-center">
             <h2 className="text-2xl font-bold text-foreground mb-4">
-              Ready to Win More {platformName} Projects?
+              Draft a {platformName} proposal you can review
             </h2>
             <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Write your first {profession.label} proposal in 10 seconds.
+              Start a {profession.label} proposal draft. You review it before you send it. No reply or project is guaranteed.
             </p>
             <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>
               Start free. No credit card.

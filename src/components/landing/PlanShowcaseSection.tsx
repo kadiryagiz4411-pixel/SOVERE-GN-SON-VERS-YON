@@ -14,15 +14,15 @@ const translations = {
   en: {
     badge: 'See What You Get',
     title: 'Pro & Elite. Inside the App',
-    subtitle: 'Real features, real screenshots. See exactly what each plan unlocks inside Sovereign.',
+    subtitle: 'Illustrative mockups of plan tools. They are examples, not live customer results.',
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/yr`,
-      tagline: 'Smarter proposals and deeper analysis',
+      tagline: 'More credits and an advisory fit estimate',
       cta: 'Get Pro',
       features: [
-        { icon: 'wand', label: 'Auto-Fill Job Description', desc: 'Reads the listing and fills your fields instantly' },
-        { icon: 'bar', label: 'Acceptance Score Breakdown', desc: 'See exactly why your score is high or low' },
+        { icon: 'wand', label: 'Auto-Fill Job Description', desc: 'Reads the listing and fills your fields' },
+        { icon: 'bar', label: 'Advisory fit estimate', desc: 'See which parts of your text affect the estimate. It is not an employer decision.' },
         { icon: 'tone', label: 'Tone Optimization', desc: 'Adjust formality, confidence, and persuasion levels' },
         { icon: 'check', label: 'Credit-based proposals', desc: 'Generate proposals using your monthly credit allowance' },
       ],
@@ -30,20 +30,20 @@ const translations = {
     elite: {
       label: 'Elite Plan',
       price: `$${PLAN_PRICES.elite.annual}/yr`,
-      tagline: 'Full strategy + decision-maker intel',
+      tagline: 'Multi-job proposals, outreach drafts and interview practice',
       cta: 'Go Elite',
       features: [
-        { icon: 'zap', label: 'Full Generate', desc: 'Paste a job link → get a finished proposal in one pass' },
-        { icon: 'user', label: 'Decision-Maker ID', desc: 'Find who reviews your application at target companies' },
-        { icon: 'msg', label: 'Outreach Messages', desc: 'Drafts for LinkedIn and email outreach' },
-        { icon: 'target', label: 'Score Simulation', desc: 'See your current vs optimized potential score' },
+        { icon: 'zap', label: 'Full Generate', desc: 'Paste a job link and generate a proposal you review yourself' },
+        { icon: 'user', label: 'Suggested contact roles', desc: 'Estimates likely reviewer roles from the job text. It does not identify a named person.' },
+        { icon: 'msg', label: 'Outreach Messages', desc: 'Drafts for LinkedIn and email outreach that you send yourself' },
+        { icon: 'target', label: 'Fit estimate comparison', desc: 'Compare the advisory estimate before and after you revise the text' },
       ],
     },
   },
   tr: {
     badge: 'Neler Alacağınızı Görün',
     title: 'Pro & Elite. Uygulama İçinden',
-    subtitle: 'Gerçek özellikler, gerçek ekran görüntüleri. Her planın Sovereign içinde neleri açtığını görün.',
+    subtitle: 'Plan araçlarının örnek maketleri. Bunlar canlı müşteri sonuçları değildir.',
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/yıl`,
@@ -51,7 +51,7 @@ const translations = {
       cta: 'Pro\'yu Al',
       features: [
         { icon: 'wand', label: 'İş Tanımını Otomatik Doldur', desc: 'Yapay zeka ilanı okur ve alanlarınızı anında doldurur' },
-        { icon: 'bar', label: 'Kabul Skoru Detayları', desc: 'Skorunuzun neden yüksek veya düşük olduğunu görün' },
+        { icon: 'bar', label: 'Tavsiye uyum tahmini', desc: 'Metnin hangi kısımlarının tahmini etkilediğini görün. Bu bir işveren kararı değildir.' },
         { icon: 'tone', label: 'Ton Optimizasyonu', desc: 'Resmiyet, güven ve ikna seviyelerini ayarlayın' },
         { icon: 'check', label: 'Kredi tabanlı teklifler', desc: 'Aylık kredi hakkınızla teklif oluşturun' },
       ],
@@ -59,11 +59,11 @@ const translations = {
     elite: {
       label: 'Elite Plan',
       price: `$${PLAN_PRICES.elite.annual}/yıl`,
-      tagline: 'Tam strateji + karar verici istihbaratı',
+      tagline: 'Çoklu iş teklifleri, iletişim taslakları ve mülakat pratiği',
       cta: 'Elite\'e Geç',
       features: [
         { icon: 'zap', label: 'Tek geçişte oluştur', desc: 'İş bağlantısı yapıştır → hazır teklif tek seferde gelir' },
-        { icon: 'user', label: 'Karar Verici Kimliği', desc: 'Hedef şirketlerde başvurunuzu kimin incelediğini bulun' },
+        { icon: 'user', label: 'Önerilen iletişim rolleri', desc: 'İş metninden olası inceleme rollerini tahmin eder. İsimli bir kişiyi tespit etmez.' },
         { icon: 'msg', label: 'Erişim Mesajları', desc: 'LinkedIn ve e-posta iletişimi için taslaklar' },
         { icon: 'target', label: 'Skor Simülasyonu', desc: 'Mevcut vs optimize edilmiş potansiyel skorunuzu görün' },
       ],
@@ -72,7 +72,7 @@ const translations = {
   de: {
     badge: 'Sehen Sie, was Sie bekommen',
     title: 'Pro & Elite. In der App',
-    subtitle: 'Echte Funktionen, echte Screenshots. Sehen Sie genau, was jeder Plan in Sovereign freischaltet.',
+    subtitle: 'Beispielhafte Mockups der Plan-Tools. Das sind keine echten Kundenergebnisse.',
     pro: {
       label: 'Pro Plan',
       price: `$${PLAN_PRICES.pro.annual}/Jahr`,
@@ -80,7 +80,7 @@ const translations = {
       cta: 'Pro holen',
       features: [
         { icon: 'wand', label: 'Auto-Fill Stellenbeschreibung', desc: 'Liest die Anzeige und füllt Ihre Felder sofort' },
-        { icon: 'bar', label: 'Akzeptanz-Score Aufschlüsselung', desc: 'Sehen Sie genau, warum Ihr Score hoch oder niedrig ist' },
+        { icon: 'bar', label: 'Fit-Schätzung im Detail', desc: 'Sehen Sie, welche Teile des Textes die Schätzung beeinflussen' },
         { icon: 'tone', label: 'Ton-Optimierung', desc: 'Formalität, Vertrauen und Überzeugungskraft anpassen' },
         { icon: 'check', label: 'Credit-basierte Angebote', desc: 'Angebote mit Ihrem monatlichen Credit-Kontingent erstellen' },
       ],
@@ -88,11 +88,11 @@ const translations = {
     elite: {
       label: 'Elite Plan',
       price: `$${PLAN_PRICES.elite.annual}/Jahr`,
-      tagline: 'Volle Strategie + Entscheider-Intel',
+      tagline: 'Mehrfach-Angebote, Outreach-Entwürfe und Interviewübung',
       cta: 'Elite werden',
       features: [
         { icon: 'zap', label: 'Vollständige Generierung', desc: 'Job-Link einfügen → fertiges Angebot in einem Durchgang' },
-        { icon: 'user', label: 'Entscheidungsträger-ID', desc: 'Finden Sie, wer Ihre Bewerbung prüft' },
+        { icon: 'user', label: 'Vorgeschlagene Kontaktrollen', desc: 'Schätzt wahrscheinliche Prüferrollen aus dem Stellentext. Eine benannte Person wird nicht identifiziert.' },
         { icon: 'msg', label: 'Outreach-Nachrichten', desc: 'Entwürfe für LinkedIn- und E-Mail-Ansprache' },
         { icon: 'target', label: 'Score-Simulation', desc: 'Aktueller vs. Optimierter potenzieller Score' },
       ],
@@ -101,7 +101,7 @@ const translations = {
   fr: {
     badge: 'Voyez ce que vous obtenez',
     title: 'Pro & Elite. Dans l\'Application',
-    subtitle: 'Vraies fonctionnalités, vrais captures d\'écran. Voyez exactement ce que chaque plan débloque.',
+    subtitle: 'Maquettes illustratives des outils du plan. Ce ne sont pas des résultats clients réels.',
     pro: {
       label: 'Plan Pro',
       price: `$${PLAN_PRICES.pro.annual}/an`,
@@ -109,7 +109,7 @@ const translations = {
       cta: 'Obtenir Pro',
       features: [
         { icon: 'wand', label: 'Auto-remplissage de description', desc: 'Lit l\'annonce et remplit vos champs instantanément' },
-        { icon: 'bar', label: 'Détails du score d\'acceptation', desc: 'Voyez exactement pourquoi votre score est haut ou bas' },
+        { icon: 'bar', label: 'Estimation indicative d\'adéquation', desc: 'Voyez quelles parties du texte influencent l\'estimation. Ce n\'est pas une décision d\'employeur.' },
         { icon: 'tone', label: 'Optimisation du ton', desc: 'Ajustez la formalité, la confiance et la persuasion' },
         { icon: 'check', label: 'Propositions par crédits', desc: 'Générez des propositions avec votre quota mensuel de crédits' },
       ],
@@ -117,11 +117,11 @@ const translations = {
     elite: {
       label: 'Plan Elite',
       price: `$${PLAN_PRICES.elite.annual}/an`,
-      tagline: 'Stratégie complète + intel décideur',
+      tagline: 'Propositions multi-offres, brouillons de contact et entraînement d\'entretien',
       cta: 'Passer à Elite',
       features: [
         { icon: 'zap', label: 'Génération en une passe', desc: 'Collez un lien → proposition finie en un passage' },
-        { icon: 'user', label: 'Identification du décideur', desc: 'Trouvez qui examine votre candidature' },
+        { icon: 'user', label: 'Rôles de contact suggérés', desc: 'Estime les rôles susceptibles d\'examiner l\'offre. N\'identifie pas une personne nommée.' },
         { icon: 'msg', label: 'Messages de prospection', desc: 'Brouillons pour la prospection LinkedIn et e-mail' },
         { icon: 'target', label: 'Simulation de score', desc: 'Score actuel vs potentiel optimisé' },
       ],
@@ -178,7 +178,7 @@ const ProMockup = () => (
     <div className="space-y-2 pt-1">
       <div className="flex items-center justify-between">
         <span className="text-muted-foreground flex items-center gap-1.5">
-          <BarChart3 className="w-3.5 h-3.5 text-primary" /> Score Breakdown
+          <BarChart3 className="w-3.5 h-3.5 text-primary" /> Illustrative fit estimate
         </span>
         <span className="text-lg font-bold text-green-500">78%</span>
       </div>
@@ -220,7 +220,7 @@ const EliteMockup = () => (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <Target className="w-3.5 h-3.5 text-amber-500" />
-        <span className="text-muted-foreground">Score Simulation</span>
+        <span className="text-muted-foreground">Illustrative fit estimate</span>
       </div>
       <div className="flex items-center gap-4">
         <div className="flex-1 text-center p-2 rounded-lg bg-muted/50">
@@ -238,14 +238,14 @@ const EliteMockup = () => (
     <div className="space-y-2 pt-1">
       <div className="flex items-center gap-2">
         <UserSearch className="w-3.5 h-3.5 text-amber-500" />
-        <span className="text-muted-foreground">Decision-Maker Identified</span>
+        <span className="text-muted-foreground">Suggested contact role</span>
       </div>
       <div className="rounded-lg bg-muted/50 p-3 space-y-1.5">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 font-bold text-[10px]">JD</div>
+          <div className="w-7 h-7 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 font-bold text-[10px]">EX</div>
           <div>
-            <div className="text-foreground font-medium text-[11px]">John Doe</div>
-            <div className="text-muted-foreground text-[10px]">Hiring Manager · Acme Inc</div>
+            <div className="text-foreground font-medium text-[11px]">Example role from the job text</div>
+            <div className="text-muted-foreground text-[10px]">Illustration only. Not a real person or employer.</div>
           </div>
         </div>
       </div>

@@ -20,7 +20,7 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { useSession } from "@/contexts/SessionContext";
 import { isInPastDueGrace, isLapsedStatus, pastDueGraceEndsAt } from "@/lib/subscriptionStatus";
 import { useHardLoadingTimeout } from "@/hooks/useHardLoadingTimeout";
-import { PauseSubscriptionModal } from "@/components/subscription/PauseSubscriptionModal";
+import { PauseAccountModal } from "@/components/subscription/PauseAccountModal";
 import { SubscriptionPausedBanner } from "@/components/subscription/SubscriptionPausedBanner";
 import { InvoiceRequestModal } from "@/components/InvoiceRequestModal";
 
@@ -139,13 +139,13 @@ export default function Billing() {
 
         {subscription.isPaused && (
           <SubscriptionPausedBanner
-            pauseUntil={subscription.pauseUntil}
             remainingCredits={subscription.remainingCredits}
+            includesDocumentAnalysis={subscription.audience === "b2b"}
             busy={subscription.busy}
             onUnpause={async () => {
               const result = await subscription.unpause();
               if (result.error) toast.error(result.error);
-              else toast.success("Subscription resumed.");
+              else toast.success("Account resumed.");
             }}
           />
         )}
@@ -218,7 +218,7 @@ export default function Billing() {
               <div className="flex-1">
                 <p className="text-sm font-medium text-slate-300">Manage Subscription</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Update payment method, pause billing, or cancel your plan.
+                  Update your payment method, download invoices, or cancel your plan in the customer portal. Pausing your account does not change billing.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +230,7 @@ export default function Billing() {
                     onClick={() => setShowPauseModal(true)}
                   >
                     <PauseCircle className="w-3.5 h-3.5" />
-                    Pause Subscription
+                    Pause account
                   </Button>
                 )}
                 <Button
@@ -261,7 +261,7 @@ export default function Billing() {
           </div>
         )}
 
-        <PauseSubscriptionModal
+        <PauseAccountModal
           open={showPauseModal}
           onOpenChange={setShowPauseModal}
           audience={subscription.audience ?? "b2c"}
@@ -269,7 +269,7 @@ export default function Billing() {
           onConfirm={async (reason) => {
             const result = await subscription.pause(reason);
             if (result.error) toast.error(result.error);
-            else toast.success("Subscription paused. Credits are frozen, not reset.");
+            else toast.success("Account paused. Your credits are kept. Billing continues as normal.");
           }}
         />
         <InvoiceRequestModal

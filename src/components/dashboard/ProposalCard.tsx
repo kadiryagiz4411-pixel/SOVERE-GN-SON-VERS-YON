@@ -29,6 +29,13 @@ const FIT_CHIP: Record<JobFit, string> = {
   Skip:           'bg-red-500/15 text-red-400 border-red-500/30',
 };
 
+const FIT_LABEL: Record<JobFit, string> = {
+  'Must Apply': 'Higher overlap',
+  'Strong Match': 'Strong overlap',
+  'Worth a Look': 'Partial overlap',
+  Skip: 'Low overlap',
+};
+
 function scoreColor(score: number) {
   if (score >= 85) return 'text-emerald-400';
   if (score >= 70) return 'text-blue-400';
@@ -73,7 +80,10 @@ export function ProposalCard({ job, onInjectProposal, injecting }: ProposalCardP
             <p className="text-xs text-muted-foreground truncate mt-0.5">{job.clientName || 'Client'}</p>
           </div>
         </div>
-        <div className={cn('shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold', rankStyle)}>
+        <div
+          className={cn('shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold', rankStyle)}
+          title="Order by advisory fit estimate"
+        >
           #{job.rankPosition}
         </div>
       </div>
@@ -88,7 +98,7 @@ export function ProposalCard({ job, onInjectProposal, injecting }: ProposalCardP
 
       <div className="px-4 mt-3">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-xs text-muted-foreground">Win Probability</span>
+          <span className="text-xs text-muted-foreground">Advisory fit estimate</span>
           <span className={cn('text-sm font-bold', scoreColor(job.compatibilityScore))}>{job.compatibilityScore}%</span>
         </div>
         <div className="h-1.5 rounded-full bg-muted overflow-hidden">
@@ -99,7 +109,7 @@ export function ProposalCard({ job, onInjectProposal, injecting }: ProposalCardP
       <div className="px-4 mt-2">
         <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border', FIT_CHIP[job.recommendation])}>
           {job.rankPosition === 1 && <Star className="w-2.5 h-2.5" />}
-          {job.recommendation}
+          {FIT_LABEL[job.recommendation]}
         </span>
       </div>
 

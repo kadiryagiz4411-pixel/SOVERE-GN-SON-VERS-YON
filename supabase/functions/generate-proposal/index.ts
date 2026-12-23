@@ -555,25 +555,25 @@ Write the application text now. No explanations — just the text I'll send.`;
 
       // Percentile
       let percentile = '';
-      if (competitiveScore >= 80) percentile = 'Top 10%';
-      else if (competitiveScore >= 70) percentile = 'Top 20%';
-      else if (competitiveScore >= 60) percentile = 'Top 40%';
-      else if (competitiveScore >= 50) percentile = 'Top 60%';
-      else if (competitiveScore >= 40) percentile = 'Top 75%';
-      else percentile = 'Bottom 30%';
+      if (competitiveScore >= 80) percentile = 'Higher overlap';
+      else if (competitiveScore >= 70) percentile = 'Strong overlap';
+      else if (competitiveScore >= 60) percentile = 'Partial overlap';
+      else if (competitiveScore >= 50) percentile = 'Limited overlap';
+      else if (competitiveScore >= 40) percentile = 'Low overlap';
+      else percentile = 'Thin overlap';
 
       // Interpretation
       let interpretation = '';
-      if (competitiveScore >= 80) interpretation = 'Strong optimization, but competition remains a factor. Your proposal stands out — maintain this quality.';
-      else if (competitiveScore >= 70) interpretation = 'Well-optimized proposal. Targeted improvements could push you into the top tier.';
-      else if (competitiveScore >= 55) interpretation = 'Competitive proposal that needs sharper positioning. Focus on specific proof points.';
-      else interpretation = 'Optimization needed to compete effectively. Address the key gaps below.';
+      if (competitiveScore >= 80) interpretation = 'Advisory fit estimate: the draft covers many terms from the job text. Review it before you send it.';
+      else if (competitiveScore >= 70) interpretation = 'Advisory fit estimate: overlap is moderate to strong. This is not a ranking against other applicants.';
+      else if (competitiveScore >= 55) interpretation = 'Advisory fit estimate: the draft can be tightened around the job text. Focus on specific proof points.';
+      else interpretation = 'Advisory fit estimate: several terms from the job text are missing. This is not a prediction of rejection.';
 
       // Context label
-      let contextLabel = 'Competitive';
-      if (competitiveScore >= 80) contextLabel = 'Highly Competitive';
-      else if (competitiveScore >= 70) contextLabel = 'Strong';
-      else if (competitiveScore < 55) contextLabel = 'Needs Optimization';
+      let contextLabel = 'Partial overlap';
+      if (competitiveScore >= 80) contextLabel = 'Higher overlap';
+      else if (competitiveScore >= 70) contextLabel = 'Strong overlap';
+      else if (competitiveScore < 55) contextLabel = 'Low overlap';
 
       // Optimized potential (Elite simulation)
       const optimizedRaw =

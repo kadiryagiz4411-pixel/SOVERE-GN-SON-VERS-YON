@@ -1,8 +1,8 @@
 /**
  * UniversalBatchUpload.tsx
  * ─────────────────────────────────────────────────────────────────────────────
- * Drag-and-drop uploader for a SINGLE file (PDF, HTML, TXT) containing 1–200+
- * CVs. Shows real-time 3-step progress and calls onBatchComplete when done.
+ * Drag-and-drop uploader for a SINGLE file (PDF, HTML, TXT) containing up to
+ * MAX_MULTI_CV_DOCUMENTS CVs (src/config/b2bLimits.ts). Shows real-time 3-step progress and calls onBatchComplete when done.
  * The result is one document report per CV: no score, rank or recommendation.
  */
 
@@ -20,6 +20,7 @@ import { parseRequirements } from '@/lib/b2b/evidenceReport';
 import { useSession } from '@/contexts/SessionContext';
 import { analyzeFileIntent } from '@/lib/router/smartIntent';
 import { logActivity } from '@/lib/memory/activityLogger';
+import { MAX_BULK_UPLOAD_FILES, MAX_MULTI_CV_DOCUMENTS } from '@/config/b2bLimits';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -140,6 +141,13 @@ export default function UniversalBatchUpload({
         toast.error(parseResult.aiSkipped
           ? 'This file has no clear candidate structure and automatic extraction needs an API key. Add your key in Settings or upload a structured file (one CV per page or separated by a divider).'
           : 'Could not detect any candidates in this file. Try a different format or paste job context.');
+        setIsRunning(false);
+        return;
+      }
+      if (mode === 'analyze' && candidates.length > MAX_MULTI_CV_DOCUMENTS) {
+        // The server refuses more than this per request (server/_lib/aiPolicy.ts); say so before any work starts.
+        updateStep(1, { status: 'error', detail: `${candidates.length} CVs found; the limit is ${MAX_MULTI_CV_DOCUMENTS} per file.` });
+        toast.error(`This file contains ${candidates.length} CVs. At most ${MAX_MULTI_CV_DOCUMENTS} can be analyzed from one file. Split it, or use the bulk upload (up to ${MAX_BULK_UPLOAD_FILES} files).`);
         setIsRunning(false);
         return;
       }
@@ -275,7 +283,7 @@ export default function UniversalBatchUpload({
             <div>
               <p className="font-semibold text-foreground">Drop your multi-CV file here</p>
               <p className="text-sm text-muted-foreground mt-1">
-                One file containing 1–200+ CVs · PDF, HTML, TXT supported
+                One file containing up to {MAX_MULTI_CV_DOCUMENTS} CVs · PDF, HTML, TXT supported
               </p>
             </div>
             <p className="text-xs text-muted-foreground">

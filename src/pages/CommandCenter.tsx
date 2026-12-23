@@ -23,6 +23,12 @@ import {
 import { sanitizeAiText } from '@/lib/ai/sanitizer';
 
 const CATS: MemoryCategory[] = ['TECH_STACK', 'PAST_HIRING_WIN', 'PROPOSAL_PATTERN', 'COMPANY_CULTURE'];
+const CAT_LABEL: Record<MemoryCategory, string> = {
+  TECH_STACK: 'Tech stack',
+  PAST_HIRING_WIN: 'Past proposal notes',
+  PROPOSAL_PATTERN: 'Proposal pattern',
+  COMPANY_CULTURE: 'Company culture',
+};
 
 export default function CommandCenter() {
   const { user } = useSession();
@@ -70,7 +76,7 @@ export default function CommandCenter() {
     <GatedAppPage
       required="enterprise"
       featureName="B2B Command Center"
-      description="Every parse, evaluation, proposal, and share is logged here."
+      description="Document analysis, proposal, and share activity is logged here. This is not a hiring record."
     >
       <div className="min-h-screen bg-background">
         <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
@@ -80,7 +86,7 @@ export default function CommandCenter() {
               <LayoutDashboard className="w-6 h-6 text-amber-400" /> Command Center
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Search history, audit activity, and edit the memory the AI actually uses.
+              Search history, review activity, and edit notes you write for later drafts. These notes are not a hiring record.
             </p>
           </div>
 
@@ -123,7 +129,7 @@ export default function CommandCenter() {
                     onClick={() => setDraftCat(c)}
                     className={`text-[11px] px-2 py-1 rounded-lg border ${draftCat === c ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}
                   >
-                    {c.replace(/_/g, ' ')}
+                    {CAT_LABEL[c]}
                   </button>
                 ))}
               </div>
@@ -139,7 +145,7 @@ export default function CommandCenter() {
                 <div key={card.id} className="rounded-xl border border-border bg-card p-4 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{card.category.replace(/_/g, ' ')}</p>
+                      <p className="text-[10px] uppercase tracking-widest text-muted-foreground">{CAT_LABEL[card.category] || card.category}</p>
                       <p className="font-semibold text-sm">{card.keyTitle}</p>
                     </div>
                     <button

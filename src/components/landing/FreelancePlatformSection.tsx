@@ -9,14 +9,14 @@ import { asIcon } from '@/lib/safeIcon';
 const translations = {
   en: {
     badge: 'Freelancer? We Built This For You',
-    title: 'Win More Jobs on Upwork, Fiverr & Freelancer',
-    subtitle: 'Proposals written for how buyers actually decide on Upwork, Fiverr, and Freelancer. Find jobs faster. Apply smarter.',
-    cta: 'Start Winning Proposals Free',
-    jobDiscoveryTitle: 'Smart Job Discovery',
+    title: 'Draft proposals for Upwork, Fiverr and Freelancer',
+    subtitle: 'Sovereign helps you draft a proposal for a listing you choose. You review and send it yourself. No job or reply is guaranteed.',
+    cta: 'Start a free proposal draft',
+    jobDiscoveryTitle: 'Application tools',
     jobDiscoveryItems: [
-      { icon: Search, text: 'Find jobs that match your skills across platforms' },
-      { icon: Zap, text: 'One-click proposal generation for any listing' },
-      { icon: TrendingUp, text: 'Acceptance score prediction before you apply' },
+      { icon: Search, text: 'An apply queue can list opportunities your account is allowed to scan' },
+      { icon: Zap, text: 'Proposal drafts for a listing you choose' },
+      { icon: TrendingUp, text: 'Advisory fit estimate before you apply' },
     ],
     platforms: [
       {
@@ -30,16 +30,16 @@ const translations = {
       {
         name: 'Fiverr',
         icon: '🎯',
-        stats: 'Lead with value in the first lines of your gig response',
-        features: ['Gig response optimization', 'Value-first positioning', 'Instant buyer trust signals'],
+        stats: 'Draft a short gig response you can edit before sending',
+        features: ['Gig response drafts', 'Value-first positioning', 'You review every message'],
         link: '/fiverr-proposal/graphic-designer',
         color: 'from-emerald-500/10 to-teal-500/10 border-emerald-500/20',
       },
       {
         name: 'Freelancer',
         icon: '🚀',
-        stats: 'Stand out among thousands of competing bids',
-        features: ['Contest-winning proposals', 'Competitive bid analysis', 'Portfolio-linked pitches'],
+        stats: 'Draft a proposal you can review before you send it',
+        features: ['Proposal drafts for contests', 'Comparison with the bid text', 'Portfolio-linked pitches'],
         link: '/best-proposal/web-developer',
         color: 'from-sky-500/10 to-blue-500/10 border-sky-500/20',
       },
@@ -53,22 +53,22 @@ const translations = {
       },
     ],
     proofStats: [
-      { value: '50+', label: 'Languages supported' },
+      { value: '4', label: 'Interface languages' },
       { value: '4', label: 'Platforms covered' },
       { value: 'ATS', label: 'Compatibility insights' },
-      { value: '20', label: 'Credits per AI action' },
+      { value: '20', label: 'Credits per generation' },
     ],
   },
   tr: {
     badge: 'Freelancer mısın? Tam Sana Göre',
-    title: 'Upwork, Fiverr ve Freelancer\'da Daha Fazla İş Kazan',
-    subtitle: 'Upwork, Fiverr ve Freelancer alıcılarının gerçekten okuduğu teklifler. Daha hızlı iş bul, daha akıllı başvur.',
-    cta: 'Ücretsiz Kazanan Teklifler Oluştur',
+    title: 'Upwork, Fiverr ve Freelancer için teklif taslağı',
+    subtitle: 'Sovereign seçtiğiniz ilan için bir teklif taslağı hazırlamanıza yardım eder. Taslağı siz inceler ve gönderirsiniz. İş veya yanıt garanti edilmez.',
+    cta: 'Ücretsiz teklif taslağı başlat',
     jobDiscoveryTitle: 'Akıllı İş Keşfi',
     jobDiscoveryItems: [
-      { icon: Search, text: 'Yeteneklerinize uygun işleri platformlarda bulun' },
-      { icon: Zap, text: 'Herhangi bir ilan için tek tıkla teklif oluşturma' },
-      { icon: TrendingUp, text: 'Başvurmadan önce kabul skoru tahmini' },
+      { icon: Search, text: 'Hesabınızın tarayabildiği fırsatlar başvuru kuyruğunda listelenebilir' },
+      { icon: Zap, text: 'Seçtiğiniz ilan için teklif taslağı' },
+      { icon: TrendingUp, text: 'Başvurmadan önce tavsiye uyum tahmini' },
     ],
     platforms: [
       {
@@ -90,8 +90,8 @@ const translations = {
       {
         name: 'Freelancer',
         icon: '🚀',
-        stats: 'Binlerce rakip teklifin arasından sıyrıl',
-        features: ['Yarışma kazanan teklifler', 'Rekabetçi teklif analizi', 'Portföy bağlantılı sunumlar'],
+        stats: 'Göndermeden önce inceleyebileceğiniz bir teklif taslağı',
+        features: ['Yarışma teklif taslakları', 'Teklif metniyle karşılaştırma', 'Portföy bağlantılı sunumlar'],
         link: '/best-proposal/web-developer',
         color: 'from-sky-500/10 to-blue-500/10 border-sky-500/20',
       },
@@ -105,22 +105,22 @@ const translations = {
       },
     ],
     proofStats: [
-      { value: '50+', label: 'Dil desteği' },
+      { value: '4', label: 'Arayüz dili' },
       { value: '4', label: 'Desteklenen platform' },
       { value: 'ATS', label: 'Uyumluluk analizi' },
-      { value: '20', label: 'AI işlemi başına kredi' },
+      { value: '20', label: 'Üretim başına kredi' },
     ],
   },
   de: {
     badge: 'Freelancer? Genau für dich gebaut',
-    title: 'Gewinne mehr Jobs auf Upwork, Fiverr & Freelancer',
-    subtitle: 'Angebote, die so geschrieben sind, wie Käufer auf Upwork, Fiverr und Freelancer wirklich entscheiden. Schneller finden. Smarter bewerben.',
-    cta: 'Kostenlos Gewinner-Angebote erstellen',
+    title: 'Angebotsentwürfe für Upwork, Fiverr und Freelancer',
+    subtitle: 'Sovereign hilft Ihnen, einen Entwurf für ein Inserat zu schreiben, das Sie wählen. Sie prüfen und senden ihn selbst. Ein Auftrag oder eine Antwort ist nicht garantiert.',
+    cta: 'Kostenlosen Angebotsentwurf starten',
     jobDiscoveryTitle: 'Smarte Job-Suche',
     jobDiscoveryItems: [
-      { icon: Search, text: 'Finde Jobs, die zu deinen Skills passen. Plattformübergreifend' },
+      { icon: Search, text: 'Eine Bewerbungsliste kann Chancen zeigen, die Ihr Konto scannen darf' },
       { icon: Zap, text: 'Ein-Klick-Angebotserstellung für jedes Inserat' },
-      { icon: TrendingUp, text: 'Akzeptanzvorhersage vor der Bewerbung' },
+      { icon: TrendingUp, text: 'Hinweisende Fit-Schätzung vor der Bewerbung' },
     ],
     platforms: [
       {
@@ -142,8 +142,8 @@ const translations = {
       {
         name: 'Freelancer',
         icon: '🚀',
-        stats: 'Hebe dich unter Tausenden Mitbewerbern ab',
-        features: ['Wettbewerb-gewinnende Angebote', 'Wettbewerbsanalyse', 'Portfolio-verlinkte Pitches'],
+        stats: 'Ein Angebotsentwurf, den Sie vor dem Senden prüfen können',
+        features: ['Entwürfe für Wettbewerbe', 'Vergleich mit dem Ausschreibungstext', 'Portfolio-verlinkte Pitches'],
         link: '/best-proposal/web-developer',
         color: 'from-sky-500/10 to-blue-500/10 border-sky-500/20',
       },
@@ -157,22 +157,22 @@ const translations = {
       },
     ],
     proofStats: [
-      { value: '50+', label: 'Sprachen unterstützt' },
+      { value: '4', label: 'Oberflächensprachen' },
       { value: '4', label: 'Plattformen abgedeckt' },
       { value: 'ATS', label: 'Kompatibilitäts-Analyse' },
-      { value: '20', label: 'Credits pro KI-Aktion' },
+      { value: '20', label: 'Credits pro Generierung' },
     ],
   },
   fr: {
     badge: 'Freelance ? Conçu pour vous',
-    title: 'Gagnez plus de missions sur Upwork, Fiverr & Freelancer',
-    subtitle: 'Des propositions écrites pour la façon dont les acheteurs décident vraiment sur Upwork, Fiverr et Freelancer. Trouvez plus vite. Postulez mieux.',
-    cta: 'Créer des propositions gagnantes',
+    title: 'Brouillons de proposition pour Upwork, Fiverr et Freelancer',
+    subtitle: 'Sovereign vous aide à rédiger une proposition pour une annonce que vous choisissez. Vous la relisez et l\'envoyez vous-même. Aucune mission ni réponse n\'est garantie.',
+    cta: 'Commencer un brouillon gratuit',
     jobDiscoveryTitle: 'Recherche d\'emploi intelligente',
     jobDiscoveryItems: [
-      { icon: Search, text: 'Trouvez des jobs adaptés à vos compétences sur toutes les plateformes' },
-      { icon: Zap, text: 'Génération de proposition en un clic' },
-      { icon: TrendingUp, text: 'Prédiction du score d\'acceptation avant de postuler' },
+      { icon: Search, text: 'Une file de candidatures peut lister les offres que votre compte est autorisé à analyser' },
+      { icon: Zap, text: 'Brouillon de proposition pour une annonce que vous choisissez' },
+      { icon: TrendingUp, text: 'Estimation indicative d\'adéquation avant de postuler' },
     ],
     platforms: [
       {
@@ -194,8 +194,8 @@ const translations = {
       {
         name: 'Freelancer',
         icon: '🚀',
-        stats: 'Démarquez-vous parmi des milliers de concurrents',
-        features: ['Propositions gagnantes', 'Analyse concurrentielle', 'Pitchs liés au portfolio'],
+        stats: 'Un brouillon de proposition que vous pouvez relire avant l\'envoi',
+        features: ['Brouillons pour les concours', 'Comparaison avec le texte de l\'offre', 'Pitchs liés au portfolio'],
         link: '/best-proposal/web-developer',
         color: 'from-sky-500/10 to-blue-500/10 border-sky-500/20',
       },
@@ -209,10 +209,10 @@ const translations = {
       },
     ],
     proofStats: [
-      { value: '50+', label: 'Langues supportées' },
+      { value: '4', label: 'Langues de l\'interface' },
       { value: '4', label: 'Plateformes couvertes' },
       { value: 'ATS', label: 'Analyse de compatibilité' },
-      { value: '20', label: 'Crédits par action IA' },
+      { value: '20', label: 'Crédits par génération' },
     ],
   },
 };

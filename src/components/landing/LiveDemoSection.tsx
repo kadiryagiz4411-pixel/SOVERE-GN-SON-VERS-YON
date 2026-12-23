@@ -19,17 +19,17 @@ import { ProposalDocumentView } from '@/components/documents/DocumentViews';
 const translations = {
   en: {
     badge: 'Try It Now. No Login Required',
-    title: 'See Your Proposal Score Instantly',
-    subtitle: 'Pick a role and platform. See a proposal that does not sound like ChatGPT, plus a real acceptance score.',
+    title: 'See a sample proposal preview',
+    subtitle: 'Pick a role and platform. This demo shows a canned sample proposal and a sample advisory fit estimate. It is not a live analysis and not a hiring probability.',
     rolePlaceholder: 'Select your role...',
     platformPlaceholder: 'Select platform...',
     generate: 'Generate Preview',
     analyzing: 'Analyzing...',
-    acceptanceLabel: 'Acceptance Probability',
+    acceptanceLabel: 'Advisory fit estimate',
     unlockLabel: 'Full proposal + optimization insights',
     unlockCta: 'Unlock Full Proposal. Sign Up Free',
     noCard: 'No credit card required',
-    emptyState: 'Select a role and platform, then click "Generate Preview" to see your score',
+    emptyState: 'Select a role and platform, then click "Generate Preview" to see the sample advisory estimate',
     roles: [
       { id: 'web-developer', label: 'Web Developer' },
       { id: 'graphic-designer', label: 'Graphic Designer' },
@@ -47,17 +47,17 @@ const translations = {
   },
   tr: {
     badge: 'Hemen Deneyin. Giriş Gerekmiyor',
-    title: 'Teklif Skorunuzu Anında Görün',
-    subtitle: 'Rol ve platform seçin. ChatGPT gibi durmayan bir teklif, ve gerçek kabul skoru.',
+    title: 'Örnek bir teklif önizlemesi görün',
+    subtitle: 'Rol ve platform seçin. Bu demo hazır bir örnek teklif ve örnek bir tavsiye uyum tahmini gösterir. Canlı analiz veya işe alınma olasılığı değildir.',
     rolePlaceholder: 'Rolünüzü seçin...',
     platformPlaceholder: 'Platform seçin...',
     generate: 'Önizleme Oluştur',
     analyzing: 'Analiz ediliyor...',
-    acceptanceLabel: 'Kabul Olasılığı',
+    acceptanceLabel: 'Örnek tavsiye uyum tahmini',
     unlockLabel: 'Tam teklif + optimizasyon önerileri',
     unlockCta: 'Tam Teklifi Aç. Ücretsiz Kayıt Ol',
     noCard: 'Kredi kartı gerekmez',
-    emptyState: 'Bir rol ve platform seçin, ardından skorunuzu görmek için "Önizleme Oluştur"a tıklayın',
+    emptyState: 'Bir rol ve platform seçin, ardından örnek tavsiye tahminini görmek için "Önizleme Oluştur"a tıklayın',
     roles: [
       { id: 'web-developer', label: 'Web Geliştirici' },
       { id: 'graphic-designer', label: 'Grafik Tasarımcı' },
@@ -76,12 +76,12 @@ const translations = {
   de: {
     badge: 'Jetzt ausprobieren. Keine Anmeldung nötig',
     title: 'Sehen Sie Ihren Angebots-Score sofort',
-    subtitle: 'Rolle und Plattform wählen. Ein Angebot, das nicht nach ChatGPT klingt, plus echter Akzeptanz-Score.',
+    subtitle: 'Rolle und Plattform wählen. Diese Demo zeigt ein vorbereitetes Beispielangebot und eine beispielhafte Fit-Schätzung. Das ist keine Live-Analyse und keine Einstellungswahrscheinlichkeit.',
     rolePlaceholder: 'Rolle auswählen...',
     platformPlaceholder: 'Plattform auswählen...',
     generate: 'Vorschau erstellen',
     analyzing: 'Analysiere...',
-    acceptanceLabel: 'Akzeptanzwahrscheinlichkeit',
+    acceptanceLabel: 'Hinweisende Fit-Schätzung',
     unlockLabel: 'Vollständiges Angebot + Optimierungseinblicke',
     unlockCta: 'Vollständiges Angebot freischalten. Kostenlos registrieren',
     noCard: 'Keine Kreditkarte erforderlich',
@@ -104,12 +104,12 @@ const translations = {
   fr: {
     badge: 'Essayez maintenant. Sans inscription',
     title: 'Voyez votre score de proposition instantanément',
-    subtitle: 'Choisissez un rôle et une plateforme. Une proposition qui ne sonne pas comme ChatGPT, plus un vrai score d\'acceptation.',
+    subtitle: 'Choisissez un rôle et une plateforme. Cette démo montre une proposition d\'exemple et une estimation indicative. Ce n\'est pas une analyse en direct ni une probabilité d\'embauche.',
     rolePlaceholder: 'Sélectionnez votre rôle...',
     platformPlaceholder: 'Sélectionnez la plateforme...',
     generate: 'Générer l\'aperçu',
     analyzing: 'Analyse en cours...',
-    acceptanceLabel: 'Probabilité d\'acceptation',
+    acceptanceLabel: 'Estimation indicative d\'exemple',
     unlockLabel: 'Proposition complète + insights d\'optimisation',
     unlockCta: 'Débloquer la proposition complète. Inscription gratuite',
     noCard: 'Aucune carte de crédit requise',
@@ -137,25 +137,25 @@ const DEMO_OUTPUTS: Record<string, { preview: string; score: number; competition
     preview: `Your React and Node.js project caught my attention because of the migration challenge from a legacy jQuery codebase. I handled an identical transition for a fintech platform last quarter, reducing load times by 62% while maintaining full backward compatibility.\n\nMy approach would start with a component-level audit of your existing frontend, mapping dependency chains before writing a single line of new code. I've built 14 production React applications with TypeScript, and my process ensures zero downtime during migration.`,
     score: 64,
     competition: 'High',
-    percentile: 'Top 40%',
+    percentile: 'Sample overlap',
   },
   'graphic-designer-upwork': {
     preview: `The clean, geometric direction you described for your SaaS rebrand resonates with the visual language I've developed across 40+ brand identity projects. Your emphasis on "trustworthy but modern" tells me you need a system that balances warmth with precision.\n\nI'd start with a focused mood board exploring three directions. One minimal-geometric, one typographic-forward, and one icon-driven. So you can feel the brand before we commit to production.`,
     score: 58,
     competition: 'Moderate',
-    percentile: 'Top 40%',
+    percentile: 'Sample overlap',
   },
   'copywriter-upwork': {
     preview: `Your product page conversion challenge is one I've solved repeatedly, most recently for a DTC supplement brand where I rewrote their hero copy and saw a 34% lift in add-to-cart rate within the first two weeks.\n\nThe key isn't just better words. It's restructuring the page narrative: leading with the transformation your customer wants, then layering in proof. I'd audit your current flow, identify the three biggest friction points, and deliver headline variations plus a full rewrite.`,
     score: 61,
     competition: 'High',
-    percentile: 'Top 40%',
+    percentile: 'Sample overlap',
   },
   'data-analyst-corporate': {
     preview: `Your need for someone who can bridge raw data and executive decision-making is exactly where I operate. At my previous role, I built the analytics infrastructure that reduced reporting cycles from 5 days to 4 hours while introducing predictive models that improved inventory forecasting accuracy by 28%.\n\nI'm particularly drawn to the cross-functional aspect of this role. Translating complex statistical findings into actionable recommendations is the part of data work I find most rewarding.`,
     score: 67,
     competition: 'Moderate',
-    percentile: 'Top 40%',
+    percentile: 'Sample overlap',
   },
 };
 
@@ -286,10 +286,7 @@ export const LiveDemoSection = () => {
                   <span className="font-semibold text-foreground text-sm">{t.acceptanceLabel}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="text-[10px]">
-                    {competitionLabels[demoResult.competition]?.[language] || competitionLabels[demoResult.competition]?.en || demoResult.competition}
-                  </Badge>
-                  <Badge variant="outline" className="text-[10px]">{demoResult.percentile}</Badge>
+                  <Badge variant="outline" className="text-[10px]">Sample only</Badge>
                   <span className={`text-2xl font-bold ${scoreColor(demoResult.score)}`}>{demoResult.score}%</span>
                 </div>
               </div>

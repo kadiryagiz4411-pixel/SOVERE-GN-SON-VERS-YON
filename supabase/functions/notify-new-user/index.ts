@@ -53,7 +53,8 @@ Deno.serve(async (req) => {
     // Recipient comes from configuration only: ADMIN_NOTIFY_EMAIL, else the first OWNER_EMAILS entry.
     const ADMIN_EMAIL = (Deno.env.get("ADMIN_NOTIFY_EMAIL") ?? "").trim() || ownerEmails()[0] || "";
 
-    console.log(`[NEW USER] Email: ${email}, Name: ${full_name || 'N/A'}`);
+    // No e-mail address or name in the provider logs.
+    console.log("[notify-new-user] new sign-up received");
 
     // Admin notification email through Resend. It is optional: without RESEND_API_KEY the signup is
     // only logged and the response says so (no fake success, no calls to functions that do not exist).

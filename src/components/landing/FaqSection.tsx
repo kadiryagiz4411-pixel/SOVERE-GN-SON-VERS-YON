@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
+import { SELLER_PROFILE } from '@/config/legal';
 
 const FAQS = [
   {
     q: 'What does Sovereign do?',
-    a: 'You paste a job listing or open one in the browser extension. Sovereign scores fit, then drafts a proposal or tailored CV for that role. You review and send it yourself.',
+    a: 'Sovereign is software. You paste a job listing or open one in the browser extension. It shows an advisory estimate of how your own CV or proposal text matches that listing, then drafts a proposal or tailored CV. The estimate is not a hiring probability. You review and send the application yourself. Sovereign is not a recruitment agency.',
   },
   {
     q: 'How does pricing work?',
-    a: `${subscriptionPriceList()}. Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise) credits per month; each AI action uses 20 credits. On monthly billing unused credits expire at renewal; on annual billing they carry over up to 2x the monthly allowance. ${singlePassLabel()} is a one-time purchase that covers a single AI generation. Subscriptions renew automatically until you cancel.`,
+    a: `${subscriptionPriceList()}. Plans include 500 (Standard), 2,500 (Pro), 5,000 (Elite) or 10,000 (Enterprise) credits per month; each proposal, cover letter, CV or CV optimization uses 20 credits, while job match analysis and Enterprise document analysis use none. On monthly billing unused credits expire at renewal; on annual billing one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance. Pausing your account stops credit-using generation but does not stop billing; to stop future charges, cancel your subscription. ${singlePassLabel()} is a one-time purchase that covers a single AI generation. Subscriptions renew automatically until you cancel.`,
   },
   {
     q: 'Is there a money back guarantee?',
-    a: 'Yes. Subscription plans include a 14-day money-back guarantee from the charge date. Unused Single Pass purchases can also be reviewed for a refund. Orders and refunds are handled by Paddle.com, our Merchant of Record. See the Refund Policy for the full process.',
+    a: 'Yes. Subscription plans include a 14-day money-back guarantee from the charge date. Unused Single Pass purchases can also be reviewed for a refund. Paddle.com, our Merchant of Record, processes orders and issues refunds; you can send a refund request to us or to Paddle. See the Refund Policy for the full process.',
   },
   {
     q: 'Does Sovereign submit applications for me?',
@@ -21,7 +22,7 @@ const FAQS = [
   },
   {
     q: 'How do I contact support?',
-    a: 'Email kadiryagiz4411@gmail.com with your account email and order ID, or visit the Contact page. Billing and refund requests can also go to Paddle.com, our Merchant of Record. We aim to reply within two business days.',
+    a: `Email ${SELLER_PROFILE.supportEmail} with your account email and order ID, or visit the Contact page. We support the Sovereign software itself: account access, how features work and technical problems. Questions about a payment, invoice, tax or refund can also go to Paddle.com, our Merchant of Record. We aim to reply within two business days.`,
   },
 ] as const;
 

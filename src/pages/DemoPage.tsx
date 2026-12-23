@@ -364,13 +364,13 @@ const DemoPage = () => {
         <div className="container mx-auto px-4 max-w-6xl">
           <section className="mb-10">
             <p className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-1.5 text-sm font-medium text-amber-200">
-              No Login Required • Test Sovereign Live in 10 Seconds
+              No login required. This page is a local sandbox, not a live generation.
             </p>
             <h1 className="mt-5 max-w-4xl text-4xl md:text-5xl font-semibold tracking-tight text-zinc-50 leading-tight">
-              Turn Any Job Board or Screen Into High-Converting Proposals Instantly.
+              Try a local proposal sandbox. Results are illustrative and no outcome is guaranteed.
             </h1>
             <p className="mt-4 max-w-3xl text-base leading-relaxed text-zinc-300">
-              Built for indie hackers, agency owners, and lifetime-deal buyers. The sandbox below runs in this browser. Nothing is saved, and no credits are spent.
+              Sovereign is software for job applications and document review. The sandbox below runs in this browser. Nothing is saved, and no credits are spent.
             </p>
           </section>
 

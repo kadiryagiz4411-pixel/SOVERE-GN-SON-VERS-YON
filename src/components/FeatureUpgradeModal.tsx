@@ -47,14 +47,14 @@ const getModalContent = (
   if (currentPlan === 'pro' && requiredPlan === 'elite') {
     return {
       title: 'This is an Elite Feature',
-      description: 'Elite focuses on STRATEGY & EXECUTION—visual probability graphs, platform recommendations, and ready-to-paste outreach messages.',
-      buttonText: 'Go Elite. Build My Strategy',
+      description: 'Elite adds multi-job proposal drafting, interview practice, and outreach drafts you review before sending.',
+      buttonText: 'Go Elite',
       targetPlan: 'elite',
       features: [
-        'Visual acceptance probability graph',
-        'Strategic reasoning & platform recommendations',
-        'Ready-to-paste outreach messages',
-        'Complete application strategy with targets',
+        'Visual fit-estimate graph',
+        'Platform recommendations',
+        'Ready-to-paste outreach drafts',
+        'Multi-job proposal workspace',
       ],
     };
   }
@@ -63,14 +63,14 @@ const getModalContent = (
   if (requiredPlan === 'elite') {
     return {
       title: 'This is an Elite Feature',
-      description: 'Elite focuses on STRATEGY & EXECUTION—visual probability graphs, platform recommendations, and ready-to-paste outreach messages.',
-      buttonText: 'Go Elite. Build My Strategy',
+      description: 'Elite adds multi-job proposal drafting, interview practice, and outreach drafts you review before sending.',
+      buttonText: 'Go Elite',
       targetPlan: 'elite',
       features: [
         'Everything in Pro, plus:',
-        'Visual acceptance probability graph',
-        'Platform & company recommendations',
-        'Ready-to-paste outreach messages',
+        'Visual fit-estimate graph',
+        'Platform and company suggestions',
+        'Ready-to-paste outreach drafts',
       ],
     };
   }
@@ -78,14 +78,14 @@ const getModalContent = (
   // Pro focuses on DIAGNOSIS
   return {
     title: 'Unlock Pro for Diagnosis',
-    description: 'Pro focuses on DIAGNOSIS—understand why your applications succeed or fail with acceptance probability scores and improvement insights.',
+    description: 'Pro adds an advisory fit estimate and job-match analysis. The estimate is not a prediction of an employer decision.',
     buttonText: 'Upgrade to Pro',
     targetPlan: 'pro',
     features: [
-      'Acceptance probability score (%)',
-      'Explanation of why applications fail or succeed',
+      'Advisory fit estimate (%)',
+      'Explanation of the estimate',
       'Job matching analysis',
-      'Suggestions to improve acceptance',
+      'Suggestions to improve the application text',
     ],
   };
 };

@@ -18,7 +18,7 @@ export const Footer = ({ compact = false }: FooterProps) => {
   const year = new Date().getFullYear();
 
   const links = [
-    { to: '/dashboard', label: t.nav?.dashboard || 'Dashboard' },
+    { to: '/pricing', label: t.nav?.pricing || 'Pricing' },
     { to: '/terms', label: t.footer.terms },
     { to: '/privacy', label: t.footer.privacy },
     { to: '/refund', label: t.footer.refund || 'Refund Policy' },

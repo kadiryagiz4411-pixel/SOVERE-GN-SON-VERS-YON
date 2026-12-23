@@ -409,7 +409,7 @@ Analyze every aspect and provide a complete strategy.`;
                     overallAssessment: {
                       type: "object",
                       properties: {
-                        fitScore: { type: "number", description: "Overall fit score 0-100" },
+                        fitScore: { type: "number", description: "Advisory fit estimate 0-100 for the user's own text. Not a hiring probability." },
                         summary: { type: "string", description: "2-3 sentence assessment" },
                         verdict: { type: "string", enum: ["Strong Match", "Good Match", "Moderate Match", "Weak Match", "Not Recommended"] }
                       },

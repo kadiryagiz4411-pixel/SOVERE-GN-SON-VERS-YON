@@ -131,9 +131,9 @@ export function AccountEnginePanel({ userId }: { userId: string }) {
         <div className="flex items-start gap-3">
           <PauseCircle className="w-5 h-5 text-amber-400 mt-0.5" />
           <div>
-            <Label htmlFor="freeze-account" className="text-sm font-semibold">Freeze / Pause account</Label>
+            <Label htmlFor="freeze-account" className="text-sm font-semibold">Pause account</Label>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Temporarily lock generation without wiping credits, CRM, or knowledge-base data.
+              Stops credit-using generation (and Enterprise / Agency document analysis) without wiping credits, CRM, or knowledge-base data. Billing continues as normal; to stop charges, cancel in the billing portal.
             </p>
           </div>
         </div>

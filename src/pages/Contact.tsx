@@ -1,13 +1,13 @@
 import { LegalPage, LegalSection, SellerIdentityBlock } from '@/components/legal/LegalPage';
 import { Link } from 'react-router-dom';
 import { Mail, ShieldCheck, Scale, CreditCard } from 'lucide-react';
-import { SELLER_PROFILE, PADDLE_BUYER_SUPPORT_URL } from '@/config/legal';
+import { SELLER_PROFILE, PADDLE_BUYER_SUPPORT_URL, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 
 const CONTACT_CARDS = [
   {
     icon: Mail,
     title: 'Customer support',
-    body: 'Billing, account access, refunds, or product help.',
+    body: 'Account access, product help and technical problems. Refund requests can also come to us.',
     email: SELLER_PROFILE.supportEmail,
   },
   {
@@ -54,6 +54,7 @@ export default function ContactPage() {
               <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>{' '}
               before requesting a refund.
             </p>
+            <p>{SUPPORT_RESPONSIBILITY_STATEMENT}</p>
             <p>
               You can also reach Paddle directly about an order via{' '}
               <a className="text-primary hover:underline" href={PADDLE_BUYER_SUPPORT_URL} target="_blank" rel="noopener noreferrer">

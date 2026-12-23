@@ -84,10 +84,11 @@ export const FullStrategyModal = ({ open, onOpenChange, result }: FullStrategyMo
                 
                 <div className="mb-4">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-muted-foreground">Fit Score</span>
+                    <span className="text-sm text-muted-foreground">Advisory fit estimate</span>
                     <span className="text-2xl font-bold text-amber-500">{overallAssessment.fitScore}%</span>
                   </div>
                   <Progress value={overallAssessment.fitScore} className="h-2" />
+                  <p className="mt-2 text-xs text-muted-foreground">This estimate is about your own text. It is not a hiring probability and not a decision about a person.</p>
                 </div>
                 
                 <p className="text-sm">{overallAssessment.summary}</p>
@@ -235,10 +236,10 @@ export const FullStrategyModal = ({ open, onOpenChange, result }: FullStrategyMo
                 <div className="border rounded-xl p-4">
                   <h3 className="font-semibold mb-3 flex items-center gap-2">
                     <DollarSign className="w-4 h-4 text-green-500" />
-                    Salary Insight
+                    Salary note
                   </h3>
                   <div className="mb-3">
-                    <span className="text-muted-foreground text-sm">Estimated Range: </span>
+                    <span className="text-muted-foreground text-sm">Model estimate, not verified market data: </span>
                     <span className="font-bold text-lg text-green-500">{salaryInsight.estimatedRange}</span>
                   </div>
                   <div>

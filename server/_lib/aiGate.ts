@@ -15,7 +15,7 @@ import {
   type GuestKind,
 } from './guestQuota.js';
 import {
-  isByokEligible, isB2BEntitled, isProPlusEntitled, loadProfile, reserveAiAction, settleAiAction,
+  isByokEligible, isB2BEntitled, isEliteEntitled, isProPlusEntitled, loadProfile, reserveAiAction, settleAiAction,
 } from './aiCredits.js';
 import { isVerifiedOwner } from './ownerIdentity.js';
 import { safeErrorMessage } from './safeLog.js';
@@ -44,6 +44,12 @@ export type GateOptions = {
    * or null for none (parse-dom scoreOnly). Defaults to the policy's guestKind.
    */
   guestKind?: (body: Record<string, unknown>) => GuestKind | null;
+  /**
+   * A plan this route is reserved for. Guests get 401 auth_required; a signed-in caller below the plan gets 403 elite_required;
+   * an unreadable profile is 503 entitlement_unavailable. Checked right after identity and the owner test and BEFORE the credit
+   * reservation, BYOK handling and the model call, so a refused request is never charged.
+   */
+  requiredPlan?: 'elite';
 };
 
 export type GateContext = {
@@ -156,7 +162,7 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
 
   // 5a. Anonymous caller.
   if (auth.kind === 'none') {
-    if (!policy.guestAllowed) {
+    if (!policy.guestAllowed || options.requiredPlan) {
       return { ok: false, response: jsonNoStore({ error: 'auth_required', message: 'Please sign in to use this feature.' }, 401) };
     }
     const quota = inspectGuestQuota(req, false);
@@ -225,6 +231,17 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   if (!rate.allowed) return { ok: false, response: deny(rate) };
 
   const owner = isVerifiedOwner(email, emailConfirmed);
+  if (options.requiredPlan === 'elite' && !owner) {
+    const loadedPlan = await loadProfile(userId);
+    if (loadedPlan.ok === false) {
+      return { ok: false, response: loadedPlan.reason === 'no_profile'
+        ? jsonNoStore({ error: 'profile_not_found', message: 'Your account profile could not be found.' }, 403)
+        : jsonNoStore({ error: 'entitlement_unavailable', message: 'Your plan could not be verified right now. Please try again.' }, 503) };
+    }
+    if (!isEliteEntitled(loadedPlan.row, email, emailConfirmed)) {
+      return { ok: false, response: jsonNoStore({ error: 'elite_required', message: 'The Multi-job proposal workspace is part of the Elite plan and above. Single proposals are available on the Proposal screen.' }, 403) };
+    }
+  }
   if (policy.nonProPlusDaily && !owner) {
     const loaded = await loadProfile(userId);
     const entitled = loaded.ok === true && isProPlusEntitled(loaded.row, email, emailConfirmed);

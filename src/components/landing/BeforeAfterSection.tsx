@@ -15,7 +15,7 @@ const translations = {
     genericLabel: 'ChatGPT / template',
     optimizedLabel: 'Sovereign Proposal',
     optimizedBadge: 'Sounds like you',
-    scoreLabel: 'Acceptance Score',
+    scoreLabel: 'Advisory fit estimate',
     cta: 'Try it now',
     genericText: [
       'Dear Hiring Manager,',
@@ -38,7 +38,7 @@ const translations = {
     genericLabel: 'ChatGPT / şablon',
     optimizedLabel: 'Sovereign Teklifi',
     optimizedBadge: 'Sizin sesiniz',
-    scoreLabel: 'Kabul Skoru',
+    scoreLabel: 'Tavsiye uyum tahmini',
     cta: 'Şimdi dene',
     genericText: [
       'Sayın İşe Alım Müdürü,',
@@ -61,7 +61,7 @@ const translations = {
     genericLabel: 'ChatGPT / Template',
     optimizedLabel: 'Sovereign Angebot',
     optimizedBadge: 'Klingt nach dir',
-    scoreLabel: 'Akzeptanz-Score',
+    scoreLabel: 'Fit-Schätzung',
     cta: 'Jetzt ausprobieren',
     genericText: [
       'Sehr geehrter Personalverantwortlicher,',
@@ -84,7 +84,7 @@ const translations = {
     genericLabel: 'ChatGPT / modèle',
     optimizedLabel: 'Proposition Sovereign',
     optimizedBadge: 'Ça sonne comme vous',
-    scoreLabel: 'Score d\'acceptation',
+    scoreLabel: 'Estimation indicative d\'adéquation',
     cta: 'Essayer maintenant',
     genericText: [
       'Cher Responsable du recrutement,',

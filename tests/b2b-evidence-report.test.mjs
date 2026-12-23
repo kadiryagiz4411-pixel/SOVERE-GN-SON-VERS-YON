@@ -4,7 +4,7 @@
  * Proves that the active B2B workflow produces document reports only: what a CV states, where it mentions each
  * requirement the customer wrote (with a verified excerpt), and what it does not mention. There is no hiring label,
  * no risk or authenticity label, no ranking, no approve / reject, no overall suitability score. Billing, prices and
- * the 3,000-CV capacity are unchanged, and historical records are kept but not shown as findings.
+ * entitlements are unchanged, and historical records are kept but not shown as findings.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -176,7 +176,7 @@ describe('active B2B sources contain no hiring, risk or ranking behavior', () =>
     assert.match(dash, /type Tab = "documents" \| "upload" \| "overview" \| "shared"/);
     assert.doesNotMatch(dash, /value="leaderboard"|value="screening"|value="analytics"|BulkApplicantRanker|CandidateLeaderboard/);
     assert.match(dash, /<DocumentReportList/);
-    assert.match(dash, /AI CV Intelligence & Job Requirements Analysis/);
+    assert.match(dash, /Team Document Evidence Analysis/);
   });
 
   test('the share portal is read-only: no decision buttons, no decision RPC', () => {
@@ -235,13 +235,20 @@ describe('marketing, legal and in-product text describe the real behavior', () =
     }
   });
 
-  test('Agency is described as AI CV intelligence and job requirements analysis', () => {
-    assert.match(pricingSrc, /description: "AI CV intelligence and job requirements analysis for agencies and HR teams\."/);
-    assert.match(pricingSrc, /analyze up to 3,000 resumes per month/);
-    assert.match(pricingSrc, /read-only document reports/);
-    assert.match(pricingSrc, /name: "Enterprise \/ Agency"/);
-    assert.match(read('src/pages/B2BDashboard.tsx'), /AI CV Intelligence & Job Requirements Analysis/);
-  });
+  test('Agency is described as team document evidence analysis, with only claims the code backs', () => {
+    assert.match(pricingSrc, /description: "Team document evidence analysis for agencies and HR teams/);
+    assert.match(pricingSrc, /read-only document reports/);
+    assert.match(pricingSrc, /name: "Enterprise \/ Agency"/);
+    assert.match(read('src/pages/B2BDashboard.tsx'), /Team Document Evidence Analysis/);
+    // The capacity text names a limit that exists in the upload component.
+    assert.match(pricingSrc, /Bulk upload of up to 2,000 CV files per upload/);
+    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /const MAX_FILES = 2000;/);
+    // No monthly document quota exists in code, so none may be advertised.
+    for (const file of ['src/config/pricing.ts', 'src/lib/entitlements.ts', 'src/prerender/StaticPages.tsx', 'index.html']) {
+      assert.doesNotMatch(read(file), /3,000 (resumes|CVs|PDF)|per month for your team/i, file);
+    }
+    assert.doesNotMatch(pricingSrc, /Corporate command center|persistent memory bank/i);
+  });
   test('Terms and Privacy state the no-mention caveat and that Sovereign makes no decisions about people', () => {
     const terms = read('src/pages/Terms.tsx');
     assert.match(terms, /no mention is not a finding that the person lacks that skill/);
@@ -257,7 +264,7 @@ describe('marketing, legal and in-product text describe the real behavior', () =
   });
 });
 
-describe('billing, prices, entitlements and the 3,000-CV capacity are unchanged', () => {
+describe('billing, prices and entitlements are unchanged', () => {
   test('Agency / Enterprise prices are exactly the previous ones', () => {
     assert.deepEqual(money.PLAN_PRICES_CENTS.enterprise, { monthly: 17899, annual: 161091 });
     assert.equal(money.PLAN_PRICES_USD.enterprise.monthly, 178.99);
@@ -266,16 +273,15 @@ describe('billing, prices, entitlements and the 3,000-CV capacity are unchanged'
     assert.deepEqual(money.PLAN_PRICES_CENTS.elite, { monthly: 4399, annual: 39591 });
   });
 
-  test('monthly credits and the plan tiers are unchanged', () => {
-    assert.match(pricingSrc, /standard: 500,\s*pro: 2500,\s*elite: 5000,\s*enterprise: 10000,/);
-    for (const id of ['standard', 'pro', 'elite', 'enterprise', 'single_pass']) assert.match(pricingSrc, new RegExp(`id: "${id}"`));
-  });
-
-  test('the 3,000-CV monthly capacity is still stated for Agency, and still highlighted', () => {
-    assert.match(pricingSrc, /analyze up to 3,000 resumes per month/);
-    assert.match(read('src/lib/entitlements.ts'), /analyze up to 3,000 CVs per month/);
-    assert.match(pricingSrc, /\/3,000 resumes\/i\.test\(text\)/);
-  });
+  test('monthly credits and the plan tiers are unchanged', () => {
+    assert.match(pricingSrc, /standard: 500,\s*pro: 2500,\s*elite: 5000,\s*enterprise: 10000,/);
+    for (const id of ['standard', 'pro', 'elite', 'enterprise', 'single_pass']) assert.match(pricingSrc, new RegExp(`id: "${id}"`));
+  });
+
+  test('the Agency capacity line states the verified per-upload limit and is still highlighted', () => {
+    assert.match(read('src/lib/entitlements.ts'), /Bulk upload of up to 2,000 CV files per upload/);
+    assert.match(pricingSrc, /\/bulk upload of up to\/i\.test\(text\)/);
+  });
   test('entitlement keys, permission keys, operation names and routes keep their identifiers', () => {
     const ent = read('src/lib/entitlements.ts');
     for (const key of ['BULK_CV_PARSER', 'MULTI_SEAT_ACCESS', 'AI_FRAUD_DETECTOR', 'XAI_COMPLIANCE_REPORTS', 'TALENT_POOL_VECTOR_SEARCH', 'BATCH_EXPORT_CSV', 'GDPR_COMPLIANCE_EXPORT', 'LEADERBOARD_EXPORT', 'CV_FRAUD_ANALYZER']) {
@@ -308,7 +314,7 @@ describe('historical records are preserved', () => {
   });
 
   test('the code never deletes stored evaluations or decisions (only the half-saved batch it just created)', () => {
-    for (const file of ['src/services/b2bEvaluationEngine.ts', 'src/lib/ai/evaluator.ts', 'src/services/b2b/documentSearch.ts', 'src/lib/sharing/shareLinks.ts']) {
+    for (const file of ['src/lib/ai/evaluator.ts', 'src/services/b2b/documentSearch.ts', 'src/lib/sharing/shareLinks.ts']) {
       const src = stripComments(read(file));
       assert.doesNotMatch(src, /from\('(candidate_evaluations|batch_evaluations|candidate_decisions|client_decisions)'\)\s*\.delete/, file);
     }

@@ -6,7 +6,7 @@
  * as the real application mounts.
  */
 import { Link } from 'react-router-dom';
-import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
+import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 
 const NAV = [
   { to: '/', label: 'Home' },
@@ -37,10 +37,10 @@ export function Footer() {
   return (
     <footer>
       <p>
-        Sovereign is operated and sold by {SELLER_PROFILE.legalName}, an individual seller. {MERCHANT_OF_RECORD_STATEMENT}
+        Sovereign is operated and sold by {SELLER_PROFILE.legalName}, an individual seller. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
       </p>
       <nav aria-label="Legal">
-        <Link to="/terms">Terms of Service</Link> <Link to="/privacy">Privacy Policy</Link>{' '}
+        <Link to="/pricing">Pricing</Link> <Link to="/terms">Terms of Service</Link> <Link to="/privacy">Privacy Policy</Link>{' '}
         <Link to="/refund">Refund Policy</Link> <Link to="/contact">Contact</Link>
       </nav>
     </footer>

@@ -118,14 +118,15 @@ export const DetailedAnalysisReport = ({ plan, isElite }: DetailedAnalysisReport
             </svg>
             <span className="absolute text-2xl font-bold text-foreground">{report.overallScore}</span>
           </div>
-          <p className="text-sm font-medium text-foreground">Overall Score</p>
+          <p className="text-sm font-medium text-foreground">Advisory fit estimate</p>
           <p className="text-xs text-muted-foreground mt-1">{report.marketPosition}</p>
+          <p className="text-xs text-muted-foreground mt-1">Not a ranking against other applicants and not a hiring probability.</p>
         </div>
 
         {/* Industry Insights */}
         <div className="rounded-lg border border-border bg-card p-4 space-y-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-            <TrendingUp className="w-3.5 h-3.5" /> Industry Insights
+            <TrendingUp className="w-3.5 h-3.5" /> Unverified model estimates
           </h4>
           <div className="grid grid-cols-2 gap-2">
             {[
@@ -144,6 +145,7 @@ export const DetailedAnalysisReport = ({ plan, isElite }: DetailedAnalysisReport
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted-foreground">Demand, rates, competition, and trends here are model estimates. They are not verified market data.</p>
         </div>
       </div>
 

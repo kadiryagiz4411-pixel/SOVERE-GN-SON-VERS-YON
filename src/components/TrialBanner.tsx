@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import { getCheckoutUrl } from '@/lib/plans';
+import { getCheckoutUrl, PLAN_PRICES } from '@/lib/plans';
 import { Crown, Clock, Sparkles, Gift, Loader2, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
@@ -123,13 +123,13 @@ export const TrialBanner = ({ userId, currentPlan, onTrialActivated }: TrialBann
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Full access to decision-maker targeting & outreach strategy. Upgrade to keep Elite forever.
+                Trial access to Elite drafting tools, including outreach drafts and suggested contact roles. Upgrade to continue on Elite.
               </p>
             </div>
           </div>
           <CheckoutButton href={getCheckoutUrl('elite')} variant="gold" size="sm">
             <Crown className="w-4 h-4 mr-2" />
-            Go Elite — $39/mo
+            Go Elite — {'$' + PLAN_PRICES.elite.monthly}/month
           </CheckoutButton>
         </div>
       </div>
@@ -149,13 +149,13 @@ export const TrialBanner = ({ userId, currentPlan, onTrialActivated }: TrialBann
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-foreground">🎁 Early Adopter Bonus</span>
-                <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-500 text-xs font-medium animate-pulse">
-                  Only {spotsLeft} spots left!
+                <span className="font-semibold text-foreground">Elite trial</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-xs font-medium">
+                  {spotsLeft} trial places remaining
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Get <span className="text-amber-500 font-medium">7 days of Elite free</span> — decision-maker targeting, outreach strategy & more
+                Get <span className="text-amber-500 font-medium">7 days of Elite</span> for eligible accounts. No outcome is guaranteed.
               </p>
             </div>
           </div>

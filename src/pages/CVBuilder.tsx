@@ -15,7 +15,7 @@ import { invokeCvFunction } from '@/lib/edgeFunctions';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
-import { canGenerateCV, incrementCVGenerations, getCVGenerationsRemaining, getCVLimit, CV_EXTRA_PRICE } from '@/lib/cvCredits';
+import { CV_EXTRA_PRICE } from '@/lib/cvCredits';
 import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
@@ -48,6 +48,7 @@ import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { paywallFromSession, type PaywallKind } from '@/lib/paywall';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
 
+/** Languages the CV generation route actually honors (`server/_lib/outputLanguage.ts`). Other codes fall back to English. */
 const OUTPUT_LANGUAGES = [
   { code: 'en', name: 'English', flag: '🇺🇸' },
   { code: 'tr', name: 'Türkçe', flag: '🇹🇷' },
@@ -63,42 +64,6 @@ const OUTPUT_LANGUAGES = [
   { code: 'ja', name: '日本語', flag: '🇯🇵' },
   { code: 'ko', name: '한국어', flag: '🇰🇷' },
   { code: 'ar', name: 'العربية', flag: '🇸🇦' },
-  { code: 'hi', name: 'हिन्दी', flag: '🇮🇳' },
-  { code: 'sv', name: 'Svenska', flag: '🇸🇪' },
-  { code: 'da', name: 'Dansk', flag: '🇩🇰' },
-  { code: 'no', name: 'Norsk', flag: '🇳🇴' },
-  { code: 'fi', name: 'Suomi', flag: '🇫🇮' },
-  { code: 'th', name: 'ภาษาไทย', flag: '🇹🇭' },
-  { code: 'vi', name: 'Tiếng Việt', flag: '🇻🇳' },
-  { code: 'id', name: 'Bahasa Indonesia', flag: '🇮🇩' },
-  { code: 'ms', name: 'Bahasa Melayu', flag: '🇲🇾' },
-  { code: 'uk', name: 'Українська', flag: '🇺🇦' },
-  { code: 'cs', name: 'Čeština', flag: '🇨🇿' },
-  { code: 'ro', name: 'Română', flag: '🇷🇴' },
-  { code: 'el', name: 'Ελληνικά', flag: '🇬🇷' },
-  { code: 'hu', name: 'Magyar', flag: '🇭🇺' },
-  { code: 'bg', name: 'Български', flag: '🇧🇬' },
-  { code: 'hr', name: 'Hrvatski', flag: '🇭🇷' },
-  { code: 'sk', name: 'Slovenčina', flag: '🇸🇰' },
-  { code: 'sl', name: 'Slovenščina', flag: '🇸🇮' },
-  { code: 'et', name: 'Eesti', flag: '🇪🇪' },
-  { code: 'lv', name: 'Latviešu', flag: '🇱🇻' },
-  { code: 'lt', name: 'Lietuvių', flag: '🇱🇹' },
-  { code: 'he', name: 'עברית', flag: '🇮🇱' },
-  { code: 'fa', name: 'فارسی', flag: '🇮🇷' },
-  { code: 'bn', name: 'বাংলা', flag: '🇧🇩' },
-  { code: 'ta', name: 'தமிழ்', flag: '🇮🇳' },
-  { code: 'te', name: 'తెలుగు', flag: '🇮🇳' },
-  { code: 'mr', name: 'मराठी', flag: '🇮🇳' },
-  { code: 'gu', name: 'ગુજરાતી', flag: '🇮🇳' },
-  { code: 'kn', name: 'ಕನ್ನಡ', flag: '🇮🇳' },
-  { code: 'ml', name: 'മലയാളം', flag: '🇮🇳' },
-  { code: 'sw', name: 'Kiswahili', flag: '🇰🇪' },
-  { code: 'fil', name: 'Filipino', flag: '🇵🇭' },
-  { code: 'am', name: 'አማርኛ', flag: '🇪🇹' },
-  { code: 'my', name: 'မြန်မာ', flag: '🇲🇲' },
-  { code: 'km', name: 'ខ្មែរ', flag: '🇰🇭' },
-  { code: 'lo', name: 'ລາວ', flag: '🇱🇦' },
 ];
 
 const CVBuilder = () => {
@@ -213,7 +178,7 @@ const CVBuilder = () => {
     // are covered.  If neither resolves, ask the user to sign in and bail.
     const liveSession = (await supabase.auth.getSession()).data.session;
     const effectiveUser = user ?? liveSession?.user ?? null;
-    console.log('[Auth Check]', { userId: effectiveUser?.id, email: effectiveUser?.email, hasSession: !!liveSession });
+    console.log('[Auth Check]', { userId: effectiveUser?.id, hasSession: !!liveSession });
     const isGuest = !effectiveUser;
     if (isGuest) {
       stashGuestDraft({
@@ -261,32 +226,8 @@ const CVBuilder = () => {
     }
     console.log('[AI Engine Request]', { component: 'CVBuilder', mode: activeTab, userId: effectiveUser?.id, guest: isGuest });
 
-    // Check CV generation limit
-    if (!isGuest && !canGenerateCV(plan)) {
-      if (isElitePlan(plan)) {
-        // Should never happen - elite is unlimited
-      } else if (isPaidPlan(plan)) {
-        // Pro user - offer an extra CV (sold as the one-time Single Pass)
-        toast.error(
-          language === 'tr' 
-            ? `Günlük CV hakkınız doldu! $${CV_EXTRA_PRICE} ile ek CV oluşturabilir veya Elite'e yükselterek aylık 5.000 kredi alabilirsiniz.`
-            : `Daily CV limit reached! Get an extra CV for $${CV_EXTRA_PRICE} or upgrade to Elite for 5,000 credits per month.`,
-          { duration: 8000 }
-        );
-        setShowCVLimitModal(true);
-        return;
-      } else {
-        // Free user - suggest Pro
-        toast.error(
-          language === 'tr'
-            ? 'Ücretsiz CV hakkınız doldu! Pro\'ya yükselterek günde 3 CV oluşturabilirsiniz.'
-            : 'Free CV limit reached! Upgrade to Pro for 3 CVs per day.',
-          { duration: 8000 }
-        );
-        setShowCVLimitModal(true);
-        return;
-      }
-    }
+    // CV generation is gated by the free allowance and the credit ledger on the server.
+    // A browser-only daily counter is not a plan entitlement and must not block a paid generation or a Single Pass.
     let mode: string;
     let existingCvText = '';
     const formData: Record<string, string> = {};
@@ -395,7 +336,6 @@ const CVBuilder = () => {
       } else if (!usingFreeCv) {
         setCreditsBalance(prev => Math.max(0, prev - COST_PER_ACTION));
       }
-      incrementCVGenerations();
       toast.success(cv.successMsg || 'CV generated successfully!');
     } catch (err: any) {
       const rawMsg = err?.message || err?.toString() || 'Unknown error';
@@ -585,14 +525,9 @@ const CVBuilder = () => {
                   {isElite ? cv.tierElite : isPro ? cv.tierPro : cv.tierFree}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {(() => {
-                    const remaining = getCVGenerationsRemaining(plan);
-                    if (remaining === 'unlimited') return language === 'tr' ? 'Aylık kredilerinizle CV oluşturma' : 'CV generation uses your monthly credits';
-                    const limit = getCVLimit(plan);
-                    return language === 'tr' 
-                      ? `📄 ${remaining}/${limit} CV hakkı kaldı (bugün)`
-                      : `📄 ${remaining}/${limit} CV credits remaining (today)`;
-                  })()}
+                  {language === 'tr'
+                    ? 'CV oluşturma aylık kredilerinizi, ücretsiz ilk CV hakkını veya bir Single Pass kredisini kullanır. Tarayıcıda ayrı bir günlük CV kotası yoktur.'
+                    : 'CV generation uses your monthly credits, the free first CV, or a Single Pass credit. There is no separate daily CV quota in the browser.'}
                 </p>
                 {!isPro && (
                   <CheckoutButton
@@ -967,8 +902,8 @@ const CVBuilder = () => {
               </h3>
               <p className="text-sm text-muted-foreground">
                 {language === 'tr' 
-                  ? 'Bugünkü CV oluşturma hakkınız tükendi.' 
-                  : 'You\'ve used all your CV generation credits for today.'}
+                  ? 'CV oluşturma aylık kredileri, ücretsiz ilk CV hakkını veya Single Pass kredisini kullanır.'
+                  : 'CV generation uses monthly credits, the free first CV, or a Single Pass. This screen does not apply a separate daily quota.'}
               </p>
             </div>
 
@@ -1003,10 +938,10 @@ const CVBuilder = () => {
                   <Sparkles className="w-5 h-5 text-primary shrink-0" />
                   <div className="flex-1">
                     <p className="text-sm font-semibold text-foreground">
-                      {language === 'tr' ? 'Pro\'ya Yükselt. Günde 3 CV' : 'Upgrade to Pro. 3 CVs/day'}
+                      {language === 'tr' ? 'Pro\'ya Yükselt' : 'Upgrade to Pro'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {language === 'tr' ? 'Aylık 2.500 kredi + kabul skoru' : '2,500 monthly credits + acceptance score'}
+                      {language === 'tr' ? 'Aylık 2.500 kredi + tavsiye uyum tahmini' : '2,500 monthly credits + advisory fit estimate'}
                     </p>
                   </div>
                   <ArrowLeft className="w-4 h-4 text-primary rotate-180" />
@@ -1024,7 +959,7 @@ const CVBuilder = () => {
                       {language === 'tr' ? 'Elite\'e Yükselt. Aylık 5.000 kredi' : 'Upgrade to Elite. 5,000 monthly credits'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {language === 'tr' ? 'Aylık 5.000 kredi + tam strateji paketi' : '5,000 monthly credits + full strategy package'}
+                      {language === 'tr' ? 'Aylık 5.000 kredi ve Elite araçları' : '5,000 monthly credits and Elite tools'}
                     </p>
                   </div>
                   <ArrowLeft className="w-4 h-4 text-amber-500 rotate-180" />

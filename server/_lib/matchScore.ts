@@ -108,7 +108,7 @@ export function buildMatchNarrative(result: MatchResult, jobTitle = ''): string 
         : 'thin overlap';
   let line = `${result.matchScore}% fit — ${fit} on ${overlap}`;
   if (missing) line += `; the brief also asks for ${missing}`;
-  line += `. Acceptance sits around ${result.acceptanceScore}% if you lead with a first-week result`;
+  line += `. Advisory fit estimate ${result.acceptanceScore}%. This is not a probability of acceptance`;
   if (missing) line += ` and cover ${missing} in one concrete example`;
   if (role) line += ` for ${role}`;
   return `${line}.`;

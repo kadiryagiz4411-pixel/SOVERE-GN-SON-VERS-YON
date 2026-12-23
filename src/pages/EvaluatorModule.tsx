@@ -17,7 +17,7 @@ import { DocumentGrid } from '@/components/dashboard/DocumentGrid';
 import { StreamingGrid } from '@/components/ui/StreamingGrid';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/contexts/SessionContext';
-import { createShareLink, shareUrl } from '@/lib/sharing/shareLinks';
+import { createShareLink, revokeShareLink, shareUrl } from '@/lib/sharing/shareLinks';
 import type { AnalyzedDocument } from '@/lib/schemas/candidate';
 import { candidatesToFile, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 
@@ -27,6 +27,7 @@ export default function EvaluatorModule() {
   const [streaming, setStreaming] = useState(false);
   const [batch, setBatch] = useState<BatchCompleteData | null>(null);
   const [shareHref, setShareHref] = useState('');
+  const [shareId, setShareId] = useState('');
   const [copied, setCopied] = useState(false);
   const [scannedFile, setScannedFile] = useState<File | null>(null);
 
@@ -78,8 +79,21 @@ export default function EvaluatorModule() {
       });
       const href = shareUrl(link.shareCode);
       setShareHref(href);
+      setShareId(link.id);
       await navigator.clipboard.writeText(href);
       toast.success('Read-only report link copied');
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  const closeShare = async () => {
+    if (!shareId) return;
+    try {
+      await revokeShareLink(shareId);
+      setShareHref('');
+      setShareId('');
+      toast.success('Link closed. It no longer opens.');
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -104,7 +118,7 @@ export default function EvaluatorModule() {
         <div className="min-h-screen bg-background">
           <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
             <div>
-              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">Module A · AI CV Intelligence</p>
+              <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">Module A · Document Evidence Analysis</p>
               <h1 className="text-2xl font-bold flex items-center gap-2.5 mt-1">
                 <Layers className="w-6 h-6 text-amber-400" />
                 Multi-CV Document Analysis
@@ -142,6 +156,11 @@ export default function EvaluatorModule() {
                       <Button size="sm" variant="ghost" className="gap-1.5 text-xs" onClick={() => void copyShare()}>
                         {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         {shareHref.replace(/^https?:\/\//, '').slice(0, 42)}
+                      </Button>
+                    )}
+                    {shareHref && shareId && (
+                      <Button size="sm" variant="ghost" className="gap-1.5 text-xs" onClick={() => void closeShare()}>
+                        Close link
                       </Button>
                     )}
                   </div>

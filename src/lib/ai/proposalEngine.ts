@@ -245,7 +245,7 @@ export async function persistJobBatch(opts: {
     activityType: 'PROPOSAL_GENERATED',
     entityName: opts.fileName,
     entityId: batchId,
-    summary: `${opts.rankedJobs.length} jobs ranked from ${opts.fileName}`,
+    summary: `${opts.rankedJobs.length} job postings compared from ${opts.fileName}`,
     metadata: { count: opts.rankedJobs.length },
   });
 

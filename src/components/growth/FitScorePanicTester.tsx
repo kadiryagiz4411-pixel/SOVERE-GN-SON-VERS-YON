@@ -29,7 +29,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
     if (!result) return null;
     return result.panic
       ? result.warning
-      : `Fit Score: ${result.score}%`;
+      : `Advisory fit estimate: ${result.score}%`;
   }, [result]);
 
   const handleScore = () => {
@@ -42,7 +42,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
   return (
     <section className={compact ? 'rounded-2xl border border-amber-500/20 bg-zinc-950/70 p-5' : 'relative overflow-hidden rounded-3xl border border-amber-500/20 bg-zinc-950/80 p-6 md:p-10'}>
       <div className="mb-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-400">Free inbound magnet</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-400">Free document check</p>
         {variant === 'page' ? (
           <h1 className="mt-2 text-3xl font-black text-white md:text-4xl">Upwork Proposal & Resume Match Checker</h1>
         ) : (
@@ -51,7 +51,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
           </h2>
         )}
         <p className="mt-2 max-w-2xl text-sm text-zinc-400 md:text-base">
-          Paste the job brief and your draft. Sovereign scores the overlap instantly. No account required.
+          Paste the job brief and your draft. Sovereign shows an advisory overlap estimate for your own text. It is not a hiring probability. No account required.
         </p>
       </div>
 
@@ -114,7 +114,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
           <Button asChild className="w-full bg-gradient-to-r from-amber-400 to-yellow-500 text-black hover:from-amber-300 hover:to-yellow-400">
             <Link to={unlockHref} onClick={() => trackEvent('fit_score_rewrite_cta', { value: result.score, source: variant })}>
               <Wand2 className="mr-2 h-4 w-4" />
-              Unlock instant AI rewriting with Sovereign
+              Open Sovereign to draft a revised version
             </Link>
           </Button>
         </div>

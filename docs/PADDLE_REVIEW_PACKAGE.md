@@ -1,6 +1,6 @@
 # Paddle review package (Live account verification and domain approval)
 
-Prepared 2026-12-21 for https://sovereignapp.pro. Nothing here claims that Paddle has approved anything. At the time of writing the Paddle Live checkout domain `sovereignapp.pro` has the dashboard status `action_required` (Apple Pay: `unverified`).
+Prepared 2026-12-21 for https://sovereignapp.pro. Nothing here claims that Paddle has approved anything. Current domain approval status: **Failed**. The owner sees Failed in the dashboard; a later read-only API check recorded the checkout domain as `rejected` and the domain verification as `failed` (`docs/compliance/PADDLE_CATALOG_AUDIT.md`). Apple Pay remains `unverified`. The 2026-12-21 dashboard status `action_required` is historical and is not the current status.
 
 ## 1. Official sources used
 
@@ -38,7 +38,7 @@ Status: OK = implemented and verified in this repo or on the live site; FIXED = 
 | 14 | No usage charges beyond the purchased allowance (MSA 11.1(xviii)) | Mandatory | No overage billing exists in the code | OK (now stated) |
 | 15 | Paddle checkout shown fully, not obscured (MSA 11.1(xiv)) | Mandatory | Overlay opened by Paddle.js from a backend-created transaction | OK (not changed). The new cookie notice is dismissible and sits below the checkout overlay |
 | 16 | Support contact (email and phone) clearly listed (handbook) | Mandatory | Email and phone in Contact, Terms, Privacy | OK |
-| 17 | Seller postal address in Privacy (seller policies) | Mandatory | Empty | OWNER |
+| 17 | Seller postal address in Privacy (seller policies) | Mandatory | Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye on Terms, Privacy, Refund and Contact | OK in this change set; live publication is checked after deploy |
 | 18 | Statement descriptor recognisable (handbook) | Recommended | Not verifiable from code (Paddle dashboard: Checkout settings, Transactions) | OWNER |
 | 19 | Test account for login-protected app (Domain Review, if requested) | Conditional | `/demo`, `/pricing`, `/fit-score` and the CV Builder allow guest use; dashboard needs an account | OWNER: create a throw-away reviewer account only if Paddle asks |
 | 20 | Domain / subdomain submitted must be the checkout domain (Domain Review) | Mandatory | Checkout is launched from `sovereignapp.pro`; `www` redirects to it. No other subdomain launches checkout | OK |
@@ -85,9 +85,9 @@ The owner kept Agency / Enterprise. The B2B workflow was rebuilt so that it desc
 | Human workflow | Approve / Reject / shortlist buttons, client decision RPCs, interview invitation and rejection drafts, workflow events | None. The share link is read-only. Any decision about a person is made by the customer outside the tool |
 | Model use | Free-form evaluation prompts, "hiring manager" persona | Extraction-only prompts with strict JSON schema, temperature 0, validated server-side: every excerpt must appear in the document text, judgment wording is replaced, status per requirement is decided by the server |
 | Browser extension | Rankings flyout with fit score and Shortlist button; CV mode returned pros / cons / overall score | Flyout removed; CV mode returns extracted lists only |
-| Marketing / legal | "rank up to 3,000 resumes", "fraud, fluff and contradiction detection", "instant approval portal" | "analyze up to 3,000 resumes per month", "per-document evidence reports", "read-only document reports"; Terms section 7 and Privacy section 3 describe the report and the no-mention caveat |
+| Marketing / legal | "rank up to 3,000 resumes", "fraud, fluff and contradiction detection", "instant approval portal" | "bulk upload of up to 2,000 CV files per upload", "per-document evidence reports", "read-only document reports"; Terms section 7 and Privacy section 3 describe the report and the no-mention caveat |
 
-Unchanged on purpose: Agency price and plan ids, 10,000 monthly credits, the 3,000-CV monthly capacity wording, bulk PDF / DOCX upload, batch processing, exports, GDPR / KVKK export, team workspace, and all stored customer rows (legacy rows are kept and shown with a note that the earlier automated output is no longer presented as findings).
+Unchanged on purpose: Agency price and plan ids, 10,000 monthly credits (no per-document credit is charged for B2B analysis, see section 13), bulk PDF / DOCX upload, batch processing, exports, GDPR / KVKK export, team workspace, and all stored customer rows (legacy rows are kept and shown with a note that the earlier automated output is no longer presented as findings).
 
 Remaining concerns for Paddle's review (not solved by code): the Paddle Live catalog still carries the product names and descriptions entered earlier (not edited, Live is read-only here); (the affiliate program, formerly a concern under AUP item 7, has been retired); legacy database columns and rows from earlier versions still contain old verdict data (preserved by design); some internal identifiers keep their old names for entitlement compatibility (for example `AI_FRAUD_DETECTOR`); unused database functions `search_talent_pool` and `get_candidates_ranked` still exist in the schema but nothing calls them.
 
@@ -122,7 +122,7 @@ Question to send to Paddle support: the "Employer-side use" paragraph of the dra
 
 | Topic | Official source | Observation | Needs lawyer |
 |---|---|---|---|
-| Pre-contract information and provider identity | Law 6563 art. 3 (mevzuat.gov.tr); Law 6502 / Distance Contracts Regulation | Seller name, email, phone shown; **postal address and any trade/registration information missing** | Yes |
+| Pre-contract information and provider identity | Law 6563 art. 3 (mevzuat.gov.tr); Law 6502 / Distance Contracts Regulation | Seller name, email, phone and the owner-supplied postal address shown; tax or trade-register number not published and not invented | Yes |
 | Withdrawal right and exceptions for instantly performed digital services | Distance Contracts Regulation art. 15 (1) (ğ) and (h) | The 14-day money-back policy is more generous than a typical exception, but checkout does not record consent to immediate performance | Yes |
 | Privacy notice | KVKK art. 10 | Controller, purposes, recipients, rights present. Method and legal basis per purpose are generic; VERBİS registration status unknown | Yes |
 | Cookies | KVKK Cookie Guide (explicit consent must be specific, informed, by an active act) | Optional Google tags now wait for an active Accept | Yes (wording, duration, third-party disclosure) |
@@ -150,7 +150,7 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 
 | Field | Shown on | Status after this change | Risk if empty | Who |
 |---|---|---|---|---|
-| `businessAddress` | Seller block on Terms, Privacy, Contact (`[OWNER INPUT REQUIRED: ...]` is visible publicly) | **Empty. Not derivable.** Gate `npm run check:legal` still fails on it | Paddle seller policies need the address in the Privacy notice; Law 6563 art. 3 identification; a visible placeholder looks unfinished | Owner |
+| `businessAddress` | Seller block on Terms, Privacy, Refund and Contact. | Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye (owner-supplied). No postal code was added. | Paddle seller policies need the address in the Privacy notice; Law 6563 art. 3 identification. | Owner supplied |
 | `supportHours` | Nowhere before; now shown in the seller block only when filled | Empty, optional (the Contact page says "within two business days", which the owner should confirm) | None for Paddle | Owner (optional) |
 | `accountData` | Privacy section 9 | Empty override. Public text now states the verified behaviour (no automatic deletion, manual on request). No period invented | Low | Owner decides a period later |
 | `uploadedDocuments` | Privacy section 9 | Same; text states that only profile images are stored as files | Low | Owner |
@@ -167,29 +167,62 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 >
 > **What the software is.** Sovereign helps job seekers and freelancers improve their own applications: CV analysis and ATS compatibility checks, an estimated fit between a CV and a job text, a CV builder with PDF/DOCX export, and drafts of proposals and cover letters. AI processing is done with OpenAI. All scores are estimates shown to the user; they are not hiring decisions.
 >
-> **What customers buy.** Subscriptions (Standard, Pro, Elite, Enterprise / Agency, monthly or annual) include a monthly allowance of usage credits (500 / 2,500 / 5,000 / 10,000; each AI action uses 20 credits). The Single Pass is a one-time $1.99 purchase for one AI generation. Customers get access to their account immediately after payment. Credits have no cash value and cannot be transferred. Prices, renewal, cancellation and the 14-day refund policy are at https://sovereignapp.pro/pricing, /terms and /refund. Privacy: /privacy. Contact: /contact.
+> **What customers buy.** Subscriptions (Standard, Pro, Elite, Enterprise / Agency, monthly or annual) include a monthly allowance of usage credits (500 / 2,500 / 5,000 / 10,000; each proposal, cover letter, CV or CV optimization generated uses 20 credits, while job match analysis and Enterprise / Agency document analysis use none). The Single Pass is a one-time $1.99 purchase for one AI generation. Customers get access to their account immediately after payment. Credits have no cash value and cannot be transferred. Prices, renewal, cancellation and the 14-day refund policy are at https://sovereignapp.pro/pricing, /terms and /refund. Privacy: /privacy. Contact: /contact.
 >
 > **Employer-side use.** The Enterprise / Agency plan ("Sovereign Agency: AI CV Intelligence & Job Requirements Analysis") lets a team upload CVs it is authorized to process, together with the job requirements it wrote. For each document it produces a neutral report: what the document states (skills, experience, qualifications), where it mentions each requirement with a source excerpt copied from the document, which requirements have no mention in the extracted text (stated as "no mention found", not as a finding about the person), and what the document leaves unclear. The product does not score, rank, categorize, shortlist, approve or reject people, does not give hiring recommendations, and does not assess authenticity or risk. Any decision about a person is made by the customer outside the product. I understand your Acceptable Use Policy lists automated decision-making or categorization of people. Please tell me in writing whether this plan is acceptable. If it is not, I will remove the Enterprise / Agency plan from the site and sell only the applicant-facing plans through Paddle.
 >
 > **Referral programme.** Sovereign no longer runs an affiliate or referral program. The former page (/affiliates) now redirects to the home page and no new referral activity can be created.
 >
-> **Ownership and support.** I own and operate the software and the domain. Support: kadiryagiz4411@gmail.com, 05510632744. Paddle is described as the Merchant of Record in the Terms, Refund Policy and pricing page.
+> **Ownership and support.** I own and operate the software and the domain. Postal address: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Support: kadiryagiz4411@gmail.com, 05510632744. Paddle is described as the Merchant of Record in the Terms, Refund Policy and pricing page.
 >
 > I can provide a test account on request.
 >
 > Kind regards,
 > Kadir Yağız
 
-Before sending: fill the postal address on the site, then confirm every sentence above is true for you.
+Before sending: confirm the postal address is visible on the live legal pages, then confirm every sentence above is true for you. This draft has not been sent to Paddle. Domain approval remains Failed.
 
 ## 10. Owner checklist (in order)
 
-1. Provide the postal address to publish (seller block) and, optionally, support hours: `src/config/legal.ts` `SELLER_PROFILE.businessAddress` / `supportHours`.
+1. Postal address is now in `src/config/legal.ts`. Support hours remain optional and empty. Confirm the Paddle seller record uses the same address.
 2. Paddle dashboard, Developer tools > Authentication: create the Live API key (`pdl_live_...`) and copy the client-side token (`live_...`); add them to Vercel as `PADDLE_API_KEY` and `VITE_PADDLE_CLIENT_TOKEN`.
 3. Decide the Enterprise / Agency question (section 3.2) before answering Paddle.
-4. Paddle dashboard, My Account > Settings > Website approval: open the `sovereignapp.pro` entry, read what is requested (`action_required`), reply with the text above after step 1 is deployed.
+4. Paddle dashboard, My Account > Settings > Website approval: open the `sovereignapp.pro` entry. The current status is Failed (`rejected`), not approved. Read the rejection reason in the dashboard and reply with the text above after step 1 is deployed. Do not describe the domain as approved.
 5. Identity verification (individual): in the dashboard or the emailed link, upload a government-issued photo ID and a proof of address (Sumsub); a short liveness video may be requested. Company registration and ownership documents are **not** required for an individual or sole trader. Payout details (bank or Payoneer) are also needed in the dashboard.
 6. Be ready to show software ownership (repository, domain registration) if Paddle asks, and a processing statement is not needed for a new business.
 7. Rotate the Live webhook signing secret and update `PADDLE_WEBHOOK_SECRET` in Vercel.
 8. Have a qualified Turkish lawyer review Terms, Privacy, Refund and the cookie notice (section 6).
 9. Optional: rename the Live product "Sovereign Standart Plan" to "Standard"; set the card-statement descriptor to Sovereign.
+
+## 11. Phase 1 compliance corrections (2026-12-22)
+
+Verified against the code, then corrected locally. Nothing was changed in Paddle, Vercel or Supabase, and nothing was deployed.
+
+| Topic | Before | Now | Evidence |
+|---|---|---|---|
+| Agency capacity | "up to 3,000 resumes per month" | "Bulk upload of up to 2,000 CV files per upload, one evidence report per document" | No monthly document counter exists in code. The real limits are `MAX_FILES = 2000` in `BulkCVUploader`, 50 documents per single-file batch (`MAX_BATCH_CANDIDATES`), 30 analyses per minute per user in `b2b-evaluate-cv`, and an organization row default `cv_evaluations_limit = 500` that nothing enforces or increments (the dashboard banner that showed it was removed on 2026-12-22). |
+| Agency command center | "Corporate command center and persistent memory bank" | "Command Center with activity history and a memory bank of notes you write" | `CommandCenter.tsx` (activity timeline), `b2b_memory_bank` cards written by the user and added to proposal prompts. |
+| Agency name | "AI CV intelligence and job requirements analysis" | "Team document evidence analysis" (AI-assisted) | The edge function extracts statements and checks every excerpt against the document text. No score, rank or label of people. |
+| Retention | "files are not kept as files in object storage (only profile pictures are)" | Enterprise / Agency bulk upload keeps the original file in the private `organization-cvs` bucket. At the time of this Phase 1 note there was no delete action. Section 13 later added deletion: an organization owner or HR manager can delete one document, its original file and its report. There is still no automatic expiry. | `uploadCV` in `b2bEvaluationEngine.ts`; deletion is `src/services/b2b/documentDeletion.ts` (section 13). |
+| Support split | Paddle's required sentence read as "Paddle provides all customer service" | Required sentence unchanged, plus a clarifying sentence (Paddle: payments, invoices, taxes, refunds; seller: the software) on Terms, Refund, Contact, pricing and footer | `SUPPORT_RESPONSIBILITY_STATEMENT` in `src/config/legal.ts`. |
+
+**Stale text outside the repo that the owner must update.** The Live product "Sovereign B2B Plan" description in the Paddle dashboard, the catalog proposal in `docs/PADDLE_DOMAIN_APPROVAL_REPORT.md` and any reply already sent to Paddle may still say "3,000 documents per month" (the repository copy of the catalog proposal was corrected on 2026-12-22). Use the capacity wording in `src/config/b2bLimits.ts` (2,000 files per upload, 50 documents per multi-CV file) or remove the figure before answering Paddle.
+
+**Open points.** The seller postal address is now published from owner-supplied text. No data processing agreement exists for employer customers who upload other people's CVs; the controller / processor split is described factually in the Privacy Policy and needs a lawyer. The bulk upload path (`b2b-evaluate-cv` and `processBulkCVs`) calls no credit deduction in code (database triggers were not checked), so the 10,000 monthly credits may not meter it; this needs an owner decision.
+
+## 12. B2B risk audit (2026-12-22)
+
+- Active code path: document evidence only (statuses `evidence_found` / `partial_evidence` / `no_evidence_found`, server-verified excerpts, no score, rank, shortlist, decision or recommendation). Proven by `tests/b2b-evidence-report.test.mjs` and `tests/b2b-audit-phase2.test.mjs`.
+- Still reachable at the database layer (REST/RPC, not from any screen): `get_candidates_ranked`, `search_talent_pool`, `submit_client_decision` (anon), `get_share_portal` returning stored `evaluations`/`decisions` and raw source text. Retired by the proposal `supabase/proposals/20261222000000_retire_legacy_candidate_decision_surface.sql` (not applied, not in the release bundle). Rehearsed on an isolated PostgreSQL 17: `supabase/migration-drafts/isolated-db/legacy-surface-retirement-test.mjs`, 30 checks.
+- New: owners / HR managers can delete one document, its original file and its report from the document list (uses existing Production policies; no database change).
+- Owner decisions (not changed here): Elite plan lists multi-resume features that are gated to Enterprise; B2B bulk analyses are not metered (`cv_evaluations_used` is never incremented, `consume_b2b_credit` is never called, the credit meter text "10 credits per CV" is not enforced); extension host permissions. The postal address was later supplied by the owner and is in `src/config/legal.ts`.
+
+## 13. B2B compliance, legacy security and product consistency remediation (2026-12-22, local and uncommitted)
+
+Implemented in code (tested): document deletion rewritten as a tested module (`src/services/b2b/documentDeletion.ts`: permission, organization-scoped lookup, path guard, file then row, partial-failure handling, idempotent) and uploader-only batch deletion; one source for the limits (`src/config/b2bLimits.ts`: 2,000 files per upload, 50 CVs per file, 30 analyses per minute, 6 multi-CV requests per 10 minutes) plus a server-side queue ceiling of 2,000 pending / processing per organization in `b2b-evaluate-cv`; the per-CV credit meter and the quota banner were removed because B2B analysis is not metered (no credit is charged, `cv_evaluations_used` is never incremented); Elite no longer advertises multi-resume features (they are Enterprise-only) and the unsupported "Priority high speed execution queue" line was removed; "Batch Upload & Rank" nav label renamed; "1-200+ CVs per file" corrected to the real limit of 50 with an early refusal; entitlement texts no longer say "GDPR/KVKK compliant"; share codes are now 128-bit, owners can close a link, visitors get a throttled message; Privacy section 9 describes deletion and report links accurately; stale "3,000 documents per month" removed from the repository copy of the catalog proposal.
+
+Prepared, proven on isolated PostgreSQL 17, **not applied** (`supabase/proposals/`): legacy surface retirement, share-link security (hashing, throttling, expiry, revocation, minimal payload), storage delete authorization, and two read-only Production scripts (state verification, legacy data inventory). Order and compatibility: `docs/security/B2B_SECURITY_REVIEW_2026-12-22.md`.
+
+Documents: `docs/product/FEATURE_ENTITLEMENT_MATRIX.md`, `docs/compliance/DATA_INVENTORY_AND_RETENTION.md`, `docs/compliance/DPA_DRAFT_FOR_LEGAL_REVIEW.md` (DRAFT, unpublished), `docs/compliance/LEGAL_AND_SELLER_OPEN_ITEMS.md`, `docs/security/EXTENSION_REVIEW_AND_TEST_PLAN.md`.
+
+Still owner / external: confirm the Paddle seller record matches the published address, the Live Paddle product description, lawyer review of the DPA draft and the KVKK / GDPR list, retention periods, adoption of the SQL proposals, browser test of the extension before any permission change. Domain approval remains Failed.

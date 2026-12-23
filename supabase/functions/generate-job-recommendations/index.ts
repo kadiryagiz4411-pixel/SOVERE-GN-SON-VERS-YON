@@ -79,38 +79,32 @@ Deno.serve(async (req) => {
     const cluster = professionCluster || profile?.profession_cluster || "general";
     const platform = platformType || profile?.platform_type || "upwork";
 
-    const systemPrompt = `You are a career advisor AI that generates personalized job recommendations from freelance platforms (Upwork, Fiverr, Freelancer, Toptal) and job boards.
+    const systemPrompt = `You suggest illustrative job-search ideas. You do not have access to live job boards, and you must not present an idea as a real open posting.
 
-Based on the user's generated proposal, job description they applied to, their skills, and experience, generate EXACTLY ${listingCount} highly relevant job listings they should apply to next.
+Based on the user's proposal, the job text they pasted, their skills, and experience, generate EXACTLY ${listingCount} example search ideas they could look up. These are writing prompts, not live listings.
 
-Each listing MUST be realistic and match what you'd find on these platforms today. Include a mix of:
-- Upwork jobs
-- Fiverr buyer requests  
-- Direct client opportunities
-- LinkedIn/Indeed postings (for corporate segment)
+For each idea provide:
+1. title: A job title the user could search for
+2. platform: A platform name (Upwork, Fiverr, LinkedIn, Indeed, Toptal, Freelancer)
+3. company: The word "Example" — do not invent a real company name
+4. budget: "Not verified"
+5. description: 1-2 sentences describing the kind of work to search for
+6. matchScore: An advisory overlap estimate from 40 to 95 based on the user's text. This is not an acceptance probability
+7. matchReason: Why this search idea relates to the user's text (1 sentence)
+8. skills: Array of 3-5 skills mentioned or implied by the pasted text
+9. urgency: "low"
+10. postedAgo: "Not a live posting"
+11. applicants: 0
+12. applyUrl: A platform search URL for the title, not a specific job URL
 
-For each listing provide:
-1. title: Job title (realistic, specific)
-2. platform: Which platform (Upwork, Fiverr, LinkedIn, Indeed, Toptal, Freelancer)
-3. company: Company or client name (realistic but fictional)
-4. budget: Budget range or hourly rate
-5. description: 1-2 sentence description
-6. matchScore: Acceptance probability percentage (40-95) based on how well the user's profile matches
-7. matchReason: Why this is a good match (1 sentence)
-8. skills: Array of 3-5 required skills
-9. urgency: "high" | "medium" | "low" - how urgent the posting is
-10. postedAgo: How recently posted (e.g., "2 hours ago", "1 day ago")
-11. applicants: Number of current applicants (realistic)
-12. applyUrl: A realistic URL to the platform's job search page
+${isElite ? `ELITE BONUS: Also include for each idea:
+- strategyTip: A drafting tip for a search of this kind
+- competitorAnalysis: State that live competition data is not available
+- bestTimeToApply: State that posting-time data is not available` : ''}
 
-${isElite ? `ELITE BONUS: Also include for each listing:
-- strategyTip: A personalized strategy tip for this specific application
-- competitorAnalysis: Brief insight about competition level
-- bestTimeToApply: When to submit for maximum visibility` : ''}
+Sort by matchScore descending.
 
-Sort by matchScore descending. Make listings diverse across platforms and skill requirements.
-
-CRITICAL: Return ONLY valid JSON array. No markdown, no code blocks.`;
+CRITICAL: Return ONLY valid JSON array. No markdown, no code blocks. Do not claim these ideas are current openings.`;
 
     const userPrompt = `USER PROFILE:
 - Skills: ${userSkills}
@@ -188,7 +182,7 @@ Generate ${listingCount} personalized job recommendations as a JSON array.`;
     }
 
     // Generate analysis report
-    const analysisPrompt = `Based on this proposal and job description, generate a detailed analysis report.
+    const analysisPrompt = `Based on this proposal and job description, generate an advisory document review. Do not invent verified market statistics. If you mention demand, rates, competition, or trends, describe them as unverified model estimates, not facts.
 
 PROPOSAL: ${proposal.slice(0, 1500)}
 JOB: ${jobDescription.slice(0, 1500)}
@@ -199,7 +193,7 @@ Return a JSON object with:
   "overallScore": number (0-100),
   "strengths": ["strength1", "strength2", "strength3"],
   "weaknesses": ["weakness1", "weakness2"],
-  "marketPosition": "description of where user stands in the market",
+  "marketPosition": "advisory comment on how the draft relates to the pasted job text, not a verified market ranking",
   "improvementAreas": [
     {"area": "name", "currentScore": number, "potentialScore": number, "tip": "how to improve"}
   ],
@@ -219,7 +213,7 @@ CRITICAL: Return ONLY valid JSON. No markdown.`;
     const analysisResponse = await fetchWithRetry({
       model: "gpt-4o-mini",
       messages: [
-        { role: "system", content: "You are a career analytics expert. Return only valid JSON." },
+        { role: "system", content: "You review application text. Do not invent verified salaries, demand figures, or hiring probabilities. Return only valid JSON." },
         { role: "user", content: analysisPrompt },
       ],
       temperature: 0.3,

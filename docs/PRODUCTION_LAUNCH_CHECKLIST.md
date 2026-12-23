@@ -133,7 +133,7 @@ Legend: PASS = executed and verified; FAIL = executed and failed; BLOCKED = need
 | Sandbox verified | NOT VERIFIED in this run | earlier Sandbox catalog and transaction checks exist; nothing was re-run here |
 | Vercel Production environment complete | BLOCKED | service-role key, `GUEST_QUOTA_SECRET`, `OWNER_EMAILS` and every Paddle value are missing (section 2) |
 | `npm run check:prod-env` against Production values | FAIL (expected, no Production values in this shell) | 5 of 28 checks passed locally; rerun with real values |
-| `npm run check:legal` | FAIL | `SELLER_PROFILE.businessAddress` and four `RETENTION_PROFILE` fields are empty in `src/config/legal.ts`: owner information required, not invented |
+| `npm run check:legal` | historical FAIL on the recorded run | The recorded run failed while `businessAddress` was empty. Retention fields were listed in that note; the checker itself requires seller fields, not retention periods. On 2026-12-23 the owner supplied the postal address. |
 | Paddle Live catalog (9 prices) and notification destination | BLOCKED | section 3 |
 | Paddle Live payment verified | NOT VERIFIED | no Live transaction was created |
 | Vercel Production deployment | NOT VERIFIED | not part of this task, gated by items above |

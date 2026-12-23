@@ -6,7 +6,7 @@
  * mark anyone, and there are no scores or rankings.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Loader2, Lock, Info, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ export default function SharePortal() {
   useHardLoadingTimeout(setLoading);
   const [title, setTitle] = useState('Document reports');
   const [locked, setLocked] = useState(false);
+  const throttledRef = useRef(false);
   const [input, setInput] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [documents, setDocuments] = useState<SharedDocument[]>([]);
@@ -40,8 +41,10 @@ export default function SharePortal() {
     if (!('link' in data)) {
       setTitle(data.title || 'Document reports');
       setLocked(true);
+      throttledRef.current = data.throttled === true;
       return false;
     }
+    throttledRef.current = false;
     setTitle(data.link.title || 'Document reports');
     setDocuments(data.documents);
     setLocked(false);
@@ -68,7 +71,7 @@ export default function SharePortal() {
     try {
       const opened = await openShare(shareCode, input);
       if (!opened) {
-        toast.error('Wrong passcode');
+        toast.error(throttledRef.current ? 'Too many attempts. Please try again later.' : 'Wrong passcode');
       }
     } catch (err) {
       toast.error((err as Error).message);

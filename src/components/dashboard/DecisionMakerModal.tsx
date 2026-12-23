@@ -26,18 +26,19 @@ export const DecisionMakerModal = ({ open, onOpenChange, result }: DecisionMaker
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <Users className="w-5 h-5 text-amber-500" />
-            Decision-Maker Analysis
+            Suggested contact roles
           </DialogTitle>
         </DialogHeader>
 
         {result ? (
           <ScrollArea className="max-h-[70vh] pr-4">
             <div className="space-y-6">
+              <p className="text-xs text-muted-foreground">These roles are estimates from the job text. They do not identify a named person and they are not a hiring decision.</p>
               {/* Primary Decision Maker */}
               <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/5 border border-amber-500/20 rounded-xl p-4">
                 <h3 className="font-semibold text-amber-500 mb-3 flex items-center gap-2">
                   <Target className="w-4 h-4" />
-                  Primary Decision Maker
+                  Likely reviewer role
                 </h3>
                 <div className="space-y-2">
                   <div className="flex justify-between">
@@ -84,7 +85,7 @@ export const DecisionMakerModal = ({ open, onOpenChange, result }: DecisionMaker
               <div>
                 <h3 className="font-semibold mb-3 flex items-center gap-2">
                   <Building className="w-4 h-4 text-primary" />
-                  Company Insights
+                  Notes from the job text
                 </h3>
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div className="p-3 bg-muted/30 rounded-lg">
@@ -131,7 +132,7 @@ export const DecisionMakerModal = ({ open, onOpenChange, result }: DecisionMaker
 
               {/* Outreach Strategy */}
               <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
-                <h3 className="font-semibold text-primary mb-2">Recommended Outreach Strategy</h3>
+                <h3 className="font-semibold text-primary mb-2">Suggested outreach draft</h3>
                 <p className="text-sm">{outreachStrategy}</p>
               </div>
             </div>

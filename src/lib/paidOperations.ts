@@ -36,6 +36,7 @@ export function isLegacyPaidEdgeFunction(name: unknown): boolean {
 
 export type PaidOperationCode =
   | 'auth'
+  | 'elite_required'
   | 'credits'
   | 'in_flight'
   | 'rate_limited'
@@ -64,6 +65,7 @@ export class PaidOperationError extends Error {
 
 export const PAID_OPERATION_MESSAGES = {
   auth: 'Please sign in again to continue.',
+  elite_required: 'The Multi-job proposal workspace is part of the Elite plan. You can still write single proposals on the Proposal screen.',
   credits: 'You do not have enough credits for this action.',
   in_flight: 'This request is already being processed. Please wait a moment before trying again.',
   rate_limited: 'Too many requests. Please wait a moment and try again.',
@@ -78,6 +80,7 @@ type ServerBody = { error?: unknown; message?: unknown; gate?: unknown } | null 
 
 function codeFor(status: number, serverError: string | null): PaidOperationCode {
   if (status === 0) return /timed out|timeout/i.test(serverError || '') && !/connection/i.test(serverError || '') ? 'timeout' : 'network';
+  if (status === 403 && serverError === 'elite_required') return 'elite_required';
   if (status === 401 || status === 403) return 'auth';
   if (status === 402) return 'credits';
   if (status === 409) return 'in_flight';

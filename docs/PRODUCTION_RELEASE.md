@@ -87,7 +87,7 @@ Supabase Edge Function secrets (Production project, Dashboard -> Edge Functions 
 2. Create the products and prices in **Live** exactly as in section 1 (USD, tax-inclusive/exclusive as the Sandbox prices were). Copy the 9 `pri_...` IDs. Standard Annual = $82.91.
 3. Developer tools -> Authentication: create a **Live API key** and a **Live client-side token**. API key permissions: transactions (read/write), subscriptions (read/write), customers (read), adjustments (read), notification settings none.
 4. Developer tools -> Notifications -> new destination, type webhook, URL **`https://sovereignapp.pro/api/billing/webhook`** (the apex, which serves the API directly; `www` redirects and Paddle does not follow redirects, so never use `www` here). Events: `transaction.paid`, `transaction.completed`, `transaction.payment_failed`, `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.trialing`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`, `subscription.canceled`, `adjustment.created`, `adjustment.updated`, `customer.created`, `customer.updated`. Copy the destination's secret into `PADDLE_WEBHOOK_SECRET`.
-5. Checkout settings -> Default payment link: `https://sovereignapp.pro/pricing` (the app opens any `?_ptxn=` transaction on every route; this dashboard setting is the only place the checkout and return host is chosen, the server sends no return URL). Approved domain: `sovereignapp.pro` (keep `www.sovereignapp.pro` approved too while it redirects).
+5. Checkout settings -> Default payment link: `https://sovereignapp.pro/pricing` (the app opens any `?_ptxn=` transaction on every route; this dashboard setting is the only place the checkout and return host is chosen, the server sends no return URL). Intended checkout host: `sovereignapp.pro` (`www.sovereignapp.pro` redirects to the apex). Current Paddle Live domain approval status is **Failed**. This runbook does not describe the domain as approved.
 6. Customer portal: enabled (the app calls `POST /api/billing/portal`).
 7. Do not copy Sandbox IDs. Run `npm run check:prod-env` before the deploy.
 
@@ -121,11 +121,11 @@ Dashboard settings to set (cannot be verified from the repo; **Production: not t
 | Contact page with support / legal / privacy email | `/contact` | Local OK: `kadiryagiz4411@gmail.com` |
 | Seller identity block (legal name, address, phone) on the legal pages | `LegalPage.tsx` | Name `Kadir Yağız` (individual) and phone `05510632744` set; address see below |
 | Checkout consent (terms + refund) before pay | checkout dialog, `checkout-consent-2026-12-20` | Local OK |
-| Seller postal address | `src/config/legal.ts` `businessAddress` | **Blocked: empty.** The pages render `[OWNER INPUT REQUIRED: ...]` publicly until it is filled. |
+| Seller postal address | `src/config/legal.ts` `businessAddress` | Owner-supplied: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Legal pages show it. |
 | Support hours | `supportHours` | Empty, but not rendered anywhere in the UI today (no placeholder shown) |
-| Data-retention periods | `RETENTION_PROFILE` (4 fields) | **Blocked: empty** - the owner must state the real periods |
+| Data-retention periods | `RETENTION_PROFILE` (4 fields) | Empty on purpose. Privacy states the verified current behavior. No period was invented. `npm run check:legal` does not require these fields. |
 
-Do not deploy to Production while any `OWNER INPUT REQUIRED` placeholder is visible: a reviewer will see it. `npm run check:legal` fails (exit 1) while any required field is empty; `missingOwnerInputs()` in `src/config/legal.ts` lists them in code.
+`npm run check:legal` requires the seller fields, including the postal address. Retention periods are optional overrides. Domain approval remains Failed until Paddle says otherwise.
 
 ## 7. What is in this release (working tree of `sovereign-ai-paddle-sandbox-preview`, nothing committed)
 
@@ -169,7 +169,7 @@ Not tested: anything against Production, Paddle Live, a real Production-clone da
 
 ## 11. Exact remaining manual actions (in order)
 
-1. Fill `businessAddress` and the four `RETENTION_PROFILE` periods in `src/config/legal.ts` with real, verifiable values (owner).
+1. `businessAddress` is filled with the owner-supplied postal address. Leave the four `RETENTION_PROFILE` periods empty until the owner states real periods; do not guess them.
 2. Decided: 7-day `past_due` grace; AppSumo holders preserved (S12). Still open: keep `$82.91` with "up to 25%" copy; review of any flagged AppSumo profile without a redeemed code (run `appsumo-inventory.sql`).
 3. Create Production-clone rehearsal; run `preflight.sql`, the bundle, `postcheck.sql`, smoke list, ledger concurrency test.
 4. Create Paddle Live products / prices / token / API key / webhook destination (section 3).

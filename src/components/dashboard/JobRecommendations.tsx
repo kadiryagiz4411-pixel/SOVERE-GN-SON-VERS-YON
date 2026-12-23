@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { resolveUpworkJobUrl, upworkSearchUrl } from '@/lib/upwork';
 import {
-  ExternalLink, Briefcase, Clock, Users, TrendingUp,
+  ExternalLink, Briefcase, Clock, TrendingUp,
   Loader2, RefreshCw, Star, Zap, Crown, ChevronDown, ChevronUp,
 } from 'lucide-react';
 
@@ -100,7 +100,7 @@ export const JobRecommendations = ({
         window.dispatchEvent(new Event('analysisReportUpdated'));
       }
 
-      toast.success(`${data.recommendations?.length || 0} job recommendations loaded!`);
+      toast.success(`${data.recommendations?.length || 0} illustrative search ideas loaded. They are not live job postings.`);
     } catch (err) {
       console.error('Recommendations error:', err);
       toast.error('Failed to load recommendations');
@@ -145,10 +145,10 @@ export const JobRecommendations = ({
         <div className="flex items-center gap-2">
           <Briefcase className={`w-5 h-5 ${isElite ? 'text-amber-500' : 'text-primary'}`} />
           <h3 className="font-semibold text-foreground">
-            {isElite ? '👑 Elite Job Matches' : '🎯 Recommended Jobs For You'}
+            {isElite ? 'Elite job-search ideas' : 'Job-search ideas'}
           </h3>
           <Badge variant="outline" className="text-[10px]">
-            {isElite ? '15 listings' : '6 listings'}
+            {isElite ? '15 ideas' : '6 ideas'}
           </Badge>
         </div>
         <Button
@@ -163,11 +163,15 @@ export const JobRecommendations = ({
         </Button>
       </div>
 
+      <p className="text-xs text-muted-foreground mb-4">
+        These are AI-generated search ideas, not live job postings. Companies, budgets, posting times, and applicant counts are not verified. Sovereign does not apply for you.
+      </p>
+
       {loading && !loaded ? (
         <div className="flex items-center justify-center py-12">
           <div className="text-center">
             <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">Finding best matches for your profile...</p>
+            <p className="text-sm text-muted-foreground">Preparing illustrative search ideas from your text...</p>
           </div>
         </div>
       ) : listings.length === 0 ? (
@@ -193,12 +197,7 @@ export const JobRecommendations = ({
                         <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${PLATFORM_COLORS[job.platform] || 'bg-muted text-muted-foreground'}`}>
                           {job.platform}
                         </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${URGENCY_STYLES[job.urgency] || URGENCY_STYLES.low}`}>
-                          {job.urgency === 'high' ? '🔥 Urgent' : job.urgency === 'medium' ? '⚡ Active' : '📋 Open'}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> {job.postedAgo}
-                        </span>
+                        <span className="text-[10px] text-muted-foreground">Illustrative idea, not a live posting</span>
                       </div>
                       <h4 className="text-sm font-semibold text-foreground truncate">{job.title}</h4>
                       <p className="text-xs text-muted-foreground mt-0.5">{job.company} • {job.budget}</p>
@@ -208,7 +207,7 @@ export const JobRecommendations = ({
                       <span className={`text-lg font-bold ${getScoreColor(job.matchScore)}`}>
                         {job.matchScore}%
                       </span>
-                      <span className="text-[9px] text-muted-foreground">match</span>
+                      <span className="text-[9px] text-muted-foreground">advisory</span>
                     </div>
                   </div>
 
@@ -220,9 +219,7 @@ export const JobRecommendations = ({
                         {skill}
                       </span>
                     ))}
-                    <span className="text-[10px] text-muted-foreground flex items-center gap-1 ml-auto">
-                      <Users className="w-3 h-3" /> {job.applicants} applicants
-                    </span>
+                    <span className="text-[10px] text-muted-foreground ml-auto">Applicant count not verified</span>
                   </div>
 
                   {/* Match reason */}
@@ -270,9 +267,9 @@ export const JobRecommendations = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <ExternalLink className="w-4 h-4" />
-                      Apply on {job.platform}
+                      Search {job.platform} for this title
                       <span className={`text-xs font-bold ${getScoreColor(job.matchScore)}`}>
-                        {job.matchScore}% match
+                        {job.matchScore}% advisory
                       </span>
                     </a>
                   </div>

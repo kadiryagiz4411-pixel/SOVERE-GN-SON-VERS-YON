@@ -6,11 +6,11 @@
  */
 import { Link } from 'react-router-dom';
 import { PRICING_TIERS, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE, formatMoney, pricingDisplayName } from '@/config/pricing';
-import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE } from '@/config/legal';
+import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 import { Header, Footer } from './StaticChrome';
 
 export const PRODUCT_DESCRIPTION =
-  'Sovereign is an AI-powered web application that helps job seekers and freelancers analyze job postings, improve their own CV or resume, check ATS compatibility, estimate how well a CV fits a job text, build a CV and export it as PDF or DOCX, and draft proposals and cover letters. Teams and agencies on the Enterprise / Agency plan can upload CVs they are authorized to process and get a neutral document report per file: what the document states and where it mentions each job requirement, with source excerpts. Sovereign does not score, rank, categorize or recommend people and does not make hiring decisions. Match estimates for your own CV are advisory only and no outcome (interview, offer, ATS result) is guaranteed.';
+  'Sovereign is software: an AI-powered web application that helps individuals prepare job applications and helps organizations analyze documents using structured evidence reports. It helps job seekers and freelancers analyze job postings, improve their own CV or resume, check ATS compatibility, estimate how well a CV fits a job text, build a CV and export it as PDF or DOCX, and draft proposals and cover letters. Teams and agencies on the Enterprise / Agency plan can upload CVs they are authorized to process and get a neutral document report per file: what the document states and where it mentions each job requirement, with source excerpts. Sovereign is not a recruitment agency and does not score, rank, categorize or recommend people or make hiring decisions. Match estimates for your own CV are advisory only and no outcome (interview, offer, ATS result) is guaranteed.';
 
 function Plans() {
   return (
@@ -38,7 +38,10 @@ function Plans() {
       <p>{CREDIT_RULES_NOTE}</p>
       <p>{CREDIT_TERMS_NOTE}</p>
       <p>
-        Subscription plans include a 14-day money-back guarantee; see the <Link to="/refund">Refund Policy</Link>. {MERCHANT_OF_RECORD_STATEMENT}
+        Subscription plans include a 14-day money-back guarantee; see the <Link to="/refund">Refund Policy</Link>. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
+      </p>
+      <p>
+        Enterprise / Agency pricing and product description: <a href="/enterprise-agency-pricing.pdf">download the informational PDF</a>. It is not a negotiated contract.
       </p>
     </section>
   );
@@ -66,7 +69,7 @@ export function StaticHome() {
         <ul>
           <li>Job-posting analysis: requirements, keywords and gaps compared with your own CV.</li>
           <li>CV optimization and ATS compatibility check for your own CV, with estimates that are advisory only.</li>
-          <li>CV builder with templates and PDF / DOCX export.</li>
+          <li>CV builder with PDF / DOCX export.</li>
           <li>Proposal and cover-letter drafts that you review and edit before you send anything.</li>
           <li>Enterprise / Agency: bulk upload of PDF / DOCX documents you are authorized to process, extraction of stated skills, experience, qualifications and employment history, and requirement-by-requirement evidence reports with source excerpts. The reports describe documents; they are not assessments of people.</li>
         </ul>
@@ -95,7 +98,7 @@ export function StaticFeatures() {
       <section aria-labelledby="applicant">
         <h2 id="applicant">For applicants and freelancers</h2>
         <ul>
-          <li>Acceptance estimate for your own CV against a job text: an estimate to help you improve your application, not an employer decision.</li>
+          <li>Advisory fit estimate for your own CV against a job text: an estimate to help you improve your application, not an employer decision and not a prediction that an employer will accept the application.</li>
           <li>Company- and role-specific tailoring of your CV and cover letter.</li>
           <li>Suggestions that show where an application can be improved. You review, edit and approve everything.</li>
           <li>Browser extension that fills in drafts only when you click.</li>

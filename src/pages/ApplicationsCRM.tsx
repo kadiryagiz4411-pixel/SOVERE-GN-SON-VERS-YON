@@ -8,7 +8,7 @@
  * Features:
  *  - Drag-friendly column cards (click to move between stages)
  *  - "Follow-up Reminder" on Won items (90-day re-engagement timer)
- *  - Weekly Job Match alerts panel with 1-click "Generate Proposal"
+ *  - Job search note: Sovereign does not fetch live weekly job matches
  *  - Persisted to localStorage (Supabase sync is a future phase)
  */
 
@@ -61,20 +61,9 @@ const COLUMNS: Array<{ id: KanbanColumn; label: string; icon: React.ElementType;
   { id: 'rejected',     label: 'Rejected',      icon: XCircle, color: 'border-red-500/30 bg-red-500/5',       accent: 'text-red-400' },
 ];
 
-// ─── Demo seed data ───────────────────────────────────────────────────────────
-
-const SEED_PROPOSALS: Proposal[] = [
-  { id: 'p1', title: 'React Dashboard Development', client: 'TechCorp GmbH', platform: 'Upwork', sentAt: new Date(Date.now() - 3 * 864e5).toISOString(), budget: '$2,500', column: 'sent' },
-  { id: 'p2', title: 'AI Chatbot Integration', client: 'RetailMax Ltd', platform: 'Fiverr', sentAt: new Date(Date.now() - 7 * 864e5).toISOString(), budget: '$1,800', column: 'interviewing' },
-  { id: 'p3', title: 'E-Commerce Backend API', client: 'StartupXYZ', platform: 'Upwork', sentAt: new Date(Date.now() - 14 * 864e5).toISOString(), budget: '$4,000', column: 'won', followUpDate: new Date(Date.now() + 90 * 864e5).toISOString() },
-  { id: 'p4', title: 'Mobile App Redesign', client: 'AppVenture Inc', platform: 'LinkedIn', sentAt: new Date(Date.now() - 10 * 864e5).toISOString(), budget: '$3,200', column: 'rejected' },
-];
-
-const SEED_JOB_ALERTS: JobAlert[] = [
-  { id: 'j1', title: 'Senior React Developer for SaaS Dashboard', platform: 'Upwork', budget: '$50–80/hr', match: 94, postedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },
-  { id: 'j2', title: 'Full-Stack Node.js + Next.js App', platform: 'Freelancer', budget: '$3,000 fixed', match: 87, postedAt: new Date(Date.now() - 5 * 3600e3).toISOString() },
-  { id: 'j3', title: 'AI Integration Engineer. OpenAI/LLMs', platform: 'Upwork', budget: '$60–100/hr', match: 81, postedAt: new Date(Date.now() - 12 * 3600e3).toISOString() },
-];
+// Empty until the user adds records. Sample clients and job alerts are not shown as real activity.
+const SEED_PROPOSALS: Proposal[] = [];
+const SEED_JOB_ALERTS: JobAlert[] = [];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -345,8 +334,9 @@ export default function ApplicationsCRM() {
     toast.success('Proposal added.');
   }, [proposals, updateProposals]);
 
-  const handleGenerate = useCallback((job: JobAlert) => {
-    navigate(`/batch-proposal?title=${encodeURIComponent(job.title)}&platform=${job.platform}`);
+  const handleGenerate = useCallback((_job: JobAlert) => {
+    // The B2B Batch Generator is closed. The working tool is the Multi-Job Proposal Engine.
+    navigate('/dashboard/proposals');
   }, [navigate]);
 
   const stats = useMemo(() => ({
@@ -372,7 +362,7 @@ export default function ApplicationsCRM() {
                 <Trophy className="w-5 h-5 text-amber-400" />
                 Proposals CRM
               </h1>
-              <p className="text-sm text-muted-foreground">Track, win, and re-engage clients</p>
+              <p className="text-sm text-muted-foreground">Track proposals you add yourself. Statuses are records you enter, not employer decisions predicted by Sovereign.</p>
             </div>
             {/* Quick stats */}
             <div className="flex items-center gap-4 text-sm flex-wrap">
@@ -388,7 +378,7 @@ export default function ApplicationsCRM() {
               </div>
               <div className="flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-muted-foreground">Win rate:</span>
+                <span className="text-muted-foreground">Marked won:</span>
                 <span className="font-semibold text-amber-400">{stats.winRate}%</span>
               </div>
               {stats.upcomingFollowUps > 0 && (
@@ -459,15 +449,12 @@ export default function ApplicationsCRM() {
             })}
           </div>
 
-          {/* ── Weekly Job Match Alerts ─────────────────────────────────────── */}
+          {/* ── Job search ─────────────────────────────────────────────────── */}
           <section>
             <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-5 h-5 text-primary" />
-                <h2 className="text-base font-semibold text-foreground">Weekly Job Match Alerts</h2>
-                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 text-[10px]">
-                  {jobAlerts.length} new matches
-                </Badge>
+                <h2 className="text-base font-semibold text-foreground">Job search</h2>
               </div>
               <a
                 href="https://www.upwork.com/nx/search/jobs"
@@ -480,23 +467,17 @@ export default function ApplicationsCRM() {
               </a>
             </div>
 
-            <div className="space-y-3">
-              {jobAlerts.map((job) => (
-                <JobAlertCard key={job.id} job={job} onGenerate={handleGenerate} />
-              ))}
-            </div>
-
-            <p className="text-xs text-muted-foreground mt-3 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />
-              Job matches refresh weekly based on your profile skills. Update your skills in{' '}
-              <button
-                type="button"
-                onClick={() => navigate('/profile')}
-                className="text-primary hover:underline"
-              >
-                Profile Settings
-              </button>.
-            </p>
+            {jobAlerts.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Sovereign does not fetch live job matches or weekly alerts. Open a job board yourself, then draft a proposal from a listing you choose.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {jobAlerts.map((job) => (
+                  <JobAlertCard key={job.id} job={job} onGenerate={handleGenerate} />
+                ))}
+              </div>
+            )}
           </section>
 
           {/* ── Follow-up Reminders ─────────────────────────────────────────── */}

@@ -92,8 +92,8 @@ function StreamStatus({
       {isStreaming && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
       <span>
         {isStreaming
-          ? `${done}${total ? ` / ${total}` : ''} ${noun} ${noun === 'documents' ? 'analyzed' : 'scored'}`
-          : `${done} ${noun} ${noun === 'documents' ? 'analyzed' : 'ranked'}`}
+          ? `${done}${total ? ` / ${total}` : ''} ${noun} ${noun === 'documents' ? 'analyzed' : 'compared'}`
+          : `${done} ${noun} ${noun === 'documents' ? 'analyzed' : 'compared'}`}
       </span>
     </div>
   );

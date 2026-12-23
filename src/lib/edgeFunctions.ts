@@ -51,7 +51,7 @@ export async function invokeEdgeJson<T>(
       }
 
       // Diagnostic — surfaces auth state and key availability in console.
-      console.log('[Auth Check]', { component: 'edgeFunctions', functionName: name, userId: sessionData.session?.user?.id, email: sessionData.session?.user?.email, hasSession: !!token });
+      console.log('[Auth Check]', { component: 'edgeFunctions', functionName: name, userId: sessionData.session?.user?.id, hasSession: !!token });
 
       // Forward BYOK first, then Vercel VITE_OPENAI_API_KEY, as customApiKey.
       const clientApiKey = resolveOpenAIKey();

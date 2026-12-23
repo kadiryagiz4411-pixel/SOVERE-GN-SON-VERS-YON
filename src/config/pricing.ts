@@ -37,9 +37,12 @@ export function formatCredits(n: number): string {
   return n.toLocaleString("en-US");
 }
 
-/** Honest credit rules, matching reset_monthly_credits_if_due. */
+/**
+ * Honest credit rules. What is charged comes from server/_lib/aiPolicy.ts (proposal, cv: 20 credits; every other operation
+ * is 0). The allocation rules match reset_monthly_credits_if_due.
+ */
 export const CREDIT_RULES_NOTE =
-  "Each AI action uses 20 credits. Credits are allocated every billing month. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, unused credits carry over, up to 2x the monthly allowance.";
+  "Credits pay for generation: writing a proposal or cover letter, generating a CV and optimizing a CV each use 20 credits. The first proposal and first CV of every account are free, and a generation that fails is not charged. Job match analysis, proposal refinement, follow-up drafts, interview practice and Enterprise / Agency document analysis do not use credits. Credits are allocated when the monthly credit cycle is processed. On monthly billing, unused credits expire at renewal and do not roll over. On annual billing, one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up. Pausing your account in the app stops generation that uses credits (and, for Enterprise / Agency, document analysis) and keeps your credits; it does not stop billing. To stop future charges, cancel your subscription in the billing portal.";
 
 /**
  * Usage-allowance disclosure required where access is credit-based (Paddle MSA 9.2 and
@@ -47,7 +50,7 @@ export const CREDIT_RULES_NOTE =
  * Mirrors Terms of Service section 5.
  */
 export const CREDIT_TERMS_NOTE =
-  "Credits are a usage allowance for Sovereign only: they have no cash value, cannot be redeemed for money or transferred, and are not sold separately. When credits run out, AI actions pause until your next allocation, an upgrade, or a Single Pass. You are never charged for usage beyond the plan or pass you bought.";
+  "Credits are a usage allowance for Sovereign only: they have no cash value, cannot be redeemed for money or transferred, and are not sold separately. When credits run out, generation pauses until your next allocation, an upgrade, or a Single Pass. You are never charged for usage beyond the plan or pass you bought.";
 
 /**
  * Tax and currency disclosure. The Paddle prices use tax mode "location": depending on where the
@@ -59,12 +62,13 @@ export const TAX_NOTE =
 
 /**
  * Names shown on the public pricing page (cards, buttons, "Includes all features from…" lines and the prerendered
- * page). Plan ids, entitlements, prices and Paddle Price IDs are unchanged; only the label differs.
+ * page). They are the same names as the Paddle products (Standard, Pro, Elite), so checkout, receipts and the pricing
+ * page agree. Plan ids, entitlements, prices and Paddle Price IDs are not touched by this map.
  */
 const PRICING_DISPLAY_NAME: Record<string, string> = {
-  standard: "Starter",
-  pro: "Professional",
-  elite: "Advanced",
+  standard: "Standard",
+  pro: "Pro",
+  elite: "Elite",
 };
 
 export function pricingDisplayName(tier: { id: string; name: string }): string {
@@ -130,10 +134,10 @@ export const PRICING_TIERS: PricingTier[] = [
     annualTotal: PLAN_PRICES_USD.standard.annual,
     discountPercentage: annualSavingsPercent('standard'),
     features: [
-      `${formatCredits(PLAN_MONTHLY_CREDITS.standard)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
-      "AI CV optimization and cover letter generation support",
-      "Access to standard resume templates",
-      "Basic compatibility matching analysis",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.standard)} credits per month (${CREDITS_PER_ACTION} credits per generation)`,
+      "AI CV optimization and cover letter or proposal generation",
+      "Job match analysis of your CV against a job description: no credits. This plan includes daily job-analysis access subject to service fair-use controls; availability may vary",
+      "CV builder with PDF and DOCX export",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -144,19 +148,17 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "pro",
     name: "Pro",
-    description: "Full application toolkit with premium templates.",
+    description: "More credits and no plan-based daily restriction on job match analysis.",
     priceMonthly: PLAN_PRICES_USD.pro.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.pro.annual),
     annualTotal: PLAN_PRICES_USD.pro.annual,
     discountPercentage: annualSavingsPercent('pro'),
-    badge: "Most Popular",
+    badge: "Pro",
     isPopular: true,
     features: [
-      "Includes all features from the Starter plan",
-      `${formatCredits(PLAN_MONTHLY_CREDITS.pro)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
-      "AI CV optimization and cover letter generation",
-      "Full access to premium resume templates",
-      "Multi language support (English, German, Turkish, Spanish, French)",
+      "Includes all features from the Standard plan",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.pro)} credits per month (${CREDITS_PER_ACTION} credits per generation)`,
+      "Job match analysis without the daily restriction of the Standard plan (no credits)",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -167,20 +169,17 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "elite",
     name: "Elite",
-    description: "Pitches, interviews, and multi file matching.",
+    description: "Pitches, interviews and multi job proposals.",
     priceMonthly: PLAN_PRICES_USD.elite.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.elite.annual),
     annualTotal: PLAN_PRICES_USD.elite.annual,
     discountPercentage: annualSavingsPercent('elite'),
     badge: "Strategy Mode",
     features: [
-      "Includes all features from the Professional plan",
-      `${formatCredits(PLAN_MONTHLY_CREDITS.elite)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
-      "Multi job proposal and cover letter engine",
-      "Interactive interview simulator",
-      "Single file multi resume evaluator",
-      "Single file multi resume and job description matching engine",
-      "Priority high speed execution queue",
+      "Includes all features from the Pro plan",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.elite)} credits per month (${CREDITS_PER_ACTION} credits per generation)`,
+      "Multi-job proposal workspace: compare job postings from one file with your profile and generate a proposal for the ones you choose (20 credits per proposal)",
+      "Interview practice simulator (built-in question templates and local feedback, no credits)",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -191,7 +190,7 @@ export const PRICING_TIERS: PricingTier[] = [
   {
     id: "enterprise",
     name: "Enterprise / Agency",
-    description: "AI CV intelligence and job requirements analysis for agencies and HR teams.",
+    description: "Team document evidence analysis for agencies and HR teams: a source-quoted report per CV you are authorized to process.",
     priceMonthly: PLAN_PRICES_USD.enterprise.monthly,
     priceAnnual: annualPerMonthUsd(PLAN_PRICES_CENTS.enterprise.annual),
     annualTotal: PLAN_PRICES_USD.enterprise.annual,
@@ -199,13 +198,15 @@ export const PRICING_TIERS: PricingTier[] = [
     badge: "Enterprise / HR Teams",
     isEnterprise: true,
     features: [
-      "Includes all features from the Advanced plan",
-      `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per AI action)`,
-      "Capacity to upload and analyze up to 3,000 resumes per month",
-      "Corporate command center and persistent memory bank",
+      "Includes all features from the Elite plan",
+      `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per generation) for the generation tools; document analysis does not use credits`,
+      "Bulk upload of up to 2,000 CV files per upload, one evidence report per document",
+      "One file containing several CVs (up to 50 documents per file), one evidence report per document",
+      "Command Center with activity history and a memory bank of notes you write",
       "Live client sharing link for read-only document reports",
-      "Corporate team workspace (1 manager and 5 human resources seats)",
+      "Team workspace. The seat limit is the limit stored for your organization and is shown there",
       "Per-document evidence reports against your job requirements",
+      "AI-assisted reading with source excerpts. No scoring, ranking or hiring decisions about people",
     ],
     checkoutUrls: {
       monthly: CHECKOUT_PLACEHOLDER,
@@ -326,11 +327,10 @@ export function isHighlightedFeature(text: string | undefined | null): boolean {
   return (
     /^includes all\b/i.test(text) ||
     /credits per month/i.test(text) ||
-    /priority high speed/i.test(text) ||
-    /corporate command center/i.test(text) ||
+    /command center/i.test(text) ||
     /corporate team workspace/i.test(text) ||
     /live client sharing/i.test(text) ||
-    /3,000 resumes/i.test(text)
+    /bulk upload of up to/i.test(text)
   );
 }
 

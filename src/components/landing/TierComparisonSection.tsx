@@ -19,7 +19,7 @@ export const TierComparisonSection = () => {
       features: [
         { name: t.tierComparison?.features?.basicDrafts ?? 'Basic application text generation', included: true },
         { name: t.tierComparison?.features?.genericSuggestions ?? 'Generic suggestions only', included: true },
-        { name: 'No acceptance probability', included: false },
+        { name: 'No fit estimate', included: false },
         { name: 'No tracking', included: false },
         { name: 'No strategy', included: false },
       ],
@@ -32,14 +32,14 @@ export const TierComparisonSection = () => {
       name: 'Pro',
       icon: Sparkles,
       price: PLAN_PRICES.pro.monthly.toString(),
-      description: t.tierComparison?.pro?.description ?? 'Know your acceptance chances',
+      description: t.tierComparison?.pro?.description ?? 'Advisory fit estimate and job comparison',
       color: 'primary',
-      badge: t.tierComparison?.pro?.badge ?? 'Most Popular',
-      tagline: 'DIAGNOSIS',
-      taglineDescription: 'Understand why you\'re getting ignored',
+      badge: t.tierComparison?.pro?.badge ?? 'Pro',
+      tagline: 'REVIEW',
+      taglineDescription: 'See where your application text can be improved',
       features: [
-        { name: 'Acceptance probability (%) score', included: true, highlight: true },
-        { name: 'Explanation of why it may fail/succeed', included: true, highlight: true },
+        { name: 'Advisory fit estimate (%) with explanation', included: true, highlight: true },
+        { name: 'Suggestions for improving the application text', included: true, highlight: true },
         { name: 'Job matching analysis', included: true, highlight: true },
         { name: 'Improvement suggestions', included: true, highlight: true },
         { name: 'Visual graph', included: false },
@@ -55,14 +55,14 @@ export const TierComparisonSection = () => {
       name: 'Elite',
       icon: Crown,
       price: PLAN_PRICES.elite.monthly.toString(),
-      description: t.tierComparison?.elite?.description ?? 'Full acceptance strategy',
+      description: t.tierComparison?.elite?.description ?? 'Multi-job proposals and interview practice',
       color: 'amber',
       badge: t.tierComparison?.elite?.badge ?? 'Strategy Mode',
       tagline: 'STRATEGY & EXECUTION',
-      taglineDescription: 'Get replies and results',
+      taglineDescription: 'Tools for preparing several applications',
       features: [
         { name: 'Everything in Pro +', included: true },
-        { name: 'Visual acceptance probability graph', included: true, highlight: true },
+        { name: 'Visual fit-estimate graph', included: true, highlight: true },
         { name: 'Strategic reasoning analysis', included: true, highlight: true },
         { name: 'Target platforms & companies list', included: true, highlight: true },
         { name: 'Ready-to-paste outreach messages', included: true, highlight: true },
@@ -88,7 +88,7 @@ export const TierComparisonSection = () => {
             </span>
           </div>
           <h2 className="text-3xl md:text-5xl font-bold text-foreground mb-4">
-            {t.tierComparison?.title ?? 'Choose Your Path to Getting Accepted'}
+            {t.tierComparison?.title ?? 'Choose the plan that matches the tools you need'}
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {t.tierComparison?.subtitle ?? 'From basic drafts to full acceptance strategy. Pick the tier that matches your goals.'}

@@ -55,7 +55,7 @@ export function computeMonsterScore(input: {
 
 export function monsterTweetUrl(score: number): string {
   const safe = Math.max(0, Math.min(99, Math.round(Number(score) || 0)));
-  const text = `Sovereign fit score: ${safe}/100. ${MONSTER_APP_URL} #Sovereign`;
+  const text = `Sovereign advisory fit estimate: ${safe}/100. Not an acceptance probability. ${MONSTER_APP_URL} #Sovereign`;
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
 }
 

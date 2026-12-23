@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check, ChevronDown, Ban, Users, TrendingUp } from 'lucide-react';
+import { Check, ChevronDown, Ban, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -96,7 +96,7 @@ export function OpportunityCard({
                 {item.urgency}
               </span>
               <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-white/5 text-slate-400">
-                <Users className="w-3 h-3 inline mr-0.5" /> {item.competition_level}
+                Advisory
               </span>
               {item.status === 'applied' ? <Badge className="bg-sky-500/20 text-sky-300 text-[10px]">Applied</Badge> : null}
               {item.status === 'approved' ? <Badge className="bg-emerald-500/20 text-emerald-300 text-[10px]">Approved</Badge> : null}

@@ -64,16 +64,6 @@ export const TrialOfferSection = () => {
   const [loading, setLoading] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   
-  // Set offer end date to 7 days from now (or a fixed date for campaign)
-  const [offerEndDate] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() + 3); // Offer ends in 3 days for urgency
-    date.setHours(23, 59, 59, 999);
-    return date;
-  });
-
-  const countdown = useCountdown(offerEndDate);
-
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -101,19 +91,19 @@ export const TrialOfferSection = () => {
 
   const content = {
     en: {
-      badge: 'Limited Time Offer',
-      title: '7 Days of Elite. Completely Free',
-      subtitle: 'Be one of the first 100 users to experience the full power of Sovereign Elite.',
-      countdownTitle: 'Offer Ends In',
+      badge: 'Elite trial',
+      title: '7 days of Elite for eligible accounts',
+      subtitle: 'A trial lets an eligible account try Elite drafting tools. No interview, job, or reply is guaranteed.',
+      countdownTitle: '',
       time: { days: 'Days', hours: 'Hours', minutes: 'Mins', seconds: 'Secs' },
-      urgency: 'spots filling fast',
-      spotsLeft: 'left',
-      usersClaimed: 'users claimed',
+      urgency: '',
+      spotsLeft: 'trial places remaining',
+      usersClaimed: 'trials claimed',
       features: [
-        'Decision-maker identification',
-        'Platform-ready outreach messages',
-        'Full application strategy',
-        'Visual acceptance charts',
+        'Suggested contact roles from the job text',
+        'Outreach message drafts',
+        'Application strategy notes',
+        'Advisory fit-estimate charts',
       ],
       cta: 'Claim Your Free Elite Trial',
       noCard: 'No credit card required',
@@ -149,7 +139,7 @@ export const TrialOfferSection = () => {
         'Entscheidungsträger-Identifikation',
         'Plattform-fertige Outreach-Nachrichten',
         'Vollständige Bewerbungsstrategie',
-        'Visuelle Akzeptanzdiagramme',
+        'Visuelle Fit-Diagramme',
       ],
       cta: 'Kostenlose Elite-Testversion',
       noCard: 'Keine Kreditkarte erforderlich',
@@ -203,26 +193,6 @@ export const TrialOfferSection = () => {
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {t.subtitle}
           </p>
-        </div>
-
-        {/* Animated Countdown Timer */}
-        <div className="mb-12">
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <Timer className="w-5 h-5 text-amber-500 animate-pulse" />
-            <span className="text-sm font-medium text-amber-500 uppercase tracking-wider">
-              {t.countdownTitle}
-            </span>
-          </div>
-          
-          <div className="flex items-center justify-center gap-3 md:gap-6">
-            <CountdownDigit value={countdown.days} label={t.time.days} />
-            <span className="text-2xl font-bold text-amber-500/50 mt-[-20px]">:</span>
-            <CountdownDigit value={countdown.hours} label={t.time.hours} />
-            <span className="text-2xl font-bold text-amber-500/50 mt-[-20px]">:</span>
-            <CountdownDigit value={countdown.minutes} label={t.time.minutes} />
-            <span className="text-2xl font-bold text-amber-500/50 mt-[-20px]">:</span>
-            <CountdownDigit value={countdown.seconds} label={t.time.seconds} />
-          </div>
         </div>
 
         {/* Progress bar with urgency */}

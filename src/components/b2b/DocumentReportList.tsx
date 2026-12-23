@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ChevronDown, ChevronRight, Download, FileText, FileSearch, Loader2, RefreshCw, Scale, Search,
+  ChevronDown, ChevronRight, Download, FileText, FileSearch, Loader2, RefreshCw, Scale, Search, Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,13 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { getDocumentReport, type DocumentRecord } from "@/services/b2bEvaluationEngine";
+import { canDeleteDocuments, deleteDocumentRecord, getDocumentReport, type DocumentRecord } from "@/services/b2bEvaluationEngine";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { DocumentDeletionError } from "@/services/b2b/documentDeletion";
+import { toast } from "sonner";
 import { searchReport } from "@/lib/b2b/evidenceReport";
 import { buildReportExportRows, EXPORT_HEADERS, exportReportsPDF, exportReportsToCSV } from "@/utils/b2bExport";
 import { downloadXlsx } from "@/lib/xlsxExport";
@@ -52,6 +58,59 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
   const [order, setOrder] = useState<OrderKey>("newest");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [canDelete, setCanDelete] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DocumentRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const organizationId = records[0]?.organization_id ?? null;
+
+  // Deleting is limited to the roles the database already allows. Anyone else does not see the button.
+  useEffect(() => {
+    let cancelled = false;
+    setCanDelete(false);
+    if (!organizationId) return;
+    void canDeleteDocuments(organizationId).then((ok) => { if (!cancelled) setCanDelete(ok); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [organizationId]);
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const outcome = await deleteDocumentRecord(deleteTarget);
+      // Only ids and outcome codes are logged: never names, e-mail addresses or document text.
+      void logComplianceEvent({
+        action: "delete_document",
+        resource_type: "document_report",
+        resource_id: deleteTarget.id,
+        metadata: outcome.status === "deleted"
+          ? { outcome: "deleted", original_file_removed: outcome.fileRemoved, file_already_missing: outcome.fileAlreadyMissing }
+          : { outcome: "not_found" },
+      });
+      if (outcome.status === "not_found") {
+        toast.info("This document was already deleted or is not available to you. The list was refreshed.");
+      } else if (outcome.fileSkipped) {
+        toast.warning("The report was deleted. Its file pointer was outside your organization's storage folder, so no file was touched. Contact support if a file remains.");
+      } else {
+        toast.success(outcome.fileRemoved ? "Document, original file and report deleted." : "Document report deleted.");
+      }
+      setDeleteTarget(null);
+      setOpenId(null);
+      onRefresh?.();
+    } catch (err) {
+      const code = err instanceof DocumentDeletionError ? err.code : "unknown";
+      void logComplianceEvent({
+        action: "delete_document_failed",
+        resource_type: "document_report",
+        resource_id: deleteTarget.id,
+        metadata: { error_code: code, original_file_removed: err instanceof DocumentDeletionError ? err.fileRemoved : false },
+      });
+      toast.error(err instanceof DocumentDeletionError ? err.message : "The document could not be deleted. Try again.");
+      // A half-finished deletion changed what the list should show.
+      if (err instanceof DocumentDeletionError && err.fileRemoved) onRefresh?.();
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const csvGate = useEntitlement("BATCH_EXPORT_CSV");
   const xaiGate = useEntitlement("XAI_COMPLIANCE_REPORTS");
@@ -247,6 +306,20 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
                         {(record.processing_status === "pending" || record.processing_status === "processing") && (
                           <p className="text-sm text-slate-400">The report is not ready yet.</p>
                         )}
+                        {canDelete && (record.processing_status === "completed" || record.processing_status === "failed") && (
+                          <div className="mt-4 border-t border-slate-800 pt-3">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setDeleteTarget(record)}
+                              className="gap-1.5 border-red-500/40 text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                              Delete document and report
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </li>
@@ -256,6 +329,28 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
           )}
         </div>
       </div>
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
+        <AlertDialogContent className="border-slate-700 bg-slate-900 text-slate-200">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this document and its report?</AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              This permanently deletes the original file stored for {deleteTarget?.candidate_name ?? "this document"} and
+              its document report. It cannot be undone. Copies you already exported or shared outside Sovereign are not affected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} className="border-slate-700 bg-slate-800 text-slate-300">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => { e.preventDefault(); void confirmDelete(); }}
+              className="bg-red-600 text-white hover:bg-red-500"
+            >
+              {deleting ? "Deleting..." : "Delete permanently"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <UpgradeModal open={csvGate.isUpgradeModalOpen} featureKey="BATCH_EXPORT_CSV" onClose={csvGate.closeModal} />
       <TierGate

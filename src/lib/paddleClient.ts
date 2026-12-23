@@ -86,9 +86,18 @@ export function checkoutOptions(transactionId: string, email?: string | null) {
   };
 }
 
+function liveCheckoutHostAllowed(): boolean {
+  const config = paddleClientConfig();
+  if (!config.ok || config.env !== 'production') return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro';
+}
+
 export async function openPaddleCheckout(opts: { transactionId?: string | null; email?: string | null }): Promise<boolean> {
   const transactionId = String(opts.transactionId || '').trim();
   if (!isPaddleTransactionId(transactionId)) return false;
+  if (!liveCheckoutHostAllowed()) return false;
   const pending = loadPaddle();
   if (!pending) return false;
   const paddle = await pending;
@@ -126,6 +135,7 @@ export async function previewPaddlePrice(priceId: string, countryCode?: string |
 export async function openPaddleCheckoutFromUrl(search: string): Promise<boolean> {
   const transactionId = transactionIdFromSearch(search);
   if (!transactionId) return false;
+  if (!liveCheckoutHostAllowed()) return false;
   const pending = loadPaddle();
   if (!pending) return false;
   const paddle = await pending;

@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    console.log(`[user-sync] event=${event} email=${email} tags=${JSON.stringify(tags || [])}`);
+    // No e-mail address in the provider logs.
+    console.log(`[user-sync] event=${event} tags=${JSON.stringify(tags || [])}`);
 
     const CONVERTKIT_API_KEY = Deno.env.get("CONVERTKIT_API_KEY");
     const CONVERTKIT_FORM_ID = Deno.env.get("CONVERTKIT_FORM_ID");
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    console.log(`[user-sync] Successfully synced ${email} for event ${event}`);
+    console.log(`[user-sync] Successfully synced a subscriber for event ${event}`);
     return new Response(
       JSON.stringify({ success: true, synced: true }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -36,8 +36,8 @@ export interface TierProfile {
 // ─── Feature gates ────────────────────────────────────────────────────────────
 
 /**
- * B2B Bulk Screening: 100-CV drag-and-drop uploader + ranked applicant table
- * + bulk rejection emailer.
+ * B2B document evidence analysis for an Enterprise / Agency organization.
+ * Reports describe documents. They do not rank, shortlist, or reject people.
  *
  * Requires: an Enterprise / B2B plan.
  */

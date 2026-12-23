@@ -250,7 +250,7 @@ export default function BatchProposal() {
     // Auth guard — re-confirm session is live before hitting the edge function.
     const { data: { session: liveSession } } = await supabase.auth.getSession();
     const effectiveBatchUser = user ?? liveSession?.user ?? null;
-    console.log('[Auth Check]', { component: 'BatchProposal.handleRun', userId: effectiveBatchUser?.id, email: effectiveBatchUser?.email, hasSession: !!liveSession });
+    console.log('[Auth Check]', { component: 'BatchProposal.handleRun', userId: effectiveBatchUser?.id, hasSession: !!liveSession });
     if (!effectiveBatchUser) {
       toast.error('Please sign in to continue.', {
         action: { label: 'Sign in', onClick: () => window.location.href = '/auth' },

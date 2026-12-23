@@ -1,269 +1,45 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Info, Loader2 } from "lucide-react";
 import { useHardLoadingTimeout } from "@/hooks/useHardLoadingTimeout";
-import {
-  Zap, TrendingDown, ShoppingCart, X, Check, Loader2,
-  History, ChevronRight, AlertTriangle, Info,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
-import {
-  CreditLedger, CreditTransaction,
-  fetchCreditBalance, fetchCreditTransactions,
-  getCreditStatusColor, getCreditStatusLabel, formatCredits,
-  estimateEvaluationsRemaining, CREDIT_COSTS,
-} from "@/services/b2b/creditSystem";
+import { fetchCreditBalance, formatCredits, type CreditLedger } from "@/services/b2b/creditSystem";
 
+/**
+ * Read-only view of the organization credit ledger. It is informational: no screen, endpoint or function deducts from
+ * this balance, so it shows no price per CV, no "analyses remaining" estimate and no low / depleted status.
+ * Subscription credits (20 per generation elsewhere in the product) are separate and are shown in the main dashboard.
+ */
 interface Props {
   orgId: string;
-  compact?: boolean;
 }
 
-export default function CreditMeter({ orgId, compact = false }: Props) {
+export default function CreditMeter({ orgId }: Props) {
   const [ledger, setLedger] = useState<CreditLedger | null>(null);
-  const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showPanel, setShowPanel] = useState(false);
   useHardLoadingTimeout(setIsLoading);
-  const [activeTab, setActiveTab] = useState<"packages" | "history">("packages");
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    setIsLoading(true);
+    fetchCreditBalance(orgId)
+      .then((l) => { if (!cancelled) setLedger(l); })
+      .catch((err) => console.error("Credit ledger load error:", err instanceof Error ? err.message : "error"))
+      .finally(() => { if (!cancelled) setIsLoading(false); });
+    return () => { cancelled = true; };
   }, [orgId]);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const bal = await fetchCreditBalance(orgId);
-      setLedger(bal);
-    } catch (err) {
-      console.error("CreditMeter load error:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loadHistory = async () => {
-    const txns = await fetchCreditTransactions(orgId, 30);
-    setTransactions(txns);
-  };
-
-  const balance = ledger?.credits_balance ?? 0;
-  const statusColor = getCreditStatusColor(balance);
-  const statusLabel = getCreditStatusLabel(balance);
-  const remaining = estimateEvaluationsRemaining(balance);
-
-  if (compact) {
-    return (
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => setShowPanel(true)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-violet-500/50 transition-all"
-        >
-          <Zap className={cn("w-3.5 h-3.5", isLoading ? "text-slate-500" : statusColor)} />
-          {isLoading
-            ? <span className="text-xs text-slate-500">...</span>
-            : (
-              <div className="flex items-center gap-1.5">
-                <span className={cn("text-sm font-bold font-mono", statusColor)}>
-                  {formatCredits(balance)}
-                </span>
-                <span className="text-xs text-slate-500">credits</span>
-                {balance <= 30 && <AlertTriangle className="w-3 h-3 text-amber-400" />}
-              </div>
-            )
-          }
-        </button>
-        {showPanel && (
-          <CreditPanel
-            orgId={orgId}
-            ledger={ledger}
-            transactions={transactions}
-            activeTab={activeTab}
-            onTabChange={t => { setActiveTab(t); if (t === "history") loadHistory(); }}
-            onClose={() => setShowPanel(false)}
-            onRefresh={loadData}
-          />
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Zap className="w-4 h-4 text-violet-400" />
-          <span className="text-sm font-semibold text-slate-300">AI Credits</span>
-        </div>
-        <Badge className={cn("text-xs border", balance <= 10 ? "bg-red-500/20 text-red-400 border-red-500/30" : balance <= 30 ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30")}>
-          {statusLabel}
-        </Badge>
-      </div>
-
+    <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-2">
+      <p className="text-sm font-semibold text-slate-300">Organization credit ledger</p>
       {isLoading ? (
-        <div className="h-8 flex items-center"><Loader2 className="w-4 h-4 animate-spin text-slate-500" /></div>
+        <Loader2 className="h-4 w-4 animate-spin text-slate-500" aria-label="Loading" />
       ) : (
-        <>
-          <div>
-            <span className={cn("text-3xl font-black font-mono", statusColor)}>{formatCredits(balance)}</span>
-            <span className="text-sm text-slate-500 ml-1.5">credits remaining</span>
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-slate-500">
-              <span>≈ {remaining} analyses left</span>
-              <span>{CREDIT_COSTS.cv_evaluation} credits per CV</span>
-            </div>
-            <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
-              <div
-                className={cn("h-full rounded-full transition-all",
-                  balance > 100 ? "bg-violet-500" : balance > 30 ? "bg-amber-500" : "bg-red-500"
-                )}
-                style={{ width: `${Math.min(100, (balance / Math.max(ledger?.credits_lifetime ?? 200, 200)) * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          <Button
-            size="sm"
-            onClick={() => setShowPanel(true)}
-            className="w-full bg-violet-600 hover:bg-violet-500 text-white gap-2"
-          >
-            <Info className="w-3.5 h-3.5" />
-            About credits
-          </Button>
-        </>
+        <p className="text-2xl font-mono font-bold text-slate-200">{formatCredits(ledger?.credits_balance ?? 0)}</p>
       )}
-
-      {showPanel && (
-        <CreditPanel
-          orgId={orgId}
-          ledger={ledger}
-          transactions={transactions}
-          activeTab={activeTab}
-          onTabChange={t => { setActiveTab(t); if (t === "history") loadHistory(); }}
-          onClose={() => setShowPanel(false)}
-          onRefresh={loadData}
-        />
-      )}
-    </div>
-  );
-}
-
-// ─── Credit Purchase Panel ────────────────────────────────────────────────
-
-function CreditPanel({
-  orgId, ledger, transactions, activeTab, onTabChange, onClose, onRefresh,
-}: {
-  orgId: string;
-  ledger: CreditLedger | null;
-  transactions: CreditTransaction[];
-  activeTab: "packages" | "history";
-  onTabChange: (t: "packages" | "history") => void;
-  onClose: () => void;
-  onRefresh: () => void;
-}) {
-  const balance = ledger?.credits_balance ?? 0;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-800">
-          <div>
-            <h3 className="text-base font-semibold text-slate-100 flex items-center gap-2">
-              <Zap className="w-4 h-4 text-violet-400" />
-              AI Credits
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Current balance: <span className={cn("font-bold", getCreditStatusColor(balance))}>{formatCredits(balance)}</span> credits
-            </p>
-          </div>
-          <button onClick={onClose} className="text-slate-500 hover:text-slate-300">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Credit costs info */}
-        <div className="px-5 pt-4 pb-0">
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-500/10 border border-violet-500/20 mb-4">
-            <Info className="w-4 h-4 text-violet-400 flex-shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-300 space-y-0.5">
-              <p><span className="text-violet-300 font-medium">{CREDIT_COSTS.cv_evaluation} credits</span> per CV analysis · searching your document library is free</p>
-              <p className="text-slate-500">Credits come with your plan. Monthly credits refresh each month; unused monthly credits do not carry over.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex border-b border-slate-800 px-5">
-          {(["packages", "history"] as const).map(t => (
-            <button
-              key={t}
-              onClick={() => onTabChange(t)}
-              className={cn(
-                "pb-2.5 pt-1 text-sm font-medium mr-6 border-b-2 transition-colors",
-                activeTab === t
-                  ? "border-violet-500 text-violet-400"
-                  : "border-transparent text-slate-500 hover:text-slate-300"
-              )}
-            >
-              {t === "packages" ? "About" : "History"}
-            </button>
-          ))}
-        </div>
-
-        {/* Tab content */}
-        <div className="p-5 max-h-80 overflow-y-auto">
-          {activeTab === "packages" ? (
-            <div className="space-y-2 text-sm text-slate-400">
-              <p>Credit top-ups are not sold separately. B2B credits are part of your Enterprise plan.</p>
-              <p>Need more credits? Contact support and we will help you choose a plan.</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {transactions.length === 0 ? (
-                <p className="text-center text-slate-500 text-sm py-6">No transactions yet.</p>
-              ) : (
-                transactions.map(txn => (
-                  <TransactionRow key={txn.id} txn={txn} />
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TransactionRow({ txn }: { txn: CreditTransaction }) {
-  const isCredit = txn.amount > 0;
-  const typeIcons: Record<string, React.ReactNode> = {
-    purchase: <ShoppingCart className="w-3.5 h-3.5 text-emerald-400" />,
-    evaluation: <Zap className="w-3.5 h-3.5 text-violet-400" />,
-    refund: <Check className="w-3.5 h-3.5 text-blue-400" />,
-    bonus: <Check className="w-3.5 h-3.5 text-amber-400" />,
-    expiry: <TrendingDown className="w-3.5 h-3.5 text-red-400" />,
-  };
-
-  return (
-    <div className="flex items-center gap-3 py-2 border-b border-slate-800 last:border-0">
-      <div className="w-7 h-7 rounded-full bg-slate-800 flex items-center justify-center flex-shrink-0">
-        {typeIcons[txn.transaction_type]}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-xs text-slate-300 truncate">{txn.description}</p>
-        <p className="text-xs text-slate-600">{new Date(txn.created_at).toLocaleDateString("en-GB")}</p>
-      </div>
-      <div className="text-right flex-shrink-0">
-        <p className={cn("text-sm font-bold font-mono", isCredit ? "text-emerald-400" : "text-red-400")}>
-          {isCredit ? "+" : ""}{txn.amount}
-        </p>
-        <p className="text-xs text-slate-600">{txn.balance_after} left</p>
-      </div>
+      <p className="flex items-start gap-1.5 text-xs text-slate-500">
+        <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+        Informational balance. Document analysis in the Agency workspace does not deduct from it and does not use your
+        subscription credits.
+      </p>
     </div>
   );
 }

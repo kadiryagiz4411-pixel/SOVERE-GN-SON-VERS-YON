@@ -85,7 +85,7 @@ export function RetentionValue({ field }: { field: keyof typeof RETENTION_PROFIL
   return <span>{configured || RETENTION_BEHAVIOR[field]}</span>;
 }
 
-/** Seller identity block shared by the Terms, Privacy and Contact pages. */
+/** Seller identity block shared by the Terms, Privacy, Refund and Contact pages. */
 export function SellerIdentityBlock() {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-4 sm:grid-cols-[13rem_1fr]">
@@ -96,7 +96,11 @@ export function SellerIdentityBlock() {
       <dt className="font-medium text-white">Seller legal name</dt>
       <dd><ConfigValue value={SELLER_PROFILE.legalName} label="full legal name of the individual seller, as on government ID" /></dd>
       <dt className="font-medium text-white">Seller address</dt>
-      <dd><ConfigValue value={SELLER_PROFILE.businessAddress} label="postal address of the individual seller" /></dd>
+      <dd>
+        {SELLER_PROFILE.businessAddress.trim()
+          ? SELLER_PROFILE.businessAddress
+          : 'A postal address is not published. Contact the seller at the support email below.'}
+      </dd>
       <dt className="font-medium text-white">Support email</dt>
       <dd>
         <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>

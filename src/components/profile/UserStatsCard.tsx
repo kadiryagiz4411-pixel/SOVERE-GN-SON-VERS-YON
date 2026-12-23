@@ -110,13 +110,13 @@ export const UserStatsCard = ({ userId, fullName, plan, avatarUrl, skills }: Use
     level: 'Seviye', proposals: 'Teklifler', sent: 'Gönderilen', accepted: 'Kabul Edilen',
     share: 'Profili Paylaş', copied: 'Kopyalandı!', stats: 'İstatistiklerin & Seviyen',
     bestUser: 'En İyi Kullanıcı', badges: 'Kazanılan Rozetler', nextLevel: 'Sonraki Seviye',
-    moreNeeded: 'kaldı', acceptanceRate: 'Kabul Oranı', memberSince: 'Üyelik Süresi',
+    moreNeeded: 'kaldı', acceptanceRate: 'İşaretlediğiniz kabul edilen teklifler', memberSince: 'Üyelik Süresi',
     months: 'ay', since: 'tarihinden beri',
   } : {
     level: 'Level', proposals: 'Proposals', sent: 'Sent', accepted: 'Accepted',
     share: 'Share Profile', copied: 'Copied!', stats: 'Your Stats & Level',
     bestUser: 'Top Performer', badges: 'Badges Earned', nextLevel: 'Next Level',
-    moreNeeded: 'more to go', acceptanceRate: 'Acceptance Rate', memberSince: 'Member Since',
+    moreNeeded: 'more to go', acceptanceRate: 'Proposals you marked accepted', memberSince: 'Member Since',
     months: 'months', since: 'since',
   };
 

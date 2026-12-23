@@ -49,14 +49,9 @@ export const FreelanceScoreDisplay = ({ score, competitiveScore, plan, onUpgrade
   return (
     <div className="rounded-xl border border-border bg-card p-5">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-foreground">Proposal Acceptance Score</h3>
+        <h3 className="text-sm font-semibold text-foreground">Advisory fit estimate</h3>
         <div className="flex items-center gap-1.5">
-          {competitiveScore && (
-            <Badge variant="outline" className="text-[10px]">
-              {competitiveScore.competitionLevel}
-            </Badge>
-          )}
-          <span className="text-xs text-muted-foreground">{percentile}</span>
+          <span className="text-xs text-muted-foreground">Advisory</span>
         </div>
       </div>
 
@@ -152,8 +147,7 @@ export const FreelanceScoreDisplay = ({ score, competitiveScore, plan, onUpgrade
             </p>
           </div>
           <p className="text-xs text-muted-foreground mt-2">
-            🏆 Percentile: <strong className="text-foreground">{competitiveScore.percentile}</strong> ·
-            📊 <strong className="text-foreground">{competitiveScore.competitionLevel}</strong>
+            Advisory fit estimate only. It is not a percentile against other applicants.
           </p>
         </div>
       )}

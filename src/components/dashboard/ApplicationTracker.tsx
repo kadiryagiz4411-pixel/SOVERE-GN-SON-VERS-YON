@@ -84,24 +84,7 @@ export const ApplicationTracker = ({ currentPlan, userId, onScoreIncrease }: App
   const isElite = isElitePlan(currentPlan);
   const { language } = useLanguage();
 
-  const [applications, setApplications] = useState<TrackedApplication[]>([
-    {
-      id: '1',
-      jobTitle: 'Senior React Developer',
-      company: 'TechCorp Inc',
-      status: 'pending',
-      acceptanceScore: 72,
-      createdAt: new Date(Date.now() - 86400000 * 2),
-    },
-    {
-      id: '2',
-      jobTitle: 'Full Stack Engineer',
-      company: 'StartupXYZ',
-      status: 'viewed',
-      acceptanceScore: 85,
-      createdAt: new Date(Date.now() - 86400000),
-    },
-  ]);
+  const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [isExpanded, setIsExpanded] = useState(true);
   const [celebrationApp, setCelebrationApp] = useState<TrackedApplication | null>(null);
 
@@ -227,10 +210,10 @@ export const ApplicationTracker = ({ currentPlan, userId, onScoreIncrease }: App
                                   style={{ width: `${app.acceptanceScore}%` }}
                                 />
                               </div>
-                              <span className="text-xs font-medium text-amber-500 shrink-0">{app.acceptanceScore}%</span>
+                              <span className="text-xs font-medium text-amber-500 shrink-0">{app.acceptanceScore}% advisory</span>
                             </div>
                           ) : (
-                            <span className="text-xs font-medium text-primary">{app.acceptanceScore}% match</span>
+                            <span className="text-xs font-medium text-primary">{app.acceptanceScore}% advisory fit estimate</span>
                           )}
                         </div>
                       )}

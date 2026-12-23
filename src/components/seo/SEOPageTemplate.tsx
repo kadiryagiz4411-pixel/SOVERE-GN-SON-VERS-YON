@@ -25,10 +25,10 @@ const difficultyColor = (score: number) => {
 };
 
 const difficultyLabel = (score: number) => {
-  if (score >= 90) return 'Extremely Competitive';
-  if (score >= 75) return 'Very Competitive';
-  if (score >= 60) return 'Competitive';
-  return 'Moderately Competitive';
+  if (score >= 90) return 'Higher sample difficulty';
+  if (score >= 75) return 'Elevated sample difficulty';
+  if (score >= 60) return 'Moderate sample difficulty';
+  return 'Lower sample difficulty';
 };
 
 export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) => {
@@ -45,7 +45,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
           headline: `Tailor Your Application for ${company?.name}`,
           subheadline: `Sovereign helps you compare your own CV with the job posting, spot missing keywords and draft a tailored application that you review yourself. It has no access to ${company?.name}'s hiring data and cannot predict their decision.`,
           cta: `Analyze My ${company?.name} Application`,
-          keywords: `get hired at ${company?.name}, ${company?.name} job application tips, ${company?.name} hiring process, ${company?.name} interview, ${company?.name} resume`,
+          keywords: `${company?.name} job application tips, ${company?.name} application preparation, ${company?.name} interview preparation, ${company?.name} resume`,
         };
       case 'resume-for':
         return {
@@ -61,11 +61,11 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         return {
           title: `ATS Compatibility Check for ${role?.name} Resumes`,
           metaTitle: `ATS Resume Checker for ${role?.name} | Sovereign`,
-          metaDescription: `${role?.name} applications face intense ATS screening. Sovereign's AI scans your resume for the exact keywords hiring managers look for, scores your ATS compatibility, and tells you what to fix.`,
+          metaDescription: `Compare your own ${role?.name} resume with a job text. Sovereign shows an advisory ATS compatibility estimate and suggests what you may want to review. No employer outcome is guaranteed.`,
           headline: `Check How Your ${role?.name} Resume Reads to an ATS`,
           subheadline: `Sovereign's ATS compatibility check compares your resume with a job text and suggests specific improvements for the ${role?.name} role. The score is an advisory estimate, not a prediction of any employer's decision.`,
           cta: 'Check My ATS Score Now',
-          keywords: `ATS resume checker ${role?.name}, ATS optimization ${role?.name}, resume scanner, ATS keywords ${role?.name}, beat applicant tracking system`,
+          keywords: `ATS resume checker ${role?.name}, ATS optimization ${role?.name}, resume scanner, ATS keywords ${role?.name}`,
         };
       case 'how-to-get':
         return {
@@ -81,9 +81,9 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         return {
           title: `Best Resume for ${role?.name} in 2025 — AI-Optimized Template`,
           metaTitle: `Best ${role?.name} Resume 2025 | Sovereign`,
-          metaDescription: `The best ${role?.name} resume in 2025 uses AI optimization, proper keyword density, and ATS compatibility. Sovereign generates and scores your resume in seconds.`,
-          headline: `The Best ${role?.name} Resume Gets More Than 1 Interview`,
-          subheadline: `Most ${role?.name} resumes fail because they miss the right keywords or aren't structured for ATS systems. Sovereign fixes both problems with one AI analysis.`,
+          metaDescription: `Draft and review a ${role?.name} resume with Sovereign. Keyword and structure suggestions are advisory. No interview outcome is guaranteed.`,
+          headline: `Prepare a ${role?.name} resume you can review`,
+          subheadline: `Sovereign can suggest keywords and structure for a ${role?.name} resume. You review the draft. The suggestions are not a promise of an interview.`,
           cta: 'Generate My Best Resume',
           keywords: `best ${role?.name} resume, ${role?.name} resume template 2025, ${role?.name} resume examples, ${role?.name} resume format`,
         };
@@ -116,7 +116,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         mainEntity: [
           {
             '@type': 'Question',
-            name: company ? `How competitive is it to get hired at ${company.name}?` : `How competitive is a ${role?.name} role?`,
+            name: company ? `Does Sovereign know how competitive ${company.name} hiring is?` : `Does Sovereign publish competitiveness statistics for a ${role?.name} role?`,
             acceptedAnswer: {
               '@type': 'Answer',
               text: company
@@ -183,14 +183,14 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               {/* Score Demo Mock */}
               <div className="bg-card border border-border rounded-2xl p-6 mb-8 max-w-lg mx-auto text-left shadow-lg">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-medium text-muted-foreground">Acceptance Probability Score</span>
+                  <span className="text-sm font-medium text-muted-foreground">Advisory fit estimate</span>
                   <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">Live Preview</Badge>
                 </div>
                 <div className="flex items-center gap-4 mb-4">
                   <div className="text-5xl font-bold text-primary">62%</div>
                   <div>
-                    <div className="text-sm font-medium text-foreground">Top 38%</div>
-                    <div className="text-xs text-muted-foreground">Before optimization</div>
+                    <div className="text-sm font-medium text-foreground">Sample overlap</div>
+                    <div className="text-xs text-muted-foreground">Illustration only. Not a percentile.</div>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -215,7 +215,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 </div>
                 <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    ⚡ <strong>3 optimizations</strong> could push you to <strong>Top 12%</strong>
+                    This sample is an advisory estimate for illustration. It is not a ranking against other applicants.
                   </p>
                 </div>
               </div>
@@ -252,7 +252,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 Critical Keywords for {role.name}
               </h2>
               <p className="text-muted-foreground mb-6">
-                These keywords are scanned by ATS systems hiring for this role. Missing them = automatic filtering.
+                These are common keywords for this role. Employers use their own systems, and missing a keyword is not an automatic rejection.
               </p>
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="bg-card border border-border rounded-xl p-5">
@@ -297,14 +297,14 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               {[
                 {
                   icon: BarChart3,
-                  title: 'Acceptance Score',
-                  desc: 'Real probability score based on keyword match, experience alignment, ATS compatibility, and role difficulty — not randomized.',
+                  title: 'Advisory fit estimate',
+                  desc: 'An advisory estimate from keyword match, experience alignment, ATS compatibility and role factors. It is not a probability of being hired.',
                   tier: 'Free',
                 },
                 {
                   icon: Zap,
                   title: 'Keyword Gap Analysis',
-                  desc: 'Exact keywords missing from your application that ATS systems are filtering for. See your gap vs. top applicants.',
+                  desc: 'Keywords from the job text that are not in your own CV. This is a document comparison, not a ranking against other applicants.',
                   tier: 'Pro',
                 },
                 {
@@ -423,7 +423,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                         className="bg-card border border-border rounded-lg p-3 text-sm font-medium text-foreground hover:border-primary/50 hover:bg-primary/5 transition-all"
                       >
                         {r.name}
-                        <div className="text-xs text-muted-foreground mt-0.5">Difficulty: {r.difficulty_index}/100</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">Compare your CV with this role</div>
                       </Link>
                     ))}
                   </div>
@@ -456,7 +456,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
           <div className="container mx-auto px-4 text-center max-w-2xl">
             <Crown className="w-10 h-10 text-amber-500 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-foreground mb-3">
-              Your Acceptance Score Is Waiting
+              Compare your CV with a job posting
             </h2>
             <p className="text-muted-foreground mb-6">
               Use Sovereign to compare your CV with a job posting and draft a tailored application.
@@ -472,7 +472,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               </Button>
             </div>
             <div className="flex items-center justify-center gap-6 mt-6 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />Free acceptance score</span>
+              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />Advisory fit estimate</span>
               <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />No credit card</span>
               <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />30-second analysis</span>
             </div>

@@ -44,7 +44,8 @@ Deno.serve(async (req) => {
     if (rateLimited(`email-webhook:email:${email}`, 3, 60 * 60_000)) return tooManyRequests();
 
     // Log the event for internal analytics
-    console.log(`[email-webhook] event=${event} email=${email} tag=${tag || ""} source=${source || ""}`);
+    // No e-mail address in the provider logs.
+    console.log(`[email-webhook] event=${event} tag=${tag || ""} source=${source || ""}`);
 
     // ============================================================
     // PROVIDER INTEGRATION POINT

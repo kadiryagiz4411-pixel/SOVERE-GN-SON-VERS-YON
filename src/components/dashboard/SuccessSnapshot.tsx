@@ -36,7 +36,7 @@ export const SuccessSnapshot = ({
 }: SuccessSnapshotProps) => {
   const [copied, setCopied] = useState(false);
   
-  const shareMessage = `I was getting ignored. Then Sovereign helped me optimize my applications.\n\nBefore: ${beforeScore}% acceptance rate\nAfter: ${afterScore}% acceptance rate\n\n📈 ${afterScore - beforeScore}% improvement\n\nCheck it out: https://sovereignapp.pro`;
+  const shareMessage = `I used Sovereign to review my own application text.\n\nBefore: ${beforeScore}% advisory fit estimate\nAfter: ${afterScore}% advisory fit estimate\n\nThis is a document estimate, not an acceptance rate.\n\nhttps://sovereignapp.pro`;
   
   const shareUrl = 'https://sovereignapp.pro';
   
@@ -48,7 +48,7 @@ export const SuccessSnapshot = ({
   };
   
   const handleTwitterShare = () => {
-    const tweetText = encodeURIComponent(`I was getting ignored. Sovereign fixed my applications.\n\n📊 ${beforeScore}% → ${afterScore}% acceptance rate\n\nStop writing generic proposals. Start getting accepted.\n\n`);
+    const tweetText = encodeURIComponent(`I used Sovereign to review my application text.\n\nAdvisory fit estimate: ${beforeScore}% → ${afterScore}%\nThis is not an acceptance rate.\n\n`);
     window.open(`https://twitter.com/intent/tweet?text=${tweetText}&url=${encodeURIComponent(shareUrl)}`, '_blank');
   };
   
@@ -57,7 +57,7 @@ export const SuccessSnapshot = ({
   };
   
   const handleRedditShare = () => {
-    const title = encodeURIComponent(`Went from ${beforeScore}% to ${afterScore}% acceptance rate on my job applications`);
+    const title = encodeURIComponent(`Advisory fit estimate changed from ${beforeScore}% to ${afterScore}%`);
     window.open(`https://www.reddit.com/submit?url=${encodeURIComponent(shareUrl)}&title=${title}`, '_blank');
   };
 
@@ -91,7 +91,7 @@ export const SuccessSnapshot = ({
           <div className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-card to-amber-500/5 p-5">
             {/* Quote */}
             <p className="text-foreground font-medium text-center mb-4">
-              "I was getting ignored. Sovereign fixed my applications."
+              "Advisory fit estimate for my own application text. Not an acceptance rate."
             </p>
             
             {/* Stats */}

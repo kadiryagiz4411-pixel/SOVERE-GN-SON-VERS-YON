@@ -7,8 +7,8 @@ export const FeaturesSection = ({ showHeader = true }: { showHeader?: boolean })
   const features = [
     {
       icon: BarChart3,
-      title: t.features.acceptanceProbability?.title || 'Acceptance Probability',
-      description: t.features.acceptanceProbability?.description || 'Know your chances before you apply. Get a clear percentage score with explanations.',
+      title: t.features.acceptanceProbability?.title || 'Fit estimate',
+      description: t.features.acceptanceProbability?.description || 'See an advisory fit estimate with explanations. It is not a prediction of an employer decision.',
     },
     {
       icon: Building2,
@@ -18,7 +18,7 @@ export const FeaturesSection = ({ showHeader = true }: { showHeader?: boolean })
     {
       icon: Target,
       title: t.features.strategicInsights?.title || 'Strategic Insights',
-      description: t.features.strategicInsights?.description || 'Understand exactly why applications succeed or fail, with actionable improvements.',
+      description: t.features.strategicInsights?.description || 'See which parts of your application text can be improved. Results vary and are not guaranteed.',
     },
     {
       icon: ShieldCheck,

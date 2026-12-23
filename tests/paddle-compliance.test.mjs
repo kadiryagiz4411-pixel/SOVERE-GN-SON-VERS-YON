@@ -120,12 +120,13 @@ describe('legal pages', () => {
   test('seller identity uses owner-confirmed values and placeholders for unconfirmed data', () => {
     const legal = read('src/config/legal.ts');
     assert.match(legal, /legalName: 'Kadir Yağız'/);
-    assert.match(legal, /businessAddress: ''/);
+    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
     assert.match(legal, /supportPhone: '05510632744'/);
     assert.match(legal, /contactEmail: 'kadiryagiz4411@gmail\.com'/);
     assert.match(read('src/pages/Terms.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Contact.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Privacy.tsx'), /SellerIdentityBlock/);
+    assert.match(read('src/pages/Refund.tsx'), /SellerIdentityBlock/);
   });
 
   test('individual seller configuration keeps Sovereign as brand and never invents identity', () => {
@@ -133,7 +134,7 @@ describe('legal pages', () => {
     assert.match(legal, /brandName: 'Sovereign'/);
     assert.match(legal, /sellerType: 'individual'/);
     assert.match(legal, /legalName: 'Kadir Yağız'/);
-    assert.match(legal, /businessAddress: ''/);
+    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
     // The individual seller must not be presented as a registered company.
     assert.equal(/\b(Ltd|LLC|Inc\.?|GmbH|A\.Ş\.|Limited)\b/.test(legal), false);
     assert.equal(/Comstar/i.test(legal), false);
