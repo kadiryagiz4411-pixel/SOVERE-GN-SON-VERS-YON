@@ -78,7 +78,7 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": "24.x"
   },
   "overrides": {
     "vite": "$vite"

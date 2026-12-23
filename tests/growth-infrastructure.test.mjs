@@ -21,7 +21,7 @@ const { validateGrowthEvent, conversionRate } = await import('../src/lib/growth/
 const { decideAttribution, rewardGrantDecision, normalizeInviteCode } = await import('../src/lib/growth/invite.ts');
 const { lifecycleDeliveryDecision, renderLifecycleEmail } = await import('../src/lib/growth/emailLifecycle.ts');
 const { makePublicShareId, makeInviteCode } = await import('../server/growth/_lib/ids.ts');
-const { __resetGrowthMemory } = await import('../server/growth/_lib/store.ts');
+const { __resetGrowthMemory, getShareById } = await import('../server/growth/_lib/store.ts');
 const { __setGrowthAuth, default: growthApi } = await import('../server/growth/router.ts');
 const { __resetRateLimits } = await import('../server/_lib/rateLimit.ts');
 const { default: affiliateTrack } = await import('../server/affiliate/track.ts');
@@ -82,6 +82,47 @@ describe('share sanitizer', () => {
     assert.equal('cvText' in payload, false);
   });
 
+  test('removes a full UUID before phone redaction can leave a fragment', () => {
+    const uuid = '123e4567-e89b-42d3-a456-426614174000';
+    const payload = sanitizeSharePayload({
+      summary: `Account id ${uuid}`,
+      includeExcerpt: true,
+      excerpt: `Reference ${uuid}`,
+    });
+    assert.equal(payload.summary.includes(uuid), false);
+    assert.equal((payload.excerpt || '').includes(uuid), false);
+    assert.equal(payload.summary.includes('123e4567'), false);
+    assert.equal((payload.excerpt || '').includes('123e4567'), false);
+  });
+
+  test('removes mixed UUID and phone content and punctuation-adjacent identifiers', () => {
+    const uuid = '123e4567-e89b-42d3-a456-426614174000';
+    const payload = sanitizeSharePayload({
+      advisoryLabel: 'Advisory document comparison',
+      summary: `Call +90 555 111 2233 about (${uuid}), then keep the policy review.`,
+      matched: [`id_${uuid}`, 'policy review'],
+      missing: [`[${uuid}]`],
+      includeExcerpt: true,
+      excerpt: `Owner ${uuid}; phone +1 415 555 0199; email private.person@example.com.`,
+      ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      draftId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      cvText: 'RAW CV TEXT MUST NOT LEAK',
+    });
+    const blob = JSON.stringify(payload);
+    assert.equal(blob.includes(uuid), false);
+    assert.equal(blob.includes('123e4567'), false);
+    assert.equal(blob.includes('555 111'), false);
+    assert.equal(blob.includes('415 555'), false);
+    assert.equal(blob.includes('private.person@example.com'), false);
+    assert.equal(blob.includes('RAW CV TEXT'), false);
+    assert.equal(blob.includes('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), false);
+    assert.equal(payload.summary.includes('policy review'), true);
+    assert.deepEqual(payload.matched, ['id_[removed]', 'policy review']);
+    assert.equal('ownerId' in payload, false);
+    assert.equal('draftId' in payload, false);
+    assert.equal('cvText' in payload, false);
+  });
+
   test('public ids are unguessable and short ids are rejected', () => {
     const id = makePublicShareId();
     assert.equal(isPublicShareId(id), true);
@@ -138,6 +179,95 @@ describe('shareable reports', () => {
     assert.equal(revoked.status, 200);
     const closed = await call(`/api/growth/reports/public?id=${pub.publicId}`);
     assert.equal(closed.status, 404);
+  });
+
+  test('public, rewrite and owner-list responses stay sanitized and omit owner and draft ids', async () => {
+    const uuid = '123e4567-e89b-42d3-a456-426614174000';
+    const created = await call('/api/growth/reports', {
+      method: 'POST',
+      token: OWNER,
+      body: {
+        summary: `Keep the policy review. Contact person@example.com or +90 555 111 2233. Ref (${uuid}).`,
+        includeExcerpt: true,
+        excerpt: `Account ${uuid}`,
+        cvText: 'RAW CV TEXT MUST NOT LEAK',
+        expiresInDays: 7,
+      },
+    });
+    assert.equal(created.status, 200);
+    const draft = await created.json();
+    const published = await call('/api/growth/reports/publish', {
+      method: 'POST',
+      token: OWNER,
+      body: { draftId: draft.draftId, confirm: true },
+    });
+    const pub = await published.json();
+    const open = await call(`/api/growth/reports/public?id=${pub.publicId}`);
+    const view = await open.json();
+    const rewritten = await apiIndex.GET(new Request(`https://sovereignapp.pro/api?__route=growth/reports/public&id=${pub.publicId}`));
+    const rewrittenView = await rewritten.json();
+    const mine = await call('/api/growth/reports/mine', { token: OWNER });
+    const mineBody = await mine.json();
+    for (const blob of [JSON.stringify(view), JSON.stringify(rewrittenView), JSON.stringify(mineBody.reports?.[0]?.preview)]) {
+      assert.equal(blob.includes('person@example.com'), false);
+      assert.equal(blob.includes(uuid), false);
+      assert.equal(blob.includes('123e4567'), false);
+      assert.equal(blob.includes('RAW CV TEXT'), false);
+      assert.equal(blob.includes(OWNER), false);
+      assert.equal(blob.includes(draft.draftId), false);
+      assert.equal(blob.includes('policy review'), true);
+    }
+    assert.equal(view.report.ownerId, undefined);
+    assert.equal(view.report.id, undefined);
+  });
+
+  test('expired published reports are inaccessible', async () => {
+    const created = await call('/api/growth/reports', {
+      method: 'POST',
+      token: OWNER,
+      body: { summary: 'Expiring comparison summary.', expiresInDays: 1 },
+    });
+    const draft = await created.json();
+    const published = await call('/api/growth/reports/publish', {
+      method: 'POST',
+      token: OWNER,
+      body: { draftId: draft.draftId, confirm: true },
+    });
+    const pub = await published.json();
+    const live = await call(`/api/growth/reports/public?id=${pub.publicId}`);
+    assert.equal(live.status, 200);
+    const record = await getShareById(draft.draftId);
+    assert.ok(record);
+    record.expiresAt = new Date(Date.now() - 60_000).toISOString();
+    const expired = await call(`/api/growth/reports/public?id=${pub.publicId}`);
+    assert.equal(expired.status, 404);
+  });
+
+  test('report writes are rate limited and oversized payloads are rejected', async () => {
+    const oversized = await growthApi.fetch(new Request('https://sovereignapp.pro/api/growth/reports', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${OWNER}`,
+        'x-forwarded-for': '203.0.113.40',
+      },
+      body: JSON.stringify({ summary: 'x'.repeat(20_000) }),
+    }));
+    assert.equal(oversized.status, 413);
+
+    let limited = false;
+    for (let i = 0; i < 21; i += 1) {
+      const res = await call('/api/growth/reports', {
+        method: 'POST',
+        token: OWNER,
+        body: { summary: `Rate limit summary ${i}.` },
+      });
+      if (res.status === 429) {
+        limited = true;
+        break;
+      }
+    }
+    assert.equal(limited, true);
   });
 
   test('publish requires preview confirmation and unauthenticated create is refused', async () => {

@@ -28,13 +28,14 @@ export interface PublicSharePayload {
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const PHONE_RE = /(?:\+?\d[\d\s().-]{7,}\d)/g;
-const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/** Match UUIDs even when they touch underscores or other punctuation that `\b` treats as a word character. */
+const UUID_RE = /(^|[^0-9a-f])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-f])/gi;
 
 export function redactPrivateText(value: string, max: number): string {
   return value
     .replace(EMAIL_RE, '[removed]')
+    .replace(UUID_RE, '$1[removed]')
     .replace(PHONE_RE, '[removed]')
-    .replace(UUID_RE, '[removed]')
     .replace(/[<>]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
