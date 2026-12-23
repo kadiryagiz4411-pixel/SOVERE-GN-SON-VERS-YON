@@ -49,7 +49,7 @@ Upload limits are technical ceilings. They are not a monthly capacity and not a 
 
 ## Support, seller, refunds
 
-Seller: Kadir Yağız, an individual seller of the Sovereign software. Postal address: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Support email: kadiryagiz4411@gmail.com.
+Seller: Kadir Yağız, trading as Sovereign, an individual seller of the Sovereign software. Postal address: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Support email: kadiryagiz4411@gmail.com.
 
 Orders are processed by Paddle.com, the Merchant of Record. Refunds follow the Refund Policy at https://sovereignapp.pro/refund, including the 14-day subscription refund window described there, and statutory rights are not excluded. Cancellation is described at https://sovereignapp.pro/terms and https://sovereignapp.pro/refund. Pausing the account in the app does not stop billing.
 

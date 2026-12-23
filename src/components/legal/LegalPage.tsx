@@ -89,12 +89,14 @@ export function RetentionValue({ field }: { field: keyof typeof RETENTION_PROFIL
 export function SellerIdentityBlock() {
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-slate-700 bg-slate-900/60 p-4 sm:grid-cols-[13rem_1fr]">
-      <dt className="font-medium text-white">Product / brand</dt>
+      <dt className="font-medium text-white">Seller</dt>
+      <dd>{SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}</dd>
+      <dt className="font-medium text-white">Trading name</dt>
       <dd>{SELLER_PROFILE.brandName}</dd>
       <dt className="font-medium text-white">Seller type</dt>
       <dd>Individual seller</dd>
       <dt className="font-medium text-white">Seller legal name</dt>
-      <dd><ConfigValue value={SELLER_PROFILE.legalName} label="full legal name of the individual seller, as on government ID" /></dd>
+      <dd><ConfigValue value={SELLER_PROFILE.legalName} label="full legal name of the individual seller" /></dd>
       <dt className="font-medium text-white">Seller address</dt>
       <dd>
         {SELLER_PROFILE.businessAddress.trim()

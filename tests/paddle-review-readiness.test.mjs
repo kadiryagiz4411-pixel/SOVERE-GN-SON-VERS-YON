@@ -163,7 +163,7 @@ describe('discoverability', () => {
 
   test('footer shows the seller identity and the Merchant of Record line', () => {
     const footer = read('src/components/Footer.tsx');
-    assert.match(footer, /operated and sold by \{SELLER_PROFILE\.legalName\}/);
+    assert.match(footer, /operated and sold by \{SELLER_PROFILE\.legalName\}, trading as \{SELLER_PROFILE\.brandName\}/);
     assert.match(footer, /Paddle\.com, our Merchant of Record/);
   });
 });

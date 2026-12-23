@@ -41,6 +41,9 @@ export default function ContactPage() {
       </section>
 
       <LegalSection title="Seller and support details">
+        <p>
+          {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}. Sovereign is the trading name, not a registered company.
+        </p>
         <SellerIdentityBlock />
       </LegalSection>
 

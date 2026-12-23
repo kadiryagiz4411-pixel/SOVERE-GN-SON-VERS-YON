@@ -119,6 +119,7 @@ describe('legal disclosure and enterprise document', () => {
     assert.match(legal, /legalName: 'Kadir Yağız'/);
     const block = read('src/components/legal/LegalPage.tsx');
     assert.match(block, /SELLER_PROFILE\.businessAddress/);
+    assert.match(block, /trading as \{SELLER_PROFILE\.brandName\}/);
     assert.doesNotMatch(block, /OWNER INPUT REQUIRED/);
     assert.match(read('src/pages/Refund.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/components/Footer.tsx'), /to: '\/terms'/);

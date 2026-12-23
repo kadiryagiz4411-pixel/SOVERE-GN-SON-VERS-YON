@@ -7,6 +7,9 @@ export default function RefundPolicyPage() {
   return (
     <LegalPage title="Refund Policy">
       <LegalSection title="1. Digital services and Paddle as Merchant of Record">
+        <p>
+          {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}. Sovereign is the trading name, not a registered company.
+        </p>
         <SellerIdentityBlock />
         <p>
           Sovereign sells digital services: AI-generated proposals, CV optimizations, workspace access, and related software features. Nothing physical is shipped.

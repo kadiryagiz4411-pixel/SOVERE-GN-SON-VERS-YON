@@ -64,7 +64,7 @@ export const Footer = ({ compact = false }: FooterProps) => {
       {!compact && (
         <>
           <p className="px-4 pb-2 text-center font-mono text-[10px] leading-relaxed tracking-[0.08em] text-zinc-600">
-            Sovereign is operated and sold by {SELLER_PROFILE.legalName}, an individual seller.{' '}
+            Sovereign is operated and sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller.{' '}
             <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-zinc-500 hover:text-amber-400/80 transition-colors">
               {SELLER_PROFILE.supportEmail}
             </a>

@@ -8,7 +8,7 @@ export default function PrivacyPolicyPage() {
     <LegalPage title="Privacy Policy">
       <LegalSection title="1. Who We Are (Data Controller)">
         <p>
-          Sovereign ("we", "our", "us") is the product name. The service is operated by the individual seller below, who is the controller of the personal data described in this policy.
+          {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName} ("we", "our", "us"). The service is operated by this individual seller, who is the controller of the personal data described in this policy. Sovereign is the trading name, not a registered company.
         </p>
         <SellerIdentityBlock />
         <p>

@@ -9,13 +9,13 @@
  */
 
 export const SELLER_PROFILE = {
-  /** Product / brand name shown to customers. */
+  /** Trading name shown to customers. The legal seller is the individual below. */
   brandName: 'Sovereign',
   /** Sovereign is sold by an individual. It is not a registered company. */
   sellerType: 'individual',
   /**
-   * Full legal name of the individual seller, exactly as it appears on their
-   * government ID and in Paddle seller verification. Do not infer or abbreviate.
+   * Full legal name of the individual seller, supplied by the owner.
+   * Do not infer, abbreviate, or replace it with a Paddle account display name.
    */
   legalName: 'Kadir Yağız',
   /** Postal address of the individual seller, supplied by the owner for publication. */

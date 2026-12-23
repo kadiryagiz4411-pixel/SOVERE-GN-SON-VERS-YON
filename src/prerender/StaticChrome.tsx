@@ -37,7 +37,7 @@ export function Footer() {
   return (
     <footer>
       <p>
-        Sovereign is operated and sold by {SELLER_PROFILE.legalName}, an individual seller. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
+        Sovereign is operated and sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
       </p>
       <nav aria-label="Legal">
         <Link to="/pricing">Pricing</Link> <Link to="/terms">Terms of Service</Link> <Link to="/privacy">Privacy Policy</Link>{' '}

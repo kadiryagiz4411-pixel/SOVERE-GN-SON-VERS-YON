@@ -127,6 +127,10 @@ describe('legal pages', () => {
     assert.match(read('src/pages/Contact.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Privacy.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Refund.tsx'), /SellerIdentityBlock/);
+    for (const file of ['src/pages/Terms.tsx', 'src/pages/Privacy.tsx', 'src/pages/Contact.tsx', 'src/pages/Refund.tsx']) {
+      assert.match(read(file), /trading as \{SELLER_PROFILE\.brandName\}/);
+      assert.doesNotMatch(read(file), /Comstar/i);
+    }
   });
 
   test('individual seller configuration keeps Sovereign as brand and never invents identity', () => {
@@ -143,7 +147,8 @@ describe('legal pages', () => {
     }
     const page = read('src/components/legal/LegalPage.tsx');
     assert.match(page, /Individual seller/);
-    assert.match(page, /as on government ID/);
+    assert.match(page, /trading as \{SELLER_PROFILE\.brandName\}/);
+    assert.doesNotMatch(page, /Comstar/i);
   });
 
   test('BYOK copy does not claim browser-only storage or that the key never reaches the server', () => {

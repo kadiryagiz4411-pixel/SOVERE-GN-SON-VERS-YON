@@ -14,7 +14,7 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="2. Seller Identity">
         <p>
-          Sovereign is the product name. The service is operated and sold by an individual seller, identified below by their legal name.
+          {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}. The service is operated and sold by this individual seller. Sovereign is the trading name, not a registered company.
         </p>
         <SellerIdentityBlock />
       </LegalSection>

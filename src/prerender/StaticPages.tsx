@@ -76,7 +76,7 @@ export function StaticHome() {
       </section>
       <Plans />
       <p>
-        Sold by {SELLER_PROFILE.legalName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
+        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
       </p>
     </Shell>
   );

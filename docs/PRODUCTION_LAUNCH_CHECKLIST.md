@@ -156,4 +156,4 @@ Production Supabase `tgexkepjmxydhmahhcnd` - release bundle S0-S14 applied in on
 - Recovery path: `supabase/production-release/production-pre-migration-restore.sql` (re-opens the original insecure privileges; additive objects stay).
 - The unresolved 400-vs-100 profile discrepancy was NOT touched; use the read-only reconciliation report.
 
-Vercel Production now has the nine `PADDLE_PRICE_*` ids (Live catalog, USD, no trial, location tax, saas). Still required from the owner before deploying: `PADDLE_API_KEY` (`pdl_live_...`) and `VITE_PADDLE_CLIENT_TOKEN` (`live_...`); approve `sovereignapp.pro` as a Paddle Live checkout domain; fill `src/config/legal.ts` (businessAddress, supportHours, four retention fields).
+Vercel Production now has the nine `PADDLE_PRICE_*` ids (Live catalog, USD, no trial, location tax, saas). Still required from the owner before deploying: `PADDLE_API_KEY` (`pdl_live_...`) and `VITE_PADDLE_CLIENT_TOKEN` (`live_...`); approve `sovereignapp.pro` as a Paddle Live checkout domain; the owner-supplied postal address is already in `src/config/legal.ts`. Support hours and retention periods remain optional and must not be invented.
