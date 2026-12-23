@@ -20,6 +20,7 @@ import { GuestGateHost } from "@/components/auth/GuestGateHost";
 import { BOOT_TIMEOUT_EVENT, BOOT_TIMEOUT_MS, emitBootTimeout, resetAppState } from "@/lib/resetAppState";
 import { unlockBodyScroll } from "@/lib/unlockScroll";
 import { SEOHead } from "@/components/seo/SEOHead";
+import { GrowthBootstrap } from "@/components/growth/GrowthBootstrap";
 
 // ── ENV Configuration Banner ─────────────────────────────────────────────────
 // Shown as a fixed top bar whenever VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY
@@ -113,6 +114,13 @@ const ProposalTemplatePage = lazy(() => import("./pages/seo/LanguageSEOPages").t
 const AcceptanceRatePage = lazy(() => import("./pages/seo/AcceptanceRatePage").then(m => ({ default: m.AcceptanceRatePage })));
 const FitScoreChecker = lazy(() => import("./pages/FitScoreChecker"));
 const ProposalsForPage = lazy(() => import("./pages/seo/ProposalsForPage"));
+const ToolsDirectory = lazy(() => import("./pages/ToolsDirectory"));
+const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
+const SharedReportsManage = lazy(() => import("./pages/SharedReportsManage"));
+const InviteLanding = lazy(() => import("./pages/InviteLanding"));
+const InviteDashboard = lazy(() => import("./pages/InviteDashboard"));
+const EnterpriseLanding = lazy(() => import("./pages/EnterpriseLanding"));
+const GrowthDashboard = lazy(() => import("./pages/GrowthDashboard"));
 
 const PoachBridge = () => {
   const [searchParams] = useSearchParams();
@@ -250,11 +258,24 @@ const AppRoutes = () => (
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/refund" element={<Refund />} />
+      <Route path="/Terms" element={<Navigate to="/terms" replace />} />
+      <Route path="/Privacy" element={<Navigate to="/privacy" replace />} />
+      <Route path="/Refund" element={<Navigate to="/refund" replace />} />
+      <Route path="/terms-of-service" element={<Navigate to="/terms" replace />} />
+      <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
+      <Route path="/refund-policy" element={<Navigate to="/refund" replace />} />
       <Route path="/contact" element={<Contact />} />
       <Route path="/upgrade-success" element={<UpgradeSuccess />} />
       <Route path="/welcome" element={<UpgradeSuccess />} />
       <Route path="/elite-activated" element={<EliteActivated />} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
+      <Route path="/admin/growth" element={<ProtectedRoute><GrowthDashboard /></ProtectedRoute>} />
+      <Route path="/tools" element={<ToolsDirectory />} />
+      <Route path="/enterprise" element={<EnterpriseLanding />} />
+      <Route path="/reports" element={<ProtectedRoute><SharedReportsManage /></ProtectedRoute>} />
+      <Route path="/reports/:publicId" element={<SharedReportPage />} />
+      <Route path="/invite" element={<ProtectedRoute><InviteDashboard /></ProtectedRoute>} />
+      <Route path="/invite/:code" element={<InviteLanding />} />
       <Route path="/install" element={<><SEOHead title="Install the Sovereign app | Sovereign" description="How to install Sovereign as an app on your device and use the browser extension." canonical="https://sovereignapp.pro/install" /><Install /></>} />
       <Route path="/reviews" element={<><SEOHead title="Customer reviews | Sovereign" description="Reviews written by Sovereign customers. Only approved, genuine reviews are shown." canonical="https://sovereignapp.pro/reviews" /><Reviews /></>} />
       <Route path="/cv-builder" element={<><SEOHead title="CV Builder | Sovereign" description="Build a CV and export it as PDF or DOCX with Sovereign." canonical="https://sovereignapp.pro/cv-builder" /><ProtectedRoute allowGuest><CVBuilder /></ProtectedRoute></>} />
@@ -362,6 +383,7 @@ const App = () => {
                     <PasswordRecoveryBridge />
                     <PaddleTransactionBridge />
                     <FailSafe />
+                    <GrowthBootstrap />
                     <AppRoutes />
                     <GuestGateHost />
                     <DevSandbox />

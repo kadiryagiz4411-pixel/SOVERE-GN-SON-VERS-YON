@@ -143,7 +143,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
       />
       <Header />
 
-      <main>
+      <main className="pt-40">
         {/* ===== HERO ===== */}
         <section className="relative py-16 md:py-24 overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-amber-500/5" />

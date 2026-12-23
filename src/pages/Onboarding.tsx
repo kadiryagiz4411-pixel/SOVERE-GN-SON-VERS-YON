@@ -521,6 +521,12 @@ const Onboarding = () => {
             )}
           </div>
 
+          {isLastStep ? (
+            <p className="mt-4 text-center text-sm text-zinc-400">
+              After this, the dashboard offers a document check, the CV builder, or a proposal draft. You can skip any of those.
+            </p>
+          ) : null}
+
           {!selectedValue && !isLastStep && (
             <p className="mt-3 text-center font-mono text-[11px] tracking-wide text-zinc-500">
               {language === 'tr' ? 'DEVAM ICIN BIR SECENEK SECIN' : language === 'de' ? 'OPTION WAEHLEN, UM FORTZUFAHREN' : language === 'fr' ? 'SELECTIONNEZ UNE OPTION' : 'SELECT AN OPTION TO CONTINUE'}

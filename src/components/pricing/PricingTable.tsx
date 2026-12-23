@@ -129,8 +129,10 @@ export function PricingTable({
           Subscriptions renew automatically at the end of each billing period (monthly or annual) until
           cancelled. Subscription plans include a 14-day money-back guarantee, see our{" "}
           <Link to="/refund" className="underline underline-offset-2 hover:text-slate-300">Refund Policy</Link>
-          {" "}and{" "}
-          <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>.
+          {", "}
+          <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>
+          {", and "}
+          <Link to="/privacy" className="underline underline-offset-2 hover:text-slate-300">Privacy Policy</Link>.
           Prices are in USD. Payments are processed by Paddle.com, our Merchant of Record.
         </p>
         <p>

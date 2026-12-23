@@ -232,9 +232,10 @@ describe('checkout acceptance gate', () => {
     assert.match(dialog, /if \(accepted && !busy\) onConfirm\(\)/);
   });
 
-  test('dialog links to /terms and /refund', () => {
+  test('dialog links to /terms, /refund and /privacy', () => {
     assert.match(dialog, /href="\/terms"/);
     assert.match(dialog, /href="\/refund"/);
+    assert.match(dialog, /href="\/privacy"/);
   });
 
   test('checkout session is only requested after acceptance', () => {

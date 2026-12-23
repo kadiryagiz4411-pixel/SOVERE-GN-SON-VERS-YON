@@ -1,0 +1,77 @@
+import { Link } from 'react-router-dom';
+import { Header } from '@/components/Header';
+import { Footer } from '@/components/Footer';
+import { SEOHead } from '@/components/seo/SEOHead';
+
+const TOOLS = [
+  {
+    href: '/fit-score',
+    title: 'Document match checker',
+    does: 'Compares a job brief with your own proposal, cover letter or resume text and shows an advisory overlap estimate.',
+    needs: 'At least 40 characters of the brief and 40 characters of your draft. No account is required.',
+    next: 'Open Sovereign if you want a revised draft.',
+  },
+  {
+    href: '/demo',
+    title: 'Live product demo',
+    does: 'Walks through how Sovereign reads a sample brief and draft. The sample is demonstration text, not a customer document.',
+    needs: 'Nothing. You can run the demo without an account.',
+    next: 'Create an account when you want to use your own documents.',
+  },
+  {
+    href: '/cv-builder',
+    title: 'CV builder',
+    does: 'Lets you build a CV and export it. Guest use is limited; signing in keeps your work.',
+    needs: 'Your own CV details. Do not paste someone else’s private documents.',
+    next: 'Compare the finished CV with a job brief in the match checker.',
+  },
+  {
+    href: '/proposals-for',
+    title: 'Proposal guides',
+    does: 'Role-specific pages that explain what a proposal draft usually needs to address. They are guides, not automated hiring scores.',
+    needs: 'Choose the guide closest to the work you are applying for.',
+    next: 'Paste the real brief into the match checker.',
+  },
+];
+
+export default function ToolsDirectory() {
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100">
+      <SEOHead
+        title="Free career document tools | Sovereign"
+        description="Working Sovereign tools for comparing your own application documents with a job brief, trying the product demo, and building a CV."
+        canonical="https://sovereignapp.pro/tools"
+        schema={{
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Sovereign free career document tools',
+          url: 'https://sovereignapp.pro/tools',
+        }}
+      />
+      <Header />
+      <main className="container mx-auto max-w-4xl px-4 pb-20 pt-40">
+        <h1 className="text-4xl font-black">Free document tools</h1>
+        <p className="mt-3 max-w-2xl text-zinc-400">
+          These tools work on text you provide. They explain document overlap. They do not predict hiring decisions.
+        </p>
+        <div className="mt-8 grid gap-4">
+          {TOOLS.map((tool) => (
+            <article key={tool.href} className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
+              <h2 className="text-xl font-semibold">
+                <Link className="text-amber-300 hover:underline" to={tool.href}>{tool.title}</Link>
+              </h2>
+              <p className="mt-2 text-sm text-zinc-300">{tool.does}</p>
+              <p className="mt-2 text-sm text-zinc-400">What you provide: {tool.needs}</p>
+              <p className="mt-2 text-sm text-zinc-500">Next step: {tool.next}</p>
+            </article>
+          ))}
+        </div>
+        <p className="mt-8 text-sm text-zinc-400">
+          The match checker is also available at <Link className="text-amber-400 underline" to="/proposal-checker">/proposal-checker</Link>, which uses the same tool and the same canonical page.
+          Enterprise document review is described on the <Link className="text-amber-400 underline" to="/enterprise">Agency page</Link>.
+        </p>
+      </main>
+      <Footer />
+    </div>
+  );
+}

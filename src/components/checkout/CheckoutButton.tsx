@@ -13,6 +13,7 @@ import { requestCheckoutSession } from '@/lib/billing/startCheckout';
 import { openPaddleCheckout } from '@/lib/paddleClient';
 import { getGuestState } from '@/lib/guestMode';
 import { CheckoutConsentDialog } from '@/components/checkout/CheckoutConsentDialog';
+import { trackGrowthEvent } from '@/lib/growth/client';
 import { CHECKOUT_CONSENT_VERSION } from '@/config/legal';
 import {
   BANK_TRANSFER_HINT,
@@ -65,6 +66,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
 
     const startAcceptedCheckout = () => {
       setConsentOpen(false);
+      void trackGrowthEvent('checkout_initiated', { plan: resolvedPlanId });
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);

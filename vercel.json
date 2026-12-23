@@ -9,7 +9,13 @@
     { "source": "/buy/:path*", "destination": "/pricing", "permanent": true },
     { "source": "/redeem", "destination": "/pricing", "permanent": true },
     { "source": "/cvbuilder", "destination": "/cv-builder", "permanent": true },
-    { "source": "/cv", "destination": "/cv-builder", "permanent": false }
+    { "source": "/cv", "destination": "/cv-builder", "permanent": false },
+    { "source": "/Terms", "destination": "/terms", "permanent": true },
+    { "source": "/Privacy", "destination": "/privacy", "permanent": true },
+    { "source": "/Refund", "destination": "/refund", "permanent": true },
+    { "source": "/terms-of-service", "destination": "/terms", "permanent": true },
+    { "source": "/privacy-policy", "destination": "/privacy", "permanent": true },
+    { "source": "/refund-policy", "destination": "/refund", "permanent": true }
   ],
   "functions": {
     "api/index.ts": { "maxDuration": 60 }

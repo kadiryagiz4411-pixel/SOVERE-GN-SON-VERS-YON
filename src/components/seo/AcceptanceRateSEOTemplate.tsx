@@ -80,7 +80,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
       />
       <Header />
 
-      <main>
+      <main className="pt-40">
         {/* Hero */}
         <section className="relative py-16 md:py-24 overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-red-500/5" />

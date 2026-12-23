@@ -71,6 +71,9 @@ describe('consent for Google tags', () => {
     const banner = read('src/components/CookieConsent.tsx');
     assert.match(banner, /choose\('granted'\)/);
     assert.match(banner, /choose\('denied'\)/);
+    assert.match(banner, /to="\/terms"/);
+    assert.match(banner, /to="\/privacy"/);
+    assert.match(banner, /to="\/refund"/);
     assert.match(read('src/components/Footer.tsx'), /openCookieSettings/);
   });
 });
@@ -157,6 +160,109 @@ describe('retention wording states verified behavior and invents no period', () 
 });
 
 describe('discoverability', () => {
+  test('the live header keeps Terms, Privacy and Refund visible after JavaScript replaces the prerender', () => {
+    const header = read('src/components/Header.tsx');
+    assert.match(header, /aria-label="Legal"/);
+    for (const [path, label] of [['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy'], ['/refund', 'Refund Policy']]) {
+      assert.ok(header.includes(`path: '${path}'`), `${path} missing from header`);
+      assert.ok(header.includes(`label: '${label}'`), `${label} missing from header`);
+    }
+    assert.match(header, /legalLinks\.map/);
+    assert.match(header, /hidden xl:flex/);
+    assert.match(header, /xl:hidden/);
+    assert.doesNotMatch(header, /hidden md:flex/);
+    const legalIndex = header.indexOf('aria-label="Legal"');
+    const compactMenuIndex = header.indexOf('{mobileMenuOpen &&');
+    assert.ok(legalIndex > 0 && compactMenuIndex > legalIndex, 'legal links must stay above the compact menu');
+  });
+
+  test('footer policy links stay readable and are not reduced to 11px uppercase', () => {
+    const footer = read('src/components/Footer.tsx');
+    assert.match(footer, /text-sm font-medium text-zinc-200/);
+    assert.doesNotMatch(footer, /text-\[11px\].*uppercase/);
+    for (const path of ['/terms', '/privacy', '/refund']) {
+      assert.ok(footer.includes(`'${path}'`), `${path} missing from footer`);
+    }
+  });
+
+  test('pricing, cookies, checkout and the 404 page link all three policies', () => {
+    const pricing = read('src/components/landing/PricingSection.tsx');
+    const table = read('src/components/pricing/PricingTable.tsx');
+    const cookies = read('src/components/CookieConsent.tsx');
+    const dialog = read('src/components/checkout/CheckoutConsentDialog.tsx');
+    const missing = read('src/pages/NotFound.tsx');
+    for (const source of [pricing, table, cookies, missing]) {
+      for (const path of ['/terms', '/privacy', '/refund']) {
+        assert.ok(source.includes(path), `${path} missing`);
+      }
+    }
+    assert.match(dialog, /href="\/privacy"/);
+    assert.match(dialog, /href="\/terms"/);
+    assert.match(dialog, /href="\/refund"/);
+  });
+
+  test('capitalized and long policy URLs redirect to the canonical production paths', () => {
+    const cfg = JSON.parse(read('vercel.json'));
+    const expected = {
+      '/Terms': '/terms',
+      '/Privacy': '/privacy',
+      '/Refund': '/refund',
+      '/terms-of-service': '/terms',
+      '/privacy-policy': '/privacy',
+      '/refund-policy': '/refund',
+    };
+    for (const [source, destination] of Object.entries(expected)) {
+      const rule = cfg.redirects.find((item) => item.source === source);
+      assert.ok(rule, `${source} redirect missing`);
+      assert.equal(rule.destination, destination);
+      assert.equal(rule.permanent, true);
+    }
+    const app = read('src/App.tsx');
+    for (const source of Object.keys(expected)) {
+      assert.ok(app.includes(`path="${source}"`), `${source} client redirect missing`);
+    }
+  });
+
+  test('public marketing pages set their own title and canonical production URL', () => {
+    const pages = {
+      'src/pages/Index.tsx': 'https://sovereignapp.pro',
+      'src/pages/Pricing.tsx': 'https://sovereignapp.pro/pricing',
+      'src/pages/Features.tsx': 'https://sovereignapp.pro/features',
+      'src/pages/DemoPage.tsx': 'https://sovereignapp.pro/demo',
+      'src/pages/ToolsDirectory.tsx': 'https://sovereignapp.pro/tools',
+      'src/pages/EnterpriseLanding.tsx': 'https://sovereignapp.pro/enterprise',
+      'src/pages/FitScoreChecker.tsx': '/fit-score',
+    };
+    for (const [file, canonical] of Object.entries(pages)) {
+      const source = read(file);
+      assert.match(source, /SEOHead/, `${file} missing SEOHead`);
+      assert.ok(source.includes(canonical), `${file} missing canonical ${canonical}`);
+    }
+  });
+
+  test('legal pages set their own title and canonical production URL', () => {
+    const legal = read('src/components/legal/LegalPage.tsx');
+    assert.match(legal, /canonical=\{`https:\/\/sovereignapp\.pro\$\{path\}`\}/);
+    assert.match(legal, /path: '\/terms'/);
+    assert.match(legal, /path: '\/privacy'/);
+    assert.match(legal, /path: '\/refund'/);
+  });
+
+  test('legal pages keep the prerendered meta descriptions after JavaScript mounts', () => {
+    const legal = read('src/components/legal/LegalPage.tsx');
+    const prerender = read('src/prerender/entry.tsx');
+    const descriptions = [
+      'Terms of Service for Sovereign: seller identity, Merchant of Record, subscriptions, credits, acceptable use and liability.',
+      'How Sovereign processes personal data: categories, AI processing, processors, retention, your rights and contact.',
+      'Sovereign refund and cancellation policy: 14-day money-back guarantee on subscriptions, Single Pass, and how to request a refund.',
+    ];
+    for (const description of descriptions) {
+      assert.ok(legal.includes(description), `LegalPage missing: ${description}`);
+      assert.ok(prerender.includes(description), `prerender missing: ${description}`);
+    }
+    assert.doesNotMatch(legal, /operated by the seller named on this page/);
+  });
+
   test('sitemap lists the contact page', () => {
     assert.match(read('public/sitemap.xml'), /https:\/\/sovereignapp\.pro\/contact/);
   });

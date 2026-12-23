@@ -29,7 +29,12 @@ export const PricingSection = () => {
             {t.pricing?.subtitle ?? 'From individual freelancers to agencies and enterprise teams. Pick a plan and start drafting.'}
           </p>
           <p className="mt-3 text-xs text-slate-500 max-w-xl mx-auto">
-            Prices shown in USD. Subscriptions renew automatically until cancelled. Digital services only. See the Refund Policy for the 14-day money-back guarantee.
+            Prices shown in USD. Subscriptions renew automatically until cancelled. Digital services only. See the{' '}
+            <Link to="/refund" className="underline underline-offset-2 hover:text-slate-300">Refund Policy</Link>
+            {' '}for the 14-day money-back guarantee.{' '}
+            <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>
+            {' '}and{' '}
+            <Link to="/privacy" className="underline underline-offset-2 hover:text-slate-300">Privacy Policy</Link>.
           </p>
           <div className="mt-6 flex justify-center">
             <Link to="/demo">

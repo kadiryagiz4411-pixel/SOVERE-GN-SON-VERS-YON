@@ -38,6 +38,7 @@ import { UpgradeBanner } from '@/components/dashboard/UpgradeBanner';
 import { AppShell } from '@/components/AppShell';
 import { ReviewForm } from '@/components/dashboard/ReviewForm';
 import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
+import { ActivationGuide } from '@/components/growth/ActivationGuide';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
 import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
@@ -1394,6 +1395,7 @@ const Dashboard = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6 pb-24 lg:pb-8 space-y-6">
+        <ActivationGuide />
 
         <section className="max-w-6xl mx-auto">
           <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">

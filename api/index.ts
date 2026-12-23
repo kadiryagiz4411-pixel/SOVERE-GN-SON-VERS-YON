@@ -27,6 +27,7 @@ import affiliateMe from '../server/affiliate/me.js';
 import affiliateTrack from '../server/affiliate/track.js';
 import seoStacks from '../server/seo/stacks.js';
 import orgInviteEmail from '../server/org/invite-email.js';
+import growthApi from '../server/growth/router.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -58,6 +59,21 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/affiliate/track': affiliateTrack,
   '/api/seo/stacks': seoStacks,
   '/api/org/invite-email': orgInviteEmail,
+  '/api/growth/status': growthApi,
+  '/api/growth/events': growthApi,
+  '/api/growth/reports': growthApi,
+  '/api/growth/reports/publish': growthApi,
+  '/api/growth/reports/revoke': growthApi,
+  '/api/growth/reports/mine': growthApi,
+  '/api/growth/reports/public': growthApi,
+  '/api/growth/invite/me': growthApi,
+  '/api/growth/invite/preview': growthApi,
+  '/api/growth/invite/attribute': growthApi,
+  '/api/growth/rewards/grant': growthApi,
+  '/api/growth/pilot': growthApi,
+  '/api/growth/email/queue': growthApi,
+  '/api/growth/admin/metrics': growthApi,
+  '/api/growth/admin/pilots': growthApi,
 };
 
 function decodePath(raw: string): string {

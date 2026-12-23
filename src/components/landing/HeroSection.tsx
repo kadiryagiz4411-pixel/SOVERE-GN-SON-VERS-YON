@@ -107,7 +107,7 @@ export const HeroSection = () => {
   };
 
   return (
-    <section className="relative flex items-start md:items-center justify-center overflow-x-hidden overflow-y-visible md:overflow-hidden bg-[#09090b] pt-20 md:min-h-screen md:pt-32 pb-10 md:pb-16">
+    <section className="relative flex items-start md:items-center justify-center overflow-x-hidden overflow-y-visible md:overflow-hidden bg-[#09090b] pt-36 md:min-h-screen md:pt-44 pb-10 md:pb-16">
       <div
         className="absolute inset-0 opacity-[0.35]"
         style={{

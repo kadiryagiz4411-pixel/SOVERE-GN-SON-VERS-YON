@@ -45,6 +45,47 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
     'import.meta.env.VITE_OWNER_EMAILS':          JSON.stringify(process.env.VITE_OWNER_EMAILS || process.env.OWNER_EMAILS || ''),
   },
   plugins: [
+    {
+      name: "growth-local-api",
+      configureServer(server) {
+        // Local development only. Production builds never enable the memory store.
+        process.env.GROWTH_STORE ||= "memory";
+        process.env.GROWTH_SHARE_REPORTS ||= "true";
+        process.env.GROWTH_INVITE_ATTRIBUTION ||= "true";
+        process.env.GROWTH_ANALYTICS ||= "true";
+        process.env.GROWTH_B2B_PILOT ||= "true";
+        process.env.GROWTH_EMAIL_LIFECYCLE ||= "false";
+        process.env.GROWTH_INVITE_REWARDS ||= "false";
+        server.middlewares.use(async (req, res, next) => {
+          if (!req.url || !req.url.startsWith("/api/growth")) return next();
+          try {
+            const mod = await server.ssrLoadModule("/server/growth/router.ts");
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            const method = req.method || "GET";
+            const headers = new Headers();
+            for (const [key, value] of Object.entries(req.headers)) {
+              if (typeof value === "string") headers.set(key, value);
+              else if (Array.isArray(value)) headers.set(key, value.join(", "));
+            }
+            const request = new Request(`http://127.0.0.1${req.url}`, {
+              method,
+              headers,
+              body: method === "GET" || method === "HEAD" ? undefined : Buffer.concat(chunks),
+            });
+            const response = await mod.default.fetch(request);
+            res.statusCode = response.status;
+            response.headers.forEach((value: string, key: string) => res.setHeader(key, value));
+            res.end(Buffer.from(await response.arrayBuffer()));
+          } catch (error) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: "growth_local_api_failed" }));
+            void error;
+          }
+        });
+      },
+    },
     react(),
     mode === "development" && componentTagger(),
     // Manifest-only shell. Self-destroying SW uninstalls itself and clears

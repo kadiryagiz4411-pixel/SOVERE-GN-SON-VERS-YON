@@ -34,7 +34,9 @@ export function CookieConsent() {
       <p className="leading-relaxed">
         We use essential cookies and local storage to keep you signed in. With your permission we also use Google tags to
         measure site usage and advertising conversions. Nothing optional is stored unless you accept. See our{' '}
-        <Link to="/privacy" className="text-amber-400 underline underline-offset-2">Privacy Policy</Link>.
+        <Link to="/terms" className="text-amber-400 underline underline-offset-2">Terms of Service</Link>,{' '}
+        <Link to="/privacy" className="text-amber-400 underline underline-offset-2">Privacy Policy</Link>, and{' '}
+        <Link to="/refund" className="text-amber-400 underline underline-offset-2">Refund Policy</Link>.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button

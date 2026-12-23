@@ -11,13 +11,15 @@ interface FooterProps {
 }
 
 const navLinkClass =
-  'text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500 hover:text-amber-400/90 transition-colors';
+  'text-sm font-medium text-zinc-200 hover:text-amber-300 transition-colors';
 
 export const Footer = ({ compact = false }: FooterProps) => {
   const { t } = useLanguage();
   const year = new Date().getFullYear();
 
   const links = [
+    { to: '/tools', label: 'Tools' },
+    { to: '/enterprise', label: 'Agency' },
     { to: '/pricing', label: t.nav?.pricing || 'Pricing' },
     { to: '/terms', label: t.footer.terms },
     { to: '/privacy', label: t.footer.privacy },

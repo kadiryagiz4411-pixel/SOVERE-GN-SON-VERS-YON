@@ -340,6 +340,7 @@ const Admin = () => {
             <div>
               <h1 className="text-3xl font-bold">Admin Panel</h1>
               <p className="text-muted-foreground">Manage users and their subscription plans</p>
+              <a href="/admin/growth" className="text-sm text-primary underline">Growth metrics</a>
             </div>
           </div>
         </div>

@@ -45,7 +45,15 @@ export function CheckoutConsentDialog({ open, onOpenChange, onConfirm, busy = fa
           <DialogPrimitive.Description className="mt-2 text-sm text-zinc-400">
             Please confirm that you have read and accept our policies. Payment is processed by Paddle.com,
             our Merchant of Record. The next step shows the plan, price, currency and billing period before you pay.
-            Subscriptions renew automatically until you cancel; the Single Pass is a one-time payment.
+            Subscriptions renew automatically until you cancel; the Single Pass is a one-time payment.{' '}
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-amber-400 underline underline-offset-2"
+            >
+              Privacy Policy
+            </a>
           </DialogPrimitive.Description>
 
           <div className="mt-5 space-y-4">

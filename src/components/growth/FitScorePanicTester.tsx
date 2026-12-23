@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { evaluateFitScore, type FitScoreResult } from '@/lib/fitScore';
 import { trackEvent } from '@/lib/analytics';
+import { ShareReportPanel } from '@/components/growth/ShareReportPanel';
+import { trackGrowthEvent } from '@/lib/growth/client';
 
 type TesterVariant = 'page' | 'landing' | 'dashboard';
 
@@ -37,6 +39,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
     const next = evaluateFitScore(job, proposal);
     setResult(next);
     trackEvent('fit_score_checked', { value: next.score, source: variant });
+    void trackGrowthEvent('first_analysis_completed', { source: variant });
   };
 
   return (
@@ -117,6 +120,10 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
               Open Sovereign to draft a revised version
             </Link>
           </Button>
+          <ShareReportPanel result={result} signedIn={signedIn} />
+          <p className="text-center text-sm text-zinc-500">
+            <Link to="/tools" className="text-amber-400 hover:underline">See all free document tools</Link>
+          </p>
         </div>
       ) : null}
     </section>

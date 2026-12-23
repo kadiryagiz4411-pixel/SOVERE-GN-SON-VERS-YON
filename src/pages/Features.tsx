@@ -1,6 +1,7 @@
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { FeaturesSection } from '@/components/landing/FeaturesSection';
+import { SEOHead } from '@/components/seo/SEOHead';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Zap, LineChart, Clock, Users } from 'lucide-react';
 
@@ -33,8 +34,13 @@ const Features = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="Features | Sovereign"
+        description="Sovereign is software: an AI-powered web application that helps individuals prepare job applications and helps organizations analyze documents using structured evidence reports."
+        canonical="https://sovereignapp.pro/features"
+      />
       <Header />
-      <main className="pt-24">
+      <main className="pt-40">
         {/* Hero */}
         <section className="py-16 text-center">
           <div className="container mx-auto px-4">

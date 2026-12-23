@@ -12,6 +12,8 @@ const NAV = [
   { to: '/', label: 'Home' },
   { to: '/features', label: 'Features' },
   { to: '/pricing', label: 'Pricing' },
+  { to: '/tools', label: 'Tools' },
+  { to: '/enterprise', label: 'Agency' },
   { to: '/fit-score', label: 'Match checker' },
   { to: '/terms', label: 'Terms of Service' },
   { to: '/privacy', label: 'Privacy Policy' },
@@ -41,7 +43,8 @@ export function Footer() {
         Sovereign is operated and sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
       </p>
       <nav aria-label="Legal">
-        <Link to="/pricing">Pricing</Link> <Link to="/terms">Terms of Service</Link> <Link to="/privacy">Privacy Policy</Link>{' '}
+        <Link to="/tools">Tools</Link> <Link to="/enterprise">Agency</Link> <Link to="/pricing">Pricing</Link>{' '}
+        <Link to="/terms">Terms of Service</Link> <Link to="/privacy">Privacy Policy</Link>{' '}
         <Link to="/refund">Refund Policy</Link> <Link to="/contact">Contact</Link>
       </nav>
     </footer>

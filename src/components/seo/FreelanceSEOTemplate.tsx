@@ -85,7 +85,7 @@ export const FreelanceSEOTemplate = ({ platform, profession }: FreelanceSEOTempl
       />
       <Header />
 
-      <main>
+      <main className="pt-40">
         {/* Hero */}
         <section className="relative py-16 md:py-24 overflow-hidden">
           <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-background to-primary/5" />

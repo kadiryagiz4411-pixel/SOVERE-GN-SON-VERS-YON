@@ -9,7 +9,10 @@
   <url><loc>https://sovereignapp.pro/terms</loc><changefreq>yearly</changefreq><priority>0.6</priority></url>
   <url><loc>https://sovereignapp.pro/refund</loc><changefreq>yearly</changefreq><priority>0.6</priority></url>
   <url><loc>https://sovereignapp.pro/contact</loc><changefreq>yearly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://sovereignapp.pro/tools</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://sovereignapp.pro/enterprise</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://sovereignapp.pro/fit-score</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://sovereignapp.pro/demo</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://sovereignapp.pro/proposals-for</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
   <url><loc>https://sovereignapp.pro/proposals-for/react-developer-for-shopify</loc><changefreq>weekly</changefreq><priority>0.85</priority></url>
   <url><loc>https://sovereignapp.pro/proposals-for/python-web-scraping-proposal</loc><changefreq>weekly</changefreq><priority>0.85</priority></url>

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { SEOHead } from '@/components/seo/SEOHead';
 import { HeroSection } from '@/components/landing/HeroSection';
 import { ValueBarSection } from '@/components/landing/ValueBarSection';
 import { StatsCounterSection } from '@/components/landing/StatsCounterSection';
@@ -60,6 +61,11 @@ const Index = () => {
   return (
     <ErrorBoundary>
       <div className="min-h-screen bg-[#09090b]">
+        <SEOHead
+          title="Sovereign: AI CV builder, job analysis and application assistant"
+          description="Sovereign is software: an AI-powered web application that helps individuals prepare job applications and helps organizations analyze documents using structured evidence reports."
+          canonical="https://sovereignapp.pro"
+        />
         <Header />
         <main>
           <ErrorBoundary fallback={<div className="min-h-[40vh]" />}>

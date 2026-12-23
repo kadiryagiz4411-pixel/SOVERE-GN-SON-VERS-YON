@@ -29,7 +29,7 @@ export default function FitScoreChecker() {
         }}
       />
       <Header />
-      <main className="container mx-auto px-4 pb-20 pt-28">
+      <main className="container mx-auto px-4 pb-20 pt-40">
         <FitScorePanicTester variant="page" signedIn={Boolean(user)} />
         <p className="mt-8 text-center text-sm text-zinc-500">
           Looking for a stack-specific pitch? Browse{' '}

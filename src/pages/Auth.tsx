@@ -13,6 +13,7 @@ import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
 import { consumeOauthNext } from '@/lib/guestMode';
 import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
+import { attributeRememberedInvite, trackGrowthEvent } from '@/lib/growth/client';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
 
@@ -454,6 +455,8 @@ const Auth = () => {
         if (data?.session) {
           const createMsgs: Record<string, string> = { en: 'Account created! Welcome.', tr: 'Hesap oluşturuldu! Hoş geldiniz.', de: 'Konto erstellt! Willkommen.', fr: 'Compte créé ! Bienvenue.' };
           toast.success(createMsgs[language] || createMsgs.en);
+          void trackGrowthEvent('registration_completed');
+          void attributeRememberedInvite();
           navigate(postAuthPath() || '/onboarding');
         } else {
           setShowEmailConfirmation(true);

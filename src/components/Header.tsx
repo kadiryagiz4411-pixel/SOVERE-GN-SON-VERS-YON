@@ -32,13 +32,22 @@ export const Header = () => {
     { path: '/features', label: t.nav.features },
     { path: '/pricing', label: t.nav.pricing },
     { path: '/demo', label: 'Live Demo' },
+    { path: '/tools', label: 'Tools' },
     { path: '/fit-score', label: 'Match checker' },
     { path: '/cv-builder', label: 'CV Builder' },
     { path: '/#extension', label: 'Extension' },
   ];
 
+  // English labels stay visible after the prerendered HTML is replaced by the app.
+  // Paddle domain review looks for these names in the site navigation.
+  const legalLinks = [
+    { path: '/terms', label: 'Terms of Service' },
+    { path: '/privacy', label: 'Privacy Policy' },
+    { path: '/refund', label: 'Refund Policy' },
+  ];
+
   return (
-    <header className="fixed top-0 md:top-8 left-0 right-0 z-40 glass">
+    <header className="fixed top-0 xl:top-8 left-0 right-0 z-40 glass">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
@@ -46,8 +55,8 @@ export const Header = () => {
             <BrandLogo size="sm" />
           </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Desktop Navigation: kept off 768px and 1024px so every item stays reachable. */}
+          <nav className="hidden xl:flex items-center gap-1">
             {navLinks.map((link) => (
               <Link key={link.path} to={link.path}>
                 <Button
@@ -61,7 +70,7 @@ export const Header = () => {
           </nav>
 
           {/* Desktop Actions */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden xl:flex items-center gap-3">
             <LanguageSelector />
             {user ? (
               /* ── Authenticated ── */
@@ -90,18 +99,38 @@ export const Header = () => {
             )}
           </div>
 
-          {/* Mobile Menu Button */}
+          {/* Compact Menu Button */}
           <button
-            className="md:hidden p-2 text-foreground"
+            type="button"
+            className="xl:hidden p-2 text-foreground"
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
         </div>
 
-        {/* Mobile Menu */}
+        {/* Legal links stay under the top bar so an open menu cannot push them under the cookie notice. */}
+        <nav
+          aria-label="Legal"
+          className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-white/10 py-2 text-sm"
+        >
+          {legalLinks.map((link) => (
+            <Link
+              key={link.path}
+              to={link.path}
+              className={isActive(link.path) ? 'font-medium text-amber-300' : 'text-zinc-200 hover:text-amber-300'}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+
+        {/* Compact Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden py-4 border-t border-border animate-in slide-in-from-top-2 duration-200">
+          <div className="xl:hidden max-h-[min(60vh,28rem)] overflow-y-auto py-4 border-t border-border animate-in slide-in-from-top-2 duration-200">
             <nav className="flex flex-col gap-2">
               {navLinks.map((link) => (
                 <Link

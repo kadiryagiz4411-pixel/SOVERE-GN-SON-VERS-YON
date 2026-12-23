@@ -1,6 +1,7 @@
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { PricingSection } from '@/components/landing/PricingSection';
+import { SEOHead } from '@/components/seo/SEOHead';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,8 +21,13 @@ const Pricing = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="Pricing | Sovereign"
+        description="Sovereign plans and prices in USD: Standard, Pro, Elite, Enterprise / Agency and the one-time Single Pass. Subscriptions renew automatically until cancelled."
+        canonical="https://sovereignapp.pro/pricing"
+      />
       <Header />
-      <main className="pt-32 overflow-visible">
+      <main className="pt-40 overflow-visible">
         {fromOnboarding && (
           <div className="bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border-b border-primary/20">
             <div className="container mx-auto px-4 py-5 flex items-center justify-between gap-4 flex-wrap">

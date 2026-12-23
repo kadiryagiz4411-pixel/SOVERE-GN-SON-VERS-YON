@@ -23,7 +23,7 @@ export default function ProposalsForPage() {
         keywords="freelance proposal templates, react shopify proposal, python scraping proposal"
       />
       <Header />
-      <main className="container mx-auto px-4 pb-20 pt-28">
+      <main className="container mx-auto px-4 pb-20 pt-40">
         <h1 className="text-4xl font-black text-white">Proposals for every stack clients search</h1>
         <p className="mt-3 max-w-2xl text-zinc-400">
           Each page is generated from a high-intent freelance query. Open one, paste a brief, and score the draft.

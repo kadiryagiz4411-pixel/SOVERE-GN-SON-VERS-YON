@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button';
 import { APP_DOMAIN } from '@/lib/plans';
 import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
 import { PROPOSAL_STACKS, type ProposalStack } from '@/lib/proposalStacks';
+import { useSession } from '@/contexts/SessionContext';
 
 interface ProposalsForTemplateProps {
   stack: ProposalStack;
 }
 
 export function ProposalsForTemplate({ stack }: ProposalsForTemplateProps) {
+  const { user } = useSession();
   const title = `${stack.query} — AI proposal template | Sovereign`;
   const description = `Draft a ${stack.query} proposal and review an advisory overlap estimate for your own text. Results are not guaranteed.`;
   const canonical = `${APP_DOMAIN}/proposals-for/${stack.slug}`;
@@ -69,7 +71,7 @@ export function ProposalsForTemplate({ stack }: ProposalsForTemplateProps) {
         schema={schema}
       />
       <Header />
-      <main className="container mx-auto px-4 pb-20 pt-28">
+      <main className="container mx-auto px-4 pb-20 pt-40">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-400">Programmatic SEO · {stack.stack.join(' / ')}</p>
         <h1 className="mt-3 max-w-4xl text-4xl font-black leading-tight text-white md:text-5xl">
           Proposals for {stack.query}
@@ -104,7 +106,7 @@ export function ProposalsForTemplate({ stack }: ProposalsForTemplateProps) {
         </div>
 
         <div className="mt-10">
-          <FitScorePanicTester variant="landing" />
+          <FitScorePanicTester variant="landing" signedIn={Boolean(user)} />
         </div>
 
         <div className="mt-10 flex flex-wrap gap-3">

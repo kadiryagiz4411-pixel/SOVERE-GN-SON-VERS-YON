@@ -20,6 +20,8 @@ Disallow: /onboarding
 Disallow: /auth
 Disallow: /upgrade-success
 Disallow: /elite-activated
+Disallow: /reports
+Disallow: /invite
 
 # Sitemap location
 Sitemap: https://sovereignapp.pro/sitemap.xml

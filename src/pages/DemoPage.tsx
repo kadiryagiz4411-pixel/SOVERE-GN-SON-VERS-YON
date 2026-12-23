@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { SEOHead } from '@/components/seo/SEOHead';
 import { Button } from '@/components/ui/button';
 import {
   extractRequiredSkills,
@@ -359,8 +360,13 @@ const DemoPage = () => {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      <SEOHead
+        title="Live product demo | Sovereign"
+        description="Walk through a sample Sovereign document check. The sample is demonstration text, not a customer document."
+        canonical="https://sovereignapp.pro/demo"
+      />
       <Header />
-      <main className="pt-32 pb-20">
+      <main className="pt-40 pb-20">
         <div className="container mx-auto px-4 max-w-6xl">
           <section className="mb-10">
             <p className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-1.5 text-sm font-medium text-amber-200">
