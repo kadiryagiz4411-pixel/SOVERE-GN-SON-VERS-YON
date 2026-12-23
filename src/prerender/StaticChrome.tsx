@@ -12,6 +12,7 @@ const NAV = [
   { to: '/', label: 'Home' },
   { to: '/features', label: 'Features' },
   { to: '/pricing', label: 'Pricing' },
+  { to: '/fit-score', label: 'Match checker' },
   { to: '/terms', label: 'Terms of Service' },
   { to: '/privacy', label: 'Privacy Policy' },
   { to: '/refund', label: 'Refund Policy' },

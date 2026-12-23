@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build step (runs after `vite build`): writes crawler-readable HTML for the public pages a reviewer must
- * be able to read without JavaScript (home, pricing, features, Terms, Privacy, Refund, Contact).
+ * be able to read without JavaScript (home, pricing, features, Terms, Privacy, Refund, Contact, match checker).
  *
  *  - The Terms / Privacy / Refund / Contact markup is rendered from the REAL page components.
  *  - Home / pricing / features are rendered from src/prerender/StaticPages.tsx, which reads the same

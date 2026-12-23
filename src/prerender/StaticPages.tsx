@@ -91,6 +91,34 @@ export function StaticPricing() {
   );
 }
 
+export function StaticMatchChecker() {
+  return (
+    <Shell title="Document match checker">
+      <p>
+        Sovereign is software. This free page compares a job brief with your own proposal, cover letter or resume and shows an advisory overlap estimate for that text. It is not a hiring probability, not a ranking against other applicants, and not a prediction that a client or employer will reject you.
+      </p>
+      <p>
+        The interactive checker needs JavaScript. The same comparison is available after you open the page in a browser. No account is required for the free check.
+      </p>
+      <p>{PRODUCT_DESCRIPTION}</p>
+      <p>
+        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
+      </p>
+      <p>
+        <Link to="/pricing">Pricing</Link>
+        {' · '}
+        <Link to="/terms">Terms of Service</Link>
+        {' · '}
+        <Link to="/privacy">Privacy Policy</Link>
+        {' · '}
+        <Link to="/refund">Refund Policy</Link>
+        {' · '}
+        <Link to="/contact">Contact</Link>
+      </p>
+    </Shell>
+  );
+}
+
 export function StaticFeatures() {
   return (
     <Shell title="Sovereign features">

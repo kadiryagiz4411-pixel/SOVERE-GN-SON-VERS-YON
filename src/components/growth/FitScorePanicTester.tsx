@@ -81,7 +81,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button type="button" onClick={handleScore} disabled={!canScore} className="bg-amber-400 text-black hover:bg-amber-300">
           <Sparkles className="mr-2 h-4 w-4" />
-          Check Fit Score
+          Check document match
         </Button>
         {!canScore ? (
           <p className="text-xs text-zinc-500">Add at least 40 characters in each field.</p>

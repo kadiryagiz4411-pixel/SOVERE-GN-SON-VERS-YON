@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   Crown, ArrowRight, CheckCircle, AlertTriangle, Target,
-  BarChart3, Zap, Shield, Users, TrendingUp, Lock,
+  BarChart3, Zap,
 } from 'lucide-react';
 import { SEOHead } from '@/components/seo/SEOHead';
 import { CompanyData, RoleData, getRelatedCompaniesForRole, getRelatedRolesForCompany } from '@/lib/seoData';
@@ -16,20 +16,6 @@ interface SEOPageTemplateProps {
   company?: CompanyData;
   role?: RoleData;
 }
-
-const difficultyColor = (score: number) => {
-  if (score >= 90) return 'text-red-500';
-  if (score >= 75) return 'text-orange-500';
-  if (score >= 60) return 'text-amber-500';
-  return 'text-green-500';
-};
-
-const difficultyLabel = (score: number) => {
-  if (score >= 90) return 'Higher sample difficulty';
-  if (score >= 75) return 'Elevated sample difficulty';
-  if (score >= 60) return 'Moderate sample difficulty';
-  return 'Lower sample difficulty';
-};
 
 export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) => {
   const navigate = useNavigate();
@@ -129,7 +115,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
             name: 'How does Sovereign help improve my application?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Sovereign reads the job post, writes the application in your voice, scores it, and tells you what to fix before you hit send.',
+              text: 'Sovereign compares your own CV or draft with the job text, shows missing terms, and drafts a revision that you review before you send anything. The estimate is advisory and is not a hiring decision.',
             },
           },
           {
@@ -153,6 +139,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
         canonical={`${APP_DOMAIN}${window.location.pathname}`}
         schema={schema}
         keywords={content.keywords}
+        noindex={type === 'get-hired' || type === 'how-to-get'}
       />
       <Header />
 
@@ -180,42 +167,19 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 {content.subheadline}
               </p>
 
-              {/* Score Demo Mock */}
               <div className="bg-card border border-border rounded-2xl p-6 mb-8 max-w-lg mx-auto text-left shadow-lg">
                 <div className="flex items-center justify-between mb-4">
-                  <span className="text-sm font-medium text-muted-foreground">Advisory fit estimate</span>
-                  <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">Live Preview</Badge>
+                  <span className="text-sm font-medium text-muted-foreground">What a document comparison shows</span>
+                  <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">Example</Badge>
                 </div>
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="text-5xl font-bold text-primary">62%</div>
-                  <div>
-                    <div className="text-sm font-medium text-foreground">Sample overlap</div>
-                    <div className="text-xs text-muted-foreground">Illustration only. Not a percentile.</div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  {[
-                    { label: 'Keyword Match', value: 58, max: 100 },
-                    { label: 'ATS Compatibility', value: 71, max: 100 },
-                    { label: 'Experience Alignment', value: 65, max: 100 },
-                  ].map((bar) => (
-                    <div key={bar.label}>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-muted-foreground">{bar.label}</span>
-                        <span className="text-foreground font-medium">{bar.value}%</span>
-                      </div>
-                      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-primary to-amber-500 rounded-full"
-                          style={{ width: `${bar.value}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li>Terms from the job text that also appear in your CV.</li>
+                  <li>Terms from the job text that your CV does not mention.</li>
+                  <li>Sections you may want to rewrite before you send the application.</li>
+                </ul>
                 <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    This sample is an advisory estimate for illustration. It is not a ranking against other applicants.
+                    This is an illustration of a document comparison. It is not a hiring score and not a ranking against other applicants.
                   </p>
                 </div>
               </div>
@@ -310,7 +274,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 {
                   icon: Crown,
                   title: 'Multi-Company Strategy',
-                  desc: 'Adapt your application for multiple companies simultaneously. Strategic positioning simulation and pivot suggestions.',
+                  desc: 'Prepare separate drafts for different job postings. Each draft is a document you review. Sovereign does not choose an employer for you.',
                   tier: 'Elite',
                 },
               ].map((item) => (
@@ -339,27 +303,25 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 {
                   step: '01',
                   title: 'Match the exact job description language',
-                  desc: 'ATS systems look for exact keyword matches. Paraphrasing reduces your score. Use the same terminology the job posting uses.',
+                  desc: 'Use the same terminology the job posting uses, so a reader can see where your CV mentions each requirement.',
                   impact: 'High',
                 },
                 {
                   step: '02',
                   title: 'Quantify every achievement with metrics',
-                  desc: 'Vague claims are filtered out. "Improved performance" becomes "Improved API response time by 40%, reducing server load by 25%".',
+                  desc: 'Specific examples are easier to compare with a job posting. "Improved performance" can become "Improved API response time by 40%, reducing server load by 25%" when that is what you actually did.',
                   impact: 'High',
                 },
                 {
                   step: '03',
                   title: 'Remove ATS-breaking formatting',
-                  desc: 'Tables, headers, columns, and images break most ATS parsers. Use a clean single-column format with standard section headers.',
+                  desc: 'Some parsers struggle with tables, headers, columns, and images. A clean single-column format with standard section headers is easier to extract.',
                   impact: 'Critical',
                 },
                 {
                   step: '04',
-                  title: `Mirror ${company?.name || (role?.name ? `${role.name} role`  : 'company')} culture tone`,
-                  desc: company
-                    ? `${company.name} has a ${company.culture_tone_type} culture. Your application tone should reflect ${company.culture_tone_type === 'technical' ? 'precision, depth, and impact metrics' : company.culture_tone_type === 'startup' ? 'speed, ownership, and scrappiness' : 'structure, reliability, and scalability'}.`
-                    : `Match the culture tone of companies you are targeting. Technical companies want precision. Startups want ownership. Corporate roles want structure.`,
+                  title: 'Match the tone of the job posting',
+                  desc: 'Use the wording and emphasis of the posting you are answering. Sovereign does not know an employer\'s culture and cannot predict a hiring decision.',
                   impact: 'Medium',
                 },
               ].map((item) => (
@@ -400,7 +362,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               Sovereign gives you an advisory match estimate and improvement suggestions for your own CV.
             </p>
             <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>
-              Get My Free Score
+              Compare my documents
               <ArrowRight className="ml-2 w-5 h-5" />
             </Button>
           </div>
@@ -432,7 +394,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
               {relatedCompanies.length > 0 && role && (
                 <>
                   <h2 className="text-xl font-bold text-foreground mb-4">
-                    Top Companies Hiring {role.name}s
+                    Example companies for a {role.name} application
                   </h2>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {relatedCompanies.map((c) => (
@@ -474,7 +436,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
             <div className="flex items-center justify-center gap-6 mt-6 text-xs text-muted-foreground">
               <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />Advisory fit estimate</span>
               <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />No credit card</span>
-              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />30-second analysis</span>
+              <span className="flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" />Document comparison</span>
             </div>
           </div>
         </section>

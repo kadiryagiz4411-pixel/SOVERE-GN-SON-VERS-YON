@@ -6,13 +6,6 @@
 
 const DOMAIN = 'https://sovereignapp.pro';
 
-const COMPANIES = [
-  'google','meta','amazon','apple','microsoft','netflix','stripe',
-  'airbnb','uber','spotify','notion','figma','vercel','shopify',
-  'salesforce','hubspot','linear','openai','anthropic','datadog',
-  'trendyol','insider','getir','wise','revolut',
-];
-
 const ROLES = [
   'software-engineer','product-manager','data-scientist','ux-designer',
   'machine-learning-engineer','solutions-architect','content-strategist',
@@ -83,14 +76,6 @@ export function generateSitemapXML(): string {
     'copywriter-for-saas','php-laravel-woocommerce',
   ];
 
-  const getHiredUrls = COMPANIES.map((c) => ({
-    loc: `${DOMAIN}/get-hired-at/${c}`, priority: '0.8', changefreq: 'monthly', lastmod: today,
-  }));
-
-  const howToGetUrls = COMPANIES.map((c) => ({
-    loc: `${DOMAIN}/how-to-get-job-at/${c}`, priority: '0.7', changefreq: 'monthly', lastmod: today,
-  }));
-
   const atsCheckerUrls = ROLES.map((r) => ({
     loc: `${DOMAIN}/ats-resume-checker/${r}`, priority: '0.8', changefreq: 'monthly', lastmod: today,
   }));
@@ -101,11 +86,6 @@ export function generateSitemapXML(): string {
 
   const resumeForUrls = COMPANY_ROLE_PAIRS.map(([c, r]) => ({
     loc: `${DOMAIN}/resume-for/${c}/${r}`, priority: '0.8', changefreq: 'monthly', lastmod: today,
-  }));
-
-  // Acceptance rate pages
-  const acceptanceRateUrls = COMPANY_ROLE_PAIRS.map(([c, r]) => ({
-    loc: `${DOMAIN}/acceptance-rate/${c}/${r}`, priority: '0.8', changefreq: 'monthly', lastmod: today,
   }));
 
   // Freelance proposal pages
@@ -149,12 +129,9 @@ export function generateSitemapXML(): string {
   const allUrls = [
     ...staticUrls,
     ...proposalStackUrls,
-    ...getHiredUrls,
-    ...howToGetUrls,
     ...atsCheckerUrls,
     ...bestResumeUrls,
     ...resumeForUrls,
-    ...acceptanceRateUrls,
     ...upworkUrls,
     ...fiverrUrls,
     ...bestProposalUrls,

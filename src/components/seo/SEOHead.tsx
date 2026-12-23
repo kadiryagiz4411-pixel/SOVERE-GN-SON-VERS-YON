@@ -6,9 +6,10 @@ interface SEOHeadProps {
   canonical?: string;
   schema?: object;
   keywords?: string;
+  noindex?: boolean;
 }
 
-export const SEOHead = ({ title, description, canonical, schema, keywords }: SEOHeadProps) => {
+export const SEOHead = ({ title, description, canonical, schema, keywords, noindex = false }: SEOHeadProps) => {
   useEffect(() => {
     // Title
     document.title = title;
@@ -26,6 +27,7 @@ export const SEOHead = ({ title, description, canonical, schema, keywords }: SEO
 
     setMeta('description', description);
     if (keywords) setMeta('keywords', keywords);
+    setMeta('robots', noindex ? 'noindex, follow' : 'index, follow');
     setMeta('og:title', title, true);
     setMeta('og:description', description, true);
     setMeta('og:type', 'website', true);
@@ -58,7 +60,7 @@ export const SEOHead = ({ title, description, canonical, schema, keywords }: SEO
       const schemaScript = document.getElementById('seo-schema');
       if (schemaScript) schemaScript.remove();
     };
-  }, [title, description, canonical, schema, keywords]);
+  }, [title, description, canonical, schema, keywords, noindex]);
 
   return null;
 };

@@ -2,38 +2,21 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  ArrowRight, CheckCircle, Crown, Target, BarChart3,
-  TrendingUp, Shield, Users, AlertTriangle, Zap, Lock,
+  ArrowRight, Crown, AlertTriangle,
 } from 'lucide-react';
 import { SEOHead } from '@/components/seo/SEOHead';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { APP_DOMAIN } from '@/lib/plans';
-import { type CompanyData, type RoleData, getRelatedRolesForCompany, getRelatedCompaniesForRole, calculateAcceptanceScore } from '@/lib/seoData';
+import { type CompanyData, type RoleData, getRelatedRolesForCompany, getRelatedCompaniesForRole } from '@/lib/seoData';
 
 interface Props {
   company: CompanyData;
   role: RoleData;
 }
 
-const difficultyColor = (score: number) => {
-  if (score >= 90) return 'text-red-500';
-  if (score >= 75) return 'text-orange-500';
-  if (score >= 60) return 'text-amber-500';
-  return 'text-green-500';
-};
-
 export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
   const navigate = useNavigate();
-
-  // Demo score calculation
-  const demoScore = calculateAcceptanceScore({
-    keywordMatchPercent: 55,
-    experienceAlignScore: 60,
-    atsOptimizationPercent: 50,
-    roleDifficulty: role.difficulty_index,
-    companyCompetitiveness: company.hiring_competitiveness,
-  });
 
   const metaTitle = `Application Match Estimate: ${role.name} at ${company.name} | Sovereign`;
   const metaDescription = `Estimate how well your resume matches a ${role.name} job posting at ${company.name}. Illustrative, advisory estimate only: Sovereign is not affiliated with ${company.name} and has no access to its hiring data.`;
@@ -93,6 +76,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
         canonical={`${APP_DOMAIN}/acceptance-rate/${company.slug}/${role.slug}`}
         schema={schema}
         keywords={keywords}
+        noindex
       />
       <Header />
 
@@ -113,45 +97,23 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
                 This is an illustrative, advisory estimate built from generic role factors. Sovereign is not affiliated with {company.name}, has no access to its hiring data and cannot predict its decisions. Upload your own CV and a job text to get an estimate for your situation.
               </p>
 
-              {/* Score Demo */}
               <div className="bg-card border border-border rounded-2xl p-6 mb-8 max-w-lg mx-auto text-left shadow-lg">
                 <div className="flex items-center justify-between mb-4">
                   <span className="text-sm font-medium text-muted-foreground">
                     {role.name} at {company.name}
                   </span>
                   <Badge className="bg-amber-500/20 text-amber-600 border-amber-500/30">
-                    Demo Score
+                    Document comparison
                   </Badge>
                 </div>
-                <div className="flex items-center gap-4 mb-4">
-                  <div className={`text-5xl font-bold ${difficultyColor(100 - demoScore.overallScore)}`}>
-                    {demoScore.overallScore}%
-                  </div>
-                  <div>
-                    <div className="text-sm font-medium text-foreground">Illustrative sample</div>
-                    <div className="text-xs text-muted-foreground">Illustrative only. Not a hiring probability.</div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  {[
-                    { label: 'Keyword Match', value: 55 },
-                    { label: 'Experience Alignment', value: 60 },
-                    { label: 'ATS Optimization', value: 50 },
-                  ].map((bar) => (
-                    <div key={bar.label}>
-                      <div className="flex justify-between text-xs mb-1">
-                        <span className="text-muted-foreground">{bar.label}</span>
-                        <span className="text-foreground font-medium">{bar.value}%</span>
-                      </div>
-                      <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-primary to-amber-500 rounded-full" style={{ width: `${bar.value}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <ul className="space-y-2 text-sm text-muted-foreground">
+                  <li>Which terms from a job text also appear in your CV.</li>
+                  <li>Which terms from that job text your CV does not mention.</li>
+                  <li>Where you may want to rewrite a section before you send it.</li>
+                </ul>
                 <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
                   <p className="text-xs text-amber-700 dark:text-amber-400">
-                    This is an illustrative sample from generic factors. It is not an employer statistic.
+                    This page does not publish an employer score. Sovereign has no hiring data for {company.name}.
                   </p>
                 </div>
               </div>
@@ -318,7 +280,7 @@ export const AcceptanceRateSEOTemplate = ({ company, role }: Props) => {
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <Button size="lg" variant="gold" onClick={() => navigate('/auth?mode=signup')}>
-                Get My Free Score
+                Compare my documents
                 <ArrowRight className="ml-2 w-4 h-4" />
               </Button>
               <Button size="lg" variant="outline" onClick={() => navigate('/pricing')}>

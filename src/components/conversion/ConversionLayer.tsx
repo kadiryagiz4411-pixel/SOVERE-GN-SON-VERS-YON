@@ -214,7 +214,7 @@ export const DesktopStickyCTA = () => {
         }}
       >
         <Crown className="w-4 h-4 mr-2" />
-        Get My Free Score
+        Compare my documents
         <ArrowRight className="ml-2 w-4 h-4" />
       </Button>
     </div>

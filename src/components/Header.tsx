@@ -32,7 +32,7 @@ export const Header = () => {
     { path: '/features', label: t.nav.features },
     { path: '/pricing', label: t.nav.pricing },
     { path: '/demo', label: 'Live Demo' },
-    { path: '/fit-score', label: 'Fit Score' },
+    { path: '/fit-score', label: 'Match checker' },
     { path: '/cv-builder', label: 'CV Builder' },
     { path: '/#extension', label: 'Extension' },
   ];

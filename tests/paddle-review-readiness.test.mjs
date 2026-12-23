@@ -161,6 +161,12 @@ describe('discoverability', () => {
     assert.match(read('public/sitemap.xml'), /https:\/\/sovereignapp\.pro\/contact/);
   });
 
+  test('sitemap does not advertise hiring-outcome or acceptance-rate URLs', () => {
+    const sitemap = read('public/sitemap.xml');
+    assert.doesNotMatch(sitemap, /get-hired-at|how-to-get-job-at|acceptance-rate/);
+    assert.match(sitemap, /https:\/\/sovereignapp\.pro\/fit-score/);
+  });
+
   test('footer shows the seller identity and the Merchant of Record line', () => {
     const footer = read('src/components/Footer.tsx');
     assert.match(footer, /operated and sold by \{SELLER_PROFILE\.legalName\}, trading as \{SELLER_PROFILE\.brandName\}/);

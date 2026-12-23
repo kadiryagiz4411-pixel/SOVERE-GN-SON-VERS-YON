@@ -79,8 +79,20 @@ test('no invented statistics or outcome claims remain in application copy', () =
   assert.deepEqual(hits, []);
 });
 
+test('public match-checker labels describe a document comparison', () => {
+  assert.match(read('src/components/Header.tsx'), /label: 'Match checker'/);
+  assert.doesNotMatch(read('src/components/Header.tsx'), /Fit Score/);
+  assert.match(read('src/components/growth/FitScorePanicTester.tsx'), /Check document match/);
+  assert.doesNotMatch(read('src/components/growth/FitScorePanicTester.tsx'), /Check Fit Score/);
+  assert.match(read('src/prerender/entry.tsx'), /path: '\/fit-score'/);
+  assert.match(read('src/prerender/StaticPages.tsx'), /not a hiring probability/);
+  assert.doesNotMatch(read('src/components/seo/SEOPageTemplate.tsx'), /62%|Get My Free Score|Top Companies Hiring/);
+  assert.match(read('src/components/seo/SEOPageTemplate.tsx'), /noindex=\{type === 'get-hired' \|\| type === 'how-to-get'\}/);
+});
+
 test('company acceptance-rate pages no longer publish invented third-party metrics', () => {
   const t = read('src/components/seo/AcceptanceRateSEOTemplate.tsx');
+  assert.doesNotMatch(t, /demoScore|Demo Score|companyCompetitiveness/);
   assert.doesNotMatch(t, /\$\{company\.hiring_competitiveness\}\/100/);
   assert.doesNotMatch(t, /\$\{company\.ats_strictness_score\}\/100/);
   assert.doesNotMatch(t, /avg_applications_per_role\.toLocaleString/);

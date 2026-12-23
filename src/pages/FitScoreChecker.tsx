@@ -17,7 +17,7 @@ export default function FitScoreChecker() {
         title={title}
         description={description}
         canonical={`${APP_DOMAIN}/fit-score`}
-        keywords="upwork proposal checker, resume match score, fit score tester, freelance proposal analyzer"
+        keywords="upwork proposal checker, resume match checker, document overlap estimate, freelance proposal analyzer"
         schema={{
           '@context': 'https://schema.org',
           '@type': 'WebApplication',

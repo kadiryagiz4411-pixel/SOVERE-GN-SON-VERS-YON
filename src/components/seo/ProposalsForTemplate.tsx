@@ -114,7 +114,7 @@ export function ProposalsForTemplate({ stack }: ProposalsForTemplateProps) {
             </Link>
           </Button>
           <Button asChild variant="outline" className="border-amber-500/30 text-amber-200">
-            <Link to="/fit-score">Open the full Fit Score tester</Link>
+            <Link to="/fit-score">Open the full document match checker</Link>
           </Button>
         </div>
 
