@@ -1,0 +1,55 @@
+---
+description: How to work with Paddle (CLI, API, MCP) in this repository. Read before any Paddle task.
+alwaysApply: false
+globs:
+  - "scripts/paddle*"
+  - "scripts/paddle/**"
+  - "server/billing/**"
+  - "server/_lib/paddle*"
+  - "docs/compliance/PADDLE_*"
+  - "src/config/pricing.ts"
+  - "src/config/money.ts"
+---
+
+# Paddle workflow for Cursor
+
+Use the official Paddle CLI (`paddle`) for Paddle tasks when it can run on this machine. Where it cannot (see
+`docs/compliance/PADDLE_CLI_OPERATIONS.md`), use the Paddle MCP servers or `scripts/paddleCatalog.mjs`, with the same rules.
+
+## Always
+
+1. **Verify the environment first.** Run `paddle whoami` (or call the API root through the MCP) and state, in your answer,
+   which environment (`sandbox` or `production`) and which account id you are talking to. Never assume. Never switch
+   environments silently. The CLI prints `→ sandbox` or `→ production` after each command: quote it.
+2. **Default to Sandbox.** Live (`production`) is never assumed safe.
+3. **Read-only by default.** Listing, getting, comparing and diffing need no approval. Use `node scripts/paddleCatalog.mjs reconcile --environment <env>`.
+4. **Record what you used:** environment, account id and the resource ids touched, in the report or the audit document.
+5. **Never claim a change worked** unless the CLI or API returned success for it; quote the id and the updated value (or its hash).
+
+## Never, without the owner's explicit approval written in the conversation
+
+* Change a Live product, price, description, name, tax category, status, subscription, customer, refund, notification
+  setting, checkout domain, seller verification or any account setting.
+* Create, duplicate, archive or delete a product or price. Never change a price amount or price id.
+* Submit, resubmit or appeal a domain review or seller verification (the API cannot; do not look for undocumented routes).
+* Configure unattended Live write automation, cron jobs or CI jobs with a Live key.
+
+Before asking for approval for a Live write, show: the environment, the target resource id, the existing value, the proposed
+new value, and the exact operation (CLI command or `PATCH /products/{id}` body). Prefer testing the same change in Sandbox
+first. `scripts/paddleCatalog.mjs apply-description` enforces the id match, the "current value unchanged" check, the
+approved-text hash and the `PADDLE_ALLOW_LIVE_WRITE` flag; do not bypass or edit those guards to make a write easier.
+
+## Secrets
+
+* Never print, log, echo, commit or write an API key, OAuth token or webhook secret. Do not ask the owner to paste one into chat.
+* Credentials live in the Paddle CLI's credential store or the owner's shell environment only. Not in `.env*`, source, docs, tests or Git.
+* The owner logs in themselves: `paddle login --environment production` (OAuth, browser) or
+  `paddle login --environment sandbox --api-key ...` typed in their own terminal. Prefer a read-only restricted key for agent use.
+
+## Source of truth
+
+* Prices: `src/config/money.ts`. Plan copy and limits: `src/config/pricing.ts`, `src/config/b2bLimits.ts`.
+* Proposed Paddle descriptions: `scripts/paddle/proposedDescriptions.mjs`, quoted in
+  `docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md` (a test keeps them identical). Change both together.
+* The B2B product is document evidence analysis. Never describe it as ranking, scoring, shortlisting, recommending,
+  hiring decisions, fraud detection, recruitment, staffing or placement.
