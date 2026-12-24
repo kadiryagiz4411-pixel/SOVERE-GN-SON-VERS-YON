@@ -18,6 +18,7 @@ export function describeAuthError(error: AuthErrorInput | null | undefined): str
   const message = String(error?.message || '').trim();
   const code = String(error?.code || '').toLowerCase();
   const haystack = `${code} ${message}`.toLowerCase();
+  const status = Number(error?.status || 0);
 
   if (/captcha/.test(haystack)) {
     return 'Security verification (CAPTCHA) failed or is required. Reload the page and try again. '
@@ -29,14 +30,40 @@ export function describeAuthError(error: AuthErrorInput | null | undefined): str
   if (/redirect_uri_mismatch|redirect url|redirect_to|invalid redirect/.test(haystack)) {
     return 'This address is not an allowed sign-in return address. Open the site from its main address and try again.';
   }
+  if (/user_already_exists|already registered|already been registered|email_exists/.test(haystack)) {
+    return 'This email is already registered. Please sign in.';
+  }
+  if (/invalid format|unable to validate email|invalid email|email_address_invalid|validation_failed/.test(haystack)
+    && /email/.test(haystack)) {
+    return 'Enter a valid email address.';
+  }
+  if (/weak_password|password should be at least|signup requires a valid password/.test(haystack)) {
+    return 'Choose a stronger password and try again.';
+  }
+  if (/invalid_credentials|invalid login credentials/.test(haystack)) {
+    return 'Invalid email or password.';
+  }
+  if (/email_not_confirmed|email not confirmed/.test(haystack)) {
+    return 'Confirm your email address before signing in. Check your inbox for the confirmation link.';
+  }
+  if (/otp_expired|token.*expired|expired.*token|link.*expired|flow_state_expired|invalid.*token|otp_disabled/.test(haystack)) {
+    return 'This confirmation or recovery link is invalid or has expired. Request a new email and try again.';
+  }
   if (/over_email_send_rate_limit|email rate limit|email.*rate limit/.test(haystack)) {
     return 'Too many confirmation emails were requested. Please wait and try again later.';
   }
-  if (/error sending confirmation email|error sending.*email|smtp/.test(haystack)) {
+  if (/over_request_rate_limit|rate limit|too many requests|status.?429/.test(haystack) || status === 429) {
+    return 'Too many attempts. Please wait and try again.';
+  }
+  if (/error sending confirmation email|error sending recovery|error sending.*email|smtp|domain is not verified|550 /.test(haystack)) {
     return 'The confirmation email could not be sent. Please try again later or contact support.';
   }
-  if (/over_request_rate_limit|rate limit|too many/.test(haystack)) {
-    return 'Too many attempts. Please wait and try again.';
+  if (/email.*rejected|mailbox unavailable|recipient.*rejected|invalid `to`/.test(haystack)) {
+    return 'The email provider rejected this address. Check the email and try again.';
+  }
+  if (status === 503 || status === 502 || status === 504
+    || /temporar|unavailable|timeout|econnrefused|provider/.test(haystack) && /email|smtp|mail/.test(haystack)) {
+    return 'The email service is temporarily unavailable. Please try again later.';
   }
   if (/failed to fetch|networkerror|load failed|placeholder\.supabase/.test(haystack)) {
     return 'Could not reach the sign-in service. Check your connection and try again.';
@@ -61,7 +88,16 @@ export function readAuthCallbackError(search: string, hash: string): { message: 
   const error = pick('error');
   const code = pick('error_code');
   const description = pick('error_description').replace(/\+/g, ' ').trim();
-  if (!error && !code && !description) return null;
+  if (!error && !code && !description) {
+    const hasCode = Boolean(pick('code'));
+    if ((search.includes('error=') || hash.includes('error=')) && !hasCode) {
+      return { message: describeAuthError({ message: 'OAuth callback failed', code: 'oauth_callback_failed' }) };
+    }
+    return null;
+  }
+  if (/access_denied/.test(`${error} ${code}`.toLowerCase()) && !description) {
+    return { message: 'Google sign-in was cancelled or denied. Try again when you are ready.' };
+  }
   return {
     message: describeAuthError({ message: description || error, code: code || error }),
   };
@@ -84,4 +120,9 @@ export function stripAuthCallbackError(url: URL): string {
     }
   }
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** True when a signup created a session for an account that still has to confirm its email. */
+export function signupSessionNeedsConfirmation(user: { email_confirmed_at?: string | null } | null | undefined, hasSession: boolean): boolean {
+  return Boolean(hasSession && user && !user.email_confirmed_at);
 }

@@ -14,6 +14,7 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
 const authErrors = await import('../src/lib/authErrors.ts');
 const recovery = await import('../src/lib/passwordRecovery.ts');
+const guest = await import('../src/lib/guestMode.ts');
 const bulk = await import('../src/lib/bulkQueueLimit.ts');
 const limits = await import('../src/config/b2bLimits.ts');
 
@@ -70,6 +71,52 @@ describe('auth callback and session restoration', () => {
       authErrors.describeAuthError({ message: 'Error sending confirmation email', status: 500 }),
       /confirmation email could not be sent/,
     );
+    assert.match(
+      authErrors.describeAuthError({
+        message: 'gomail: could not send email 1: 550 "The sovereignapp.pro domain is not verified."',
+        status: 500,
+      }),
+      /confirmation email could not be sent/,
+    );
+    assert.doesNotMatch(
+      authErrors.describeAuthError({
+        message: 'gomail: could not send email 1: 550 "The sovereignapp.pro domain is not verified."',
+        status: 500,
+      }),
+      /sovereignapp|550|gomail|smtp_pass/i,
+    );
+  });
+
+  test('auth failures distinguish rejection, outage, rate limit, duplicates, and expired links', () => {
+    assert.match(authErrors.describeAuthError({ message: 'Unable to validate email address: invalid format', code: 'validation_failed' }), /valid email/);
+    assert.match(authErrors.describeAuthError({ message: 'User already registered', code: 'user_already_exists' }), /already registered/);
+    assert.match(authErrors.describeAuthError({ message: 'Email not confirmed', code: 'email_not_confirmed' }), /Confirm your email/);
+    assert.match(authErrors.describeAuthError({ message: 'Token has expired or is invalid', code: 'otp_expired' }), /invalid or has expired/);
+    assert.match(authErrors.describeAuthError({ message: 'email rate limit exceeded', code: 'over_email_send_rate_limit' }), /Too many confirmation emails/);
+    assert.match(authErrors.describeAuthError({ message: 'Too many requests', status: 429 }), /Too many attempts/);
+    assert.match(authErrors.describeAuthError({ message: 'smtp timeout', status: 503 }), /temporarily unavailable|could not be sent/);
+    assert.equal(authErrors.signupSessionNeedsConfirmation({ email_confirmed_at: null }, true), true);
+    assert.equal(authErrors.signupSessionNeedsConfirmation({ email_confirmed_at: '2026-12-24T00:00:00Z' }, true), false);
+  });
+
+  test('OAuth callback failures cover missing code, denied consent, and untrusted next paths', () => {
+    assert.equal(authErrors.readAuthCallbackError('', ''), null);
+    const denied = authErrors.readAuthCallbackError('?error=access_denied', '');
+    assert.match(denied.message, /cancelled or denied/);
+    const missing = authErrors.readAuthCallbackError('?error=invalid_request&error_description=missing+code', '');
+    assert.match(missing.message, /missing code/);
+    const store = new Map();
+    globalThis.sessionStorage = {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => { store.set(key, String(value)); },
+      removeItem: (key) => { store.delete(key); },
+    };
+    guest.rememberOauthNext('https://evil.example/phish');
+    assert.equal(guest.consumeOauthNext(), '/dashboard');
+    guest.rememberOauthNext('//evil.example');
+    assert.equal(guest.consumeOauthNext(), '/dashboard');
+    guest.rememberOauthNext('/settings');
+    assert.equal(guest.consumeOauthNext(), '/settings');
   });
 
   test('invalid and reused reset links are rejected by the recovery page contract', () => {
@@ -77,6 +124,8 @@ describe('auth callback and session restoration', () => {
     assert.match(page, /hasPasswordRecoveryPending/);
     assert.match(read('src/pages/Auth.tsx'), /readAuthCallbackError/);
     assert.match(read('src/pages/Auth.tsx'), /getSession\(\)/);
+    assert.match(read('src/pages/Auth.tsx'), /signupSessionNeedsConfirmation/);
+    assert.doesNotMatch(read('src/pages/Auth.tsx'), /\[\$\{\(error as any\)\.status/);
     assert.match(read('src/lib/oauth.ts'), /redirectTo: oauthRedirectUrl\(\)/);
   });
 });
@@ -102,5 +151,8 @@ describe('bulk upload queue limit', () => {
     const uploader = read('src/components/b2b/BulkCVUploader.tsx');
     assert.match(uploader, /were not added/);
     assert.match(uploader, /admitBulkFiles/);
+    assert.match(uploader, /Cancel/);
+    assert.match(uploader, /can be resumed/);
+    assert.match(read('src/services/b2bEvaluationEngine.ts'), /signal\?\.aborted/);
   });
 });

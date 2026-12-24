@@ -13,14 +13,53 @@ This runbook does not authorize a Production restore, a plan upgrade, a DNS chan
 | Check | Result |
 | --- | --- |
 | Backup feature enabled | WAL-G reports `walg_enabled=true`. This is not proof that a restore point exists. |
-| Backup actually present | No. `supabase backups list --project-ref tgexkepjmxydhmahhcnd` returned `backups: []` and an empty physical-backup payload. |
+| Backup actually present | No platform backup. `supabase backups list --project-ref tgexkepjmxydhmahhcnd` returned `backups: []` and an empty physical-backup payload. |
 | PITR | `pitr_enabled=false`. PITR is not included on the Free plan. |
-| Backup restorable | Not verified. There is no listed restore point. |
-| Restore procedure tested | No. No isolated restore was executed. |
-| Latest verified recovery point | None. |
-| RPO / RTO | Not substantiated. Do not quote a recovery window. |
+| Logical backup | Taken on 2026-12-24 with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. Public schema, auth schema, storage schema, and data were dumped. |
+| Logical backup location | Encrypted files under the operator workstation backup directory for this project. Plaintext dumps are not stored in the repository. |
+| Backup restorable | Yes, for the logical dump, on an isolated local Postgres container. This is not a platform restore point. |
+| Restore procedure tested | Yes. Isolated restore on 2026-12-24. Production was not restored. |
+| Latest verified recovery point | Logical dump from 2026-12-24. Platform daily backup: none. |
+| RPO / RTO | Platform RPO/RTO remain unsubstantiated. The logical dump is a point-in-time export, not continuous recovery. |
 
-Free plan projects do not include automatic daily backups. Pro is listed at $25/month and includes daily backups stored for 7 days. PITR is a separate add-on, listed at about $100/month for 7 days of retention. Neither was purchased.
+Free plan projects do not include automatic daily backups. Pro is listed at $25/month and includes daily backups stored for 7 days. PITR is a separate add-on: 7 days about $100/month, 14 days about $200/month, 28 days about $400/month. Neither was purchased.
+
+## Logical backup taken on 2026-12-24
+
+Dump contents verified without printing row data:
+
+| Artifact | Result |
+| --- | --- |
+| Public schema | 54 tables, RLS enabled on 54 tables, 87 policies, `credit_transactions_no_rewrite` present |
+| Auth schema | dumped separately |
+| Storage schema | dumped separately; Storage object files are not inside the SQL dump |
+| Data | 89 `COPY` tables, including `auth.users` = 2, `public.profiles` = 2, `public.credit_transactions` = 3 |
+| Encryption | AES-encrypted copies kept with a local key that is not stored in git |
+
+Isolated restore destination: local Docker container `public.ecr.aws/supabase/postgres:17.12.0.009`. Restore order that worked: drop `public`, `auth`, and `storage` as `supabase_admin`; restore auth schema, storage schema, then public schema; restore data; re-apply auth and storage schema so triggers and policies that depend on `public` functions can be created.
+
+Verified after restore:
+
+- 54 public tables, RLS enabled on 54 public tables, 87 public policies
+- `auth.users` = 2, `public.profiles` = 2, and both profiles join to `auth.users`
+- `public.credit_transactions` = 3
+- `storage.buckets` = 2
+- `credit_transactions_no_rewrite` present
+- auth triggers `on_auth_user_created`, `on_auth_user_created_check_upgrades`, and `on_new_user_notify` present after the second auth-schema apply
+
+Not verified: running the application against the restored database, and restoring Storage object files.
+
+The first CLI dump attempt can fail with pooler `EAUTHQUERY` / invalid secret format. Retry the same `db dump --project-ref` command. Do not paste a dry-run password into tickets or chat. A dry-run prints a temporary login-role password and must not be used.
+
+## Isolated restore procedure
+
+1. Start an isolated Postgres container. Do not point this procedure at Production or at the sandbox project.
+2. Connect as a superuser such as `supabase_admin`.
+3. Drop and recreate `public`, `auth`, and `storage` only on the isolated destination.
+4. Restore auth schema, storage schema, public schema, then data.
+5. Re-apply auth schema and storage schema after the public schema exists.
+6. Compare table counts, `auth.users` to `public.profiles`, credit ledger row count, RLS, and `credit_transactions_no_rewrite`.
+7. Destroy the isolated container after the comparison. Do not keep restored customer rows on a workstation longer than the verification.
 
 ## Code rollback
 
@@ -41,16 +80,17 @@ Use this only after a restore point exists and the owner accepts the data-loss w
 2. If the list is still empty and PITR is still disabled, stop. There is no verified restore point.
 3. Do not restore onto Production until the owner approves the exact restore target and the expected data loss.
 4. A Production restore makes the project inaccessible until it finishes and replaces newer data with the chosen restore point.
-5. Prefer restoring into an isolated project, then compare schema and protected table counts. Creating a new paid project was not authorized.
+5. Prefer restoring into an isolated destination, then compare schema and protected table counts. Creating a new paid project was not authorized.
 6. Never reverse `credit_transactions` or disable `credit_transactions_no_rewrite`.
 7. After any restore, re-check Growth RLS, H2 functions, and the existing credit profiles without synchronizing credit aliases.
-8. Do not copy Production customer rows onto a workstation as a substitute for a restore test.
+8. A logical dump used for an isolated restore contains customer rows. Keep it encrypted, outside the repository, and delete plaintext copies after verification.
 
 ## What would make recovery possible
 
-1. Owner approval to move the organization off the Free plan, at the published Pro price, so daily backups can exist.
-2. After the first daily backup appears, list its timestamp and retention before calling recovery ready.
+1. Owner approval to move the organization off the Free plan, at the published Pro price, so daily platform backups can exist.
+2. After the first daily backup appears, list its timestamp and retention before calling platform recovery ready.
 3. A separate owner approval is required before enabling PITR or restoring Production.
+4. Until then, keep taking encrypted logical dumps and repeating the isolated restore check.
 
 ## Contacts and safety
 

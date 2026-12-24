@@ -8,7 +8,7 @@ import { Eye, EyeOff, ArrowLeft, Loader2, Mail, KeyRound, UserPlus, LogIn, Refre
 import { BrandLogo } from '@/components/common/BrandLogo';
 import { toast } from 'sonner';
 import { supabase, isMisconfigured, missingVars } from '@/integrations/supabase/client';
-import { describeAuthError, readAuthCallbackError, stripAuthCallbackError } from '@/lib/authErrors';
+import { describeAuthError, readAuthCallbackError, signupSessionNeedsConfirmation, stripAuthCallbackError } from '@/lib/authErrors';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
 import { consumeOauthNext } from '@/lib/guestMode';
@@ -309,8 +309,7 @@ const Auth = () => {
         { redirectTo: getResetRedirectUrl() },
       );
       if (error) {
-        const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
+        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }), { duration: 8000 });
       } else {
         toast.success('Password reset link sent! Check your inbox and spam folder.');
         setResendCooldown(60);
@@ -336,8 +335,7 @@ const Auth = () => {
         options: { emailRedirectTo: `${window.location.origin}/dashboard` },
       });
       if (error) {
-        const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
+        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }), { duration: 8000 });
       } else {
         toast.success(l.resendSuccess, { duration: 5000 });
         // Start 60-second cooldown so Supabase rate-limit is respected.
@@ -397,9 +395,7 @@ const Auth = () => {
           { redirectTo: getResetRedirectUrl() },
         );
         if (error) {
-          // Show the exact Supabase error (rate limit, URL mismatch, etc.)
-          const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-          toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
+          toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }), { duration: 8000 });
           return;
         }
         setResetEmailSent(true);
@@ -410,20 +406,7 @@ const Auth = () => {
           password: formData.password,
         });
         if (error) {
-          const errMsgs: Record<string, Record<string, string>> = {
-            en: { invalid: 'Invalid email or password', notConfirmed: 'Account not verified. Please try again.' },
-            tr: { invalid: 'Geçersiz e-posta veya şifre', notConfirmed: 'Hesap doğrulanamadı. Lütfen tekrar deneyin.' },
-            de: { invalid: 'Ungültige E-Mail oder Passwort', notConfirmed: 'Konto nicht verifiziert. Bitte versuchen Sie es erneut.' },
-            fr: { invalid: 'Email ou mot de passe invalide', notConfirmed: 'Compte non vérifié. Veuillez réessayer.' },
-          };
-          const em = errMsgs[language] || errMsgs.en;
-          if (error.message.includes('Invalid login credentials')) {
-            toast.error(em.invalid);
-          } else if (error.message.includes('Email not confirmed')) {
-            toast.error(em.notConfirmed);
-          } else {
-            toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
-          }
+          toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
           return;
         }
         const welcomeMsgs: Record<string, string> = { en: 'Welcome back!', tr: 'Hoş geldiniz!', de: 'Willkommen zurück!', fr: 'Bon retour !' };
@@ -443,12 +426,13 @@ const Auth = () => {
           },
         });
         if (error) {
-          if (error.message.includes('already registered')) {
-            const regMsgs: Record<string, string> = { en: 'This email is already registered. Please sign in.', tr: 'Bu e-posta zaten kayıtlı. Giriş yapın.', de: 'Diese E-Mail ist bereits registriert. Bitte melden Sie sich an.', fr: 'Cet email est déjà enregistré. Veuillez vous connecter.' };
-            toast.error(regMsgs[language] || regMsgs.en);
-          } else {
-            toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
-          }
+          toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }));
+          return;
+        }
+
+        if (signupSessionNeedsConfirmation(data?.user, Boolean(data?.session))) {
+          await supabase.auth.signOut();
+          setShowEmailConfirmation(true);
           return;
         }
 

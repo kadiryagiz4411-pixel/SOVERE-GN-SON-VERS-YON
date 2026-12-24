@@ -364,15 +364,20 @@ export interface BulkProcessOptions {
   jobPosting: JobPosting;
   orgId: string;
   concurrency?: number;
+  signal?: AbortSignal;
   onItemUpdate: (index: number, update: Partial<UploadQueueItem>) => void;
 }
 
 export async function processBulkCVs(options: BulkProcessOptions): Promise<void> {
-  const { files, jobPosting, orgId, concurrency = 4, onItemUpdate } = options;
+  const { files, jobPosting, orgId, concurrency = 4, signal, onItemUpdate } = options;
   const queue = new ConcurrencyQueue(concurrency);
 
   const tasks = files.map((file, index) =>
     queue.add(async () => {
+      if (signal?.aborted) {
+        onItemUpdate(index, { status: "queued", progress: 0 });
+        return;
+      }
       try {
         // 1. Upload
         onItemUpdate(index, { status: "uploading", progress: 5 });

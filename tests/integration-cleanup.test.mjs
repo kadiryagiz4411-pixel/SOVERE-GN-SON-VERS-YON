@@ -64,7 +64,7 @@ test('auth errors are explained without hiding that they are failures', () => {
   assert.match(describeAuthError({ message: 'captcha verification process failed', code: 'captcha_failed' }), /CAPTCHA/);
   assert.match(describeAuthError({ message: 'Unsupported provider: provider is not enabled' }), /not enabled/);
   assert.match(describeAuthError({ message: 'Failed to fetch' }), /Could not reach/);
-  assert.equal(describeAuthError({ message: 'Invalid login credentials' }), 'Invalid login credentials');
+  assert.equal(describeAuthError({ message: 'Invalid login credentials' }), 'Invalid email or password.');
   assert.equal(describeAuthError(null), 'Sign-in failed. Please try again.');
 });
 

@@ -34,6 +34,7 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
   const [isProcessing, setIsProcessing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const updateItem = useCallback((index: number, update: Partial<UploadQueueItem>) => {
     setQueue(prev => prev.map((item, i) => i === index ? { ...item, ...update } : item));
@@ -110,16 +111,20 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
 
     setIsProcessing(true);
     const startIndex = queue.findIndex(q => q.status === "queued");
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const pendingFiles = pending.map(q => q.file);
       for (let offset = 0; offset < pendingFiles.length; offset += PROCESS_CHUNK) {
+        if (controller.signal.aborted) break;
         const slice = pendingFiles.slice(offset, offset + PROCESS_CHUNK);
         await processBulkCVs({
           files: slice,
           jobPosting,
           orgId,
           concurrency: 3,
+          signal: controller.signal,
           onItemUpdate: (relativeIndex, update) => {
             updateItem(startIndex + offset + relativeIndex, update);
             if (update.status === "error" && update.error) {
@@ -130,8 +135,12 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           },
         });
       }
-      const doneCount = pending.length;
-      toast.success(`${doneCount} document${doneCount !== 1 ? 's' : ''} analyzed. Review each report.`);
+      if (controller.signal.aborted) {
+        toast.message('Analysis cancelled. Remaining documents stay queued and can be resumed.');
+      } else {
+        const doneCount = pending.length;
+        toast.success(`${doneCount} document${doneCount !== 1 ? 's' : ''} analyzed. Review each report.`);
+      }
     } catch (err: any) {
       const isNetwork = err instanceof TypeError || /fetch|network|CORS|failed to fetch/i.test(err?.message ?? '');
       if (isNetwork) {
@@ -146,10 +155,15 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           : item,
       ));
     } finally {
+      abortRef.current = null;
       setIsProcessing(false);
       onComplete?.();
     }
   }, [queue, jobPosting, orgId, updateItem, onComplete]);
+
+  const cancelProcessing = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
 
   const stats = {
     total: queue.length,
@@ -238,16 +252,27 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-medium text-slate-400">Upload Queue</h4>
-            {stats.queued > 0 && !isProcessing && (
-              <Button
-                size="sm"
-                onClick={startProcessing}
-                className="bg-violet-600 hover:bg-violet-500 text-white gap-2"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                Analyze {stats.queued} documents
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {isProcessing && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={cancelProcessing}
+                >
+                  Cancel
+                </Button>
+              )}
+              {stats.queued > 0 && !isProcessing && (
+                <Button
+                  size="sm"
+                  onClick={startProcessing}
+                  className="bg-violet-600 hover:bg-violet-500 text-white gap-2"
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  Analyze {stats.queued} documents
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1 scrollbar-thin">
