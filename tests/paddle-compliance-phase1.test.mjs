@@ -105,7 +105,8 @@ describe('Agency copy is limited to what the product does', () => {
   test('the activity history and the notes bank exist in code', () => {
     assert.match(read('src/pages/CommandCenter.tsx'), /Activity timeline/);
     assert.match(read('src/lib/memory/activityLogger.ts'), /from\('b2b_memory_bank'\)/);
-    assert.match(read('src/lib/ai/proposalEngine.ts'), /memoryBankToPrompt\(/);
+    assert.match(read('src/pages/CommandCenter.tsx'), /fetchMemoryBank\(/);
+    assert.doesNotMatch(read('src/lib/ai/proposalEngine.ts'), /api\.openai\.com/);
   });
 });
 

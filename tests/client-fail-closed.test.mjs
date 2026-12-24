@@ -482,14 +482,7 @@ describe('7 (inventory). Regression guard over all client code', () => {
     // Remaining browser OpenAI use. None of it is reached by a paid proposal,
     // CV generation, CV optimisation or batch proposal path (asserted above).
     const allow = new Set([
-      'src/lib/ai/openai.ts',            // client wrapper (key reader)
-      'src/lib/ai/evaluator.ts',         // B2B candidate evaluation, BYOK only
-      'src/lib/ai/proposalEngine.ts',    // job evaluation, BYOK only
-      'src/lib/actions/ghostActions.ts', // outreach / rejection notes, BYOK only
-      'src/services/openaiService.ts',   // legacy service, no paid caller
-      'src/services/aiService.ts',       // free ATS teaser fallback + dead stage pipeline
-      'src/lib/parsers/multiJobParser.ts',
-      'src/lib/parsers/multiCvParser.ts',
+      'src/lib/ai/openai.ts',            // unused browser wrapper; no product caller may reach it
     ]);
     const hits = files.filter((f) => /api\.openai\.com/.test(f.src) && !allow.has(f.rel)).map((f) => f.rel);
     assert.deepEqual(hits, []);
@@ -497,7 +490,8 @@ describe('7 (inventory). Regression guard over all client code', () => {
       'src/services/batchProposalService.ts', 'src/lib/edgeFunctions.ts', 'src/lib/proposals.ts',
       'src/lib/liveGenerate.ts', 'src/lib/paidOperations.ts', 'src/pages/Dashboard.tsx',
       'src/pages/CVBuilder.tsx', 'src/components/dashboard/CVOptimizerModal.tsx', 'src/services/interviewSim.ts',
-      'src/services/atsService.ts',
+      'src/services/atsService.ts', 'src/lib/ai/proposalEngine.ts', 'src/lib/parsers/multiCvParser.ts',
+      'src/lib/parsers/multiJobParser.ts', 'src/services/aiService.ts', 'src/services/openaiService.ts',
     ]) {
       assert.equal(allow.has(mustBeClean), false, mustBeClean);
     }

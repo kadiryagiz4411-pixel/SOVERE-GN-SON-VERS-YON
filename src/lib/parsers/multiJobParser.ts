@@ -3,15 +3,12 @@
  */
 
 import { JobPostingSchema, type JobPosting } from '@/lib/schemas/job';
-import { getActiveApiKey } from '@/lib/apiKeyResolver';
-import { parseLLMJson } from '@/utils/llmJson';
 
 const MIN_JOB_LENGTH = 60;
-const MAX_AI_CHUNK = 7000;
 
 export interface JobParseResult {
   jobs: JobPosting[];
-  method: 'txt' | 'html' | 'ai-fallback';
+  method: 'txt' | 'html';
   rawText: string;
 }
 
@@ -29,14 +26,9 @@ export async function parseSingleFileToJobs(file: File): Promise<JobParseResult>
   }
 
   const parsed = splitJobs(raw);
-  if (parsed.length > 1) return { jobs: parsed, method: 'txt', rawText: raw };
-
-  const ai = await parseJobsViaAI(raw);
-  if (ai.length > 0) return { jobs: ai, method: 'ai-fallback', rawText: raw };
-
   return {
     jobs: parsed.length ? parsed : [buildJob(raw, 0)],
-    method: 'txt',
+    method: type.includes('html') || name.endsWith('.html') || name.endsWith('.htm') ? 'html' : 'txt',
     rawText: raw,
   };
 }
@@ -129,41 +121,3 @@ async function extractPdfishText(file: File): Promise<string> {
   return (text + run).replace(/\s{3,}/g, '\n').trim();
 }
 
-async function parseJobsViaAI(text: string): Promise<JobPosting[]> {
-  const key = getActiveApiKey();
-  if (!key) return [];
-  const chunks: string[] = [];
-  for (let i = 0; i < text.length; i += MAX_AI_CHUNK) chunks.push(text.slice(i, i + MAX_AI_CHUNK));
-
-  const jobs: JobPosting[] = [];
-  for (const chunk of chunks) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          temperature: 0.1,
-          max_tokens: 1800,
-          messages: [
-            {
-              role: 'system',
-              content: `Extract job postings as JSON only: { "jobs": [{ "title", "clientName", "budget", "location", "skills": [], "summary", "painPoint" }] }`,
-            },
-            { role: 'user', content: chunk },
-          ],
-        }),
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const parsed = parseLLMJson(data.choices?.[0]?.message?.content ?? '') as { jobs?: unknown[] } | null;
-      if (!parsed?.jobs) continue;
-      for (const raw of parsed.jobs) {
-        try {
-          jobs.push(JobPostingSchema.parse({ ...(raw as object), rawContent: chunk.slice(0, 800) }));
-        } catch { /* skip */ }
-      }
-    } catch { /* skip chunk */ }
-  }
-  return jobs;
-}

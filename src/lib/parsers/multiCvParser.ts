@@ -9,27 +9,29 @@
  *  1. HTML  → DOMParser + structured class selectors (.cv-page, .candidate-card, <hr>)
  *  2. TXT   → Regex boundary detection (Candidate #N, ====, —————, email-as-anchor, etc.)
  *  3. PDF   → Extract text via FileReader → treat as TXT
- *  4. AI Fallback → Stream chunks to GPT-4o-mini structured extraction
+ * Unstructured files are not sent to a model from the browser. Document analysis
+ * stays on the signed-in server route after a local parse.
  */
 
 import { CandidateSchema, type CandidateProfile } from '@/lib/schemas/candidate';
-import { getActiveApiKey } from '@/lib/apiKeyResolver';
-import { parseLLMJson } from '@/utils/llmJson';
 import { readDocumentText } from '@/lib/documentText';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
-const MAX_AI_CHUNK = 7000;   // ~5k tokens, safe for gpt-4o-mini context
 const MIN_CANDIDATE_LENGTH = 80;  // ignore segments shorter than this
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export interface ParseResult {
   candidates: CandidateProfile[];
-  method: 'html' | 'txt' | 'pdf' | 'ai-fallback';
+  method: 'html' | 'txt' | 'pdf';
   rawText?: string;
-  /** True when the file had no recognisable structure and the AI fallback could not run because no API key is set. */
+  /** True when the file had no recognisable structure. The browser does not call a model to invent candidates. */
   aiSkipped?: boolean;
+}
+
+function unstructured(raw: string, method: ParseResult['method']): ParseResult {
+  return { candidates: [], method, rawText: raw, aiSkipped: true };
 }
 
 /**
@@ -44,10 +46,7 @@ export async function parseSingleFileToCandidates(file: File): Promise<ParseResu
     const html = await file.text();
     const candidates = parseHtml(html);
     if (candidates.length > 0) return { candidates, method: 'html' };
-    // fall through to AI if HTML had no matching structure
-    const raw = htmlToPlainText(html);
-    const aiCandidates = await parseViaAI(raw);
-    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
+    return unstructured(htmlToPlainText(html), 'html');
   }
 
   // ── PDF ─────────────────────────────────────────────────────────────────────
@@ -55,8 +54,7 @@ export async function parseSingleFileToCandidates(file: File): Promise<ParseResu
     const raw = await extractPdfText(file);
     const parsed = parseTxt(raw);
     if (parsed.length > 0) return { candidates: parsed, method: 'pdf', rawText: raw };
-    const aiCandidates = await parseViaAI(raw);
-    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
+    return unstructured(raw, 'pdf');
   }
 
   // ── DOCX ────────────────────────────────────────────────────────────────────
@@ -64,15 +62,13 @@ export async function parseSingleFileToCandidates(file: File): Promise<ParseResu
     const raw = await readDocumentText(file);
     const parsed = parseTxt(raw);
     if (parsed.length > 0) return { candidates: parsed, method: 'txt', rawText: raw };
-    const aiCandidates = await parseViaAI(raw);
-    return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
+    return unstructured(raw, 'txt');
   }
   // ── TXT / CSV / anything else ───────────────────────────────────────────────
   const raw = await file.text();
   const parsed = parseTxt(raw);
   if (parsed.length > 0) return { candidates: parsed, method: 'txt', rawText: raw };
-  const aiCandidates = await parseViaAI(raw);
-  return { candidates: aiCandidates, method: 'ai-fallback', rawText: raw, aiSkipped: aiCandidates.length === 0 && !getActiveApiKey() };
+  return unstructured(raw, 'txt');
 }
 
 // ─── HTML Parser ──────────────────────────────────────────────────────────────
@@ -263,71 +259,7 @@ async function extractPdfText(file: File): Promise<string> {
   }
 }
 
-// ─── AI Fallback ──────────────────────────────────────────────────────────────
-
-async function parseViaAI(text: string): Promise<CandidateProfile[]> {
-  const key = getActiveApiKey();
-  if (!key) return [];
-
-  const chunks = splitIntoChunks(text, MAX_AI_CHUNK);
-  const allCandidates: CandidateProfile[] = [];
-
-  for (const chunk of chunks) {
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          temperature: 0.1,
-          max_tokens: 2000,
-          messages: [
-            {
-              role: 'system',
-              content: `You are an expert CV parser. Extract structured candidate profiles from the provided text.
-Return ONLY valid JSON — no markdown fences. Return an object: { "candidates": [...] }
-Each candidate object must have these fields:
-  fullName (string), title (string), email (string|null), location (string|null),
-  experienceYears (number), summary (string), skills (string[]),
-  education (string|null), workHistory (array of { role, company, period, highlights[] })`,
-            },
-            {
-              role: 'user',
-              content: `Extract all candidates from this text:\n\n${chunk}`,
-            },
-          ],
-        }),
-      });
-
-      if (!response.ok) continue;
-
-      const data = await response.json();
-      const content = data.choices?.[0]?.message?.content ?? '';
-      const parsed = parseLLMJson(content) as { candidates?: unknown[] } | null;
-
-      if (parsed?.candidates && Array.isArray(parsed.candidates)) {
-        for (const raw of parsed.candidates) {
-          try {
-            const candidate = CandidateSchema.parse({ ...(raw as object), rawContent: String((raw as Record<string, unknown>).rawContent ?? chunk.slice(0, 500)) });
-            allCandidates.push(candidate);
-          } catch { /* skip invalid */ }
-        }
-      }
-    } catch { /* skip failing chunk */ }
-  }
-
-  return allCandidates;
-}
-
 // ─── Utility helpers ──────────────────────────────────────────────────────────
-
-function splitIntoChunks(text: string, maxLen: number): string[] {
-  const chunks: string[] = [];
-  for (let i = 0; i < text.length; i += maxLen) {
-    chunks.push(text.slice(i, i + maxLen));
-  }
-  return chunks;
-}
 
 function htmlToPlainText(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');

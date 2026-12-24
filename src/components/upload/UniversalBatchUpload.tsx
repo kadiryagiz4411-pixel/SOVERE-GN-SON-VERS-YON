@@ -139,7 +139,7 @@ export default function UniversalBatchUpload({
       if (candidates.length === 0) {
         updateStep(1, { status: 'error', detail: 'No candidates detected in this file.' });
         toast.error(parseResult.aiSkipped
-          ? 'This file has no clear candidate structure and automatic extraction needs an API key. Add your key in Settings or upload a structured file (one CV per page or separated by a divider).'
+          ? 'This file has no clear candidate structure. Upload a structured file with one CV per page or separated by a divider.'
           : 'Could not detect any candidates in this file. Try a different format or paste job context.');
         setIsRunning(false);
         return;

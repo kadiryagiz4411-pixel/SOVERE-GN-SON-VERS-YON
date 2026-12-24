@@ -57,11 +57,14 @@ describe('batch upload (single file): persistence is honest', () => {
     assert.match(upload, /could not be saved to your history/);
   });
 
-  test('DOCX is accepted and read, and a missing AI key is explained instead of "no candidates"', () => {
+  test('DOCX is accepted and read, and an unstructured file is explained without a browser model call', () => {
     assert.match(upload, /'docx'/);
     assert.match(parser, /readDocumentText\(file\)/);
     assert.match(parser, /aiSkipped/);
+    assert.doesNotMatch(parser, /api\.openai\.com/);
     assert.match(upload, /parseResult\.aiSkipped/);
+    assert.match(upload, /one CV per page or separated by a divider/);
+    assert.doesNotMatch(upload, /Add your key in Settings/);
   });
 });
 
