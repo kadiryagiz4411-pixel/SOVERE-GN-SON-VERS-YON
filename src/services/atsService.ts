@@ -18,7 +18,7 @@ import { getActiveApiKey } from "@/lib/apiKeyResolver";
 import { messageForOpenAIStatus, toastOpenAIFailure } from "@/lib/openaiErrors";
 import { CV_WRITER_RULES, HUMAN_SAMPLING } from "@/lib/ai/humanVoice";
 import { sanitizeAiText, sanitizeList } from "@/lib/ai/sanitizer";
-import { textContainsSkill } from "@/lib/matchScore";
+import { compareDocumentTerms } from "@/lib/matchScore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -104,37 +104,15 @@ function deterministicScore(resumeText: string, jdText: string): {
   missing: string[];
   softMissing: string[];
 } {
-  const jdKeywords = new Set([
-    ...extractKeywords(jdText),
-    ...extractPhrases(jdText),
-  ]);
-  const resumeKeywords = new Set([
-    ...extractKeywords(resumeText),
-    ...extractPhrases(resumeText),
-  ]);
-
-  const matched: string[] = [];
+  const overlap = compareDocumentTerms(jdText, resumeText);
+  const matched = overlap.matched;
   const missing: string[] = [];
   const softMissing: string[] = [];
-
-  for (const kw of jdKeywords) {
-    const inResume =
-      resumeKeywords.has(kw) ||
-      textContainsSkill(resumeText, kw);
-
-    if (inResume) {
-      matched.push(kw);
-    } else if (SOFT_SKILL_WORDS.has(kw)) {
-      softMissing.push(kw);
-    } else {
-      missing.push(kw);
-    }
+  for (const kw of overlap.missing) {
+    if (SOFT_SKILL_WORDS.has(kw)) softMissing.push(kw);
+    else missing.push(kw);
   }
-
-  const total = jdKeywords.size || 1;
-  const score = Math.min(100, Math.round((matched.length / total) * 100));
-
-  return { score, matched, missing, softMissing };
+  return { score: overlap.score, matched, missing, softMissing };
 }
 
 function detectFormattingErrors(resumeText: string): FormattingError[] {

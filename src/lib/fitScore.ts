@@ -25,7 +25,7 @@ export function evaluateFitScore(jobText: string, proposalText: string): FitScor
     job,
     '',
     listed,
-    { depth: 'deep', documentComparison: true },
+    { depth: 'deep', documentComparison: true, documentText: proposal },
   );
   const monster = computeMonsterScore({
     jobText: job,

@@ -8,7 +8,7 @@ export const CVOptimizerSection = () => {
 
   const txt = {
     badge: language === 'tr' ? '✨ YENİ ÖZELLİK' : language === 'de' ? '✨ NEUES FEATURE' : language === 'fr' ? '✨ NOUVELLE FONCTIONNALITÉ' : '✨ NEW FEATURE',
-    title: language === 'tr' ? 'Ücretsiz şablonlar boş kutu ve ret verir.' : language === 'de' ? 'Kostenlose Templates füllen Kästchen, und bringen Absagen.' : language === 'fr' ? 'Les modèles gratuits remplissent des cases. Et mènent au refus.' : 'Free templates give you empty boxes and rejections.',
+    title: language === 'tr' ? 'Hazır şablonlar çoğu zaman aynı boş kutuları doldurur.' : language === 'de' ? 'Kostenlose Vorlagen füllen oft dieselben leeren Felder.' : language === 'fr' ? 'Les modèles prêts à l’emploi remplissent souvent les mêmes cases vides.' : 'Ready-made templates often fill the same empty boxes.',
     subtitle: language === 'tr'
       ? 'Sovereign, CV\'nizi ATS uyumu ve hedef role göre optimize etmenize yardımcı olur.'
       : language === 'de'

@@ -92,7 +92,7 @@ async function persistIngestedJobs(
           item.budget,
           item.skills,
         );
-        const score = Number(item.compatibilityScore) || (scored.complete ? scored.matchScore : 0);
+        const score = scored.complete ? scored.matchScore : 0;
         return {
           user_id: userId,
           batch_id: batchId,
@@ -103,7 +103,7 @@ async function persistIngestedJobs(
           job_url: item.url,
           job_description: String(item.description || '').slice(0, 8000),
           match_score: score,
-          acceptance_probability: Number((item as { acceptanceScore?: number }).acceptanceScore) || (scored.complete ? scored.acceptanceScore : 0),
+          acceptance_probability: scored.complete ? scored.acceptanceScore : 0,
           match_reasoning: scored.complete
             ? [
                 scored.matchedSkills.length

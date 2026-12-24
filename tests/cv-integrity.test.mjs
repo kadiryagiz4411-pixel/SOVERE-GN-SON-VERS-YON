@@ -70,7 +70,7 @@ test('CV generation refuses leftover placeholders and omits missing sections', (
 
 test('ATS keyword matching uses whole-skill matching and does not suggest invented metrics', () => {
   const src = fs.readFileSync(path.join(root, 'src/services/atsService.ts'), 'utf8');
-  assert.match(src, /textContainsSkill\(resumeText, kw\)/);
+  assert.match(src, /compareDocumentTerms\(jdText, resumeText\)/);
   assert.doesNotMatch(src, /resumeText\.toLowerCase\(\)\.includes\(kw\)/);
   assert.doesNotMatch(src, /revenue by 30%/);
   assert.match(src, /Do not add figures you cannot support/);

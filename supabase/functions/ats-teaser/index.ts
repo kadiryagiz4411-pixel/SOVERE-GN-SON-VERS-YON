@@ -114,7 +114,14 @@ Rules:
     }
 
     const aiData = await aiResponse.json();
+    const finishReason = String(aiData.choices?.[0]?.finish_reason || "");
     const raw = aiData.choices?.[0]?.message?.content?.trim() ?? "";
+    if (finishReason === "length" || !raw) {
+      return new Response(
+        JSON.stringify({ error: "Analysis was incomplete. Please retry." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     let parsed: { ats_score: number; flaws: string[]; top_strength: string };
     try {
@@ -129,7 +136,13 @@ Rules:
       );
     }
 
-    const score = Math.max(0, Math.min(100, Math.round(parsed.ats_score ?? 45)));
+    if (!Number.isFinite(Number(parsed.ats_score))) {
+      return new Response(
+        JSON.stringify({ error: "Analysis did not return a score. Please retry." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const score = Math.max(0, Math.min(100, Math.round(Number(parsed.ats_score))));
     const allFlaws: string[] = Array.isArray(parsed.flaws) ? parsed.flaws.slice(0, 8) : [];
     const totalFlaws = allFlaws.length;
 

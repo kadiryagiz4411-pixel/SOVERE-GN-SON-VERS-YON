@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { SELLER_PROFILE } from '@/config/legal';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -178,9 +177,9 @@ const EliteActivated = () => {
 
         {/* Footer note */}
         <p className="text-center text-xs text-muted-foreground mt-4">
-          Need help? Contact{' '}
-          <a href={`mailto:${SELLER_PROFILE.supportEmail}`} className="text-amber-500 hover:underline">
-            {SELLER_PROFILE.supportEmail}
+          Need help? Open the{' '}
+          <a href="/contact" className="text-amber-500 hover:underline">
+            Contact page
           </a>
         </p>
       </div>

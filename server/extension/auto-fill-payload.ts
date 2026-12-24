@@ -1,9 +1,11 @@
 /**
  * POST /api/extension/auto-fill-payload
+ * Builds a fill payload for a signed-in caller. It does not submit forms.
  */
 import { preflight, json, readJsonBody } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { sanitizeAiText } from '../_lib/sanitize.js';
+import { authenticateRequest } from '../_lib/authUser.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 30 };
 
@@ -23,6 +25,14 @@ function inferAction(sourceUrl = ''): ActionType {
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const auth = await authenticateRequest(req);
+  if (auth.kind === 'none' || auth.kind === 'invalid') {
+    return json({ error: 'Sign in required' }, 401);
+  }
+  if (auth.kind === 'unavailable') {
+    return json({ error: 'Authentication is temporarily unavailable' }, 503);
+  }
 
   try {
     const body = await readJsonBody<{

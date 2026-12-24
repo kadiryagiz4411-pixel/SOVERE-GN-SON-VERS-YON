@@ -88,8 +88,9 @@ export async function evaluateJobsBatch(opts: RankJobsOptions): Promise<{ ranked
     try {
       const evals = await evaluateJobChunk(chunk, offset, profile, memory, key, bankLine);
       for (const ev of evals) {
+        const job = jobs[ev.jobIndex];
         scoreMap.set(ev.jobIndex, {
-          score: ev.compatibilityScore,
+          score: job ? heuristicJobScore(job, profile) : 0,
           why: sanitizeAiText(ev.whyApply),
           fits: sanitizeList(ev.keyFits),
           gaps: sanitizeList(ev.gaps),

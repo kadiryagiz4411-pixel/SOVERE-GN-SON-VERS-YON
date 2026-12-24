@@ -165,8 +165,8 @@ describe('owner and admin identity', () => {
     for (const rel of files) assert.ok(!/@gmail\.com/i.test(read(rel)), `${rel} contains a hard-coded personal address`);
   });
 
-  test('the personal address appears only in public contact copy, never in an authorization check', () => {
-    const allowed = new Set(['server/_lib/support.ts', 'src/config/legal.ts', 'src/components/landing/FaqSection.tsx']);
+  test('the personal address stays in seller config and never in public support UI or authorization checks', () => {
+    const allowed = new Set(['src/config/legal.ts']);
     const walk = (dir, out = []) => {
       for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
         if (['node_modules', 'dist', '.git', '.vercel', '.temp'].includes(e.name)) continue;

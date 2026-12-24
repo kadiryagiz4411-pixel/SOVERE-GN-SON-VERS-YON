@@ -64,7 +64,8 @@ describe('seller identity has one public source and no private data', () => {
       if (phone) assert.ok(!text.includes(phone), `${f} repeats the seller phone`);
       if (name) assert.ok(!text.includes(name), `${f} repeats the seller legal name`);
     }
-    assert.equal(read('server/_lib/support.ts').match(/SUPPORT_EMAIL = '([^']+)'/)[1], email);
+    assert.match(read('server/_lib/support.ts'), /SUPPORT_CONTACT_PATH = '\/contact'/);
+    assert.equal(read('server/_lib/support.ts').includes(email), false);
   });
 
   test('the pages that identify the seller render it from SELLER_PROFILE', () => {

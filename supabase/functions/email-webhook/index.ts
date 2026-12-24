@@ -1,5 +1,4 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
 import { badRequest, cleanLabel, cleanTags, clientIp, rateLimited, tooManyRequests, validEmail } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
@@ -73,25 +72,7 @@ Deno.serve(async (req) => {
 
         if (!ckResponse.ok) {
           const errText = await ckResponse.text();
-          console.error(`[email-webhook] Provider error: ${ckResponse.status} ${errText}`);
-
-          // Log failure to DB
-          const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-          const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-          const supabase = createClient(supabaseUrl, supabaseKey);
-          await supabase
-            .from("leads")
-            .update({ sync_failed: true, sync_error: errText.slice(0, 500) })
-            .eq("email", email);
-        } else {
-          // Mark as synced
-          const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-          const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-          const supabase = createClient(supabaseUrl, supabaseKey);
-          await supabase
-            .from("leads")
-            .update({ synced_at: new Date().toISOString(), sync_failed: false })
-            .eq("email", email);
+          console.error(`[email-webhook] Provider error: ${ckResponse.status} ${errText.slice(0, 180)}`);
         }
       } catch (providerErr) {
         console.error(`[email-webhook] Provider call failed:`, providerErr);
@@ -101,7 +82,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true, event, email }),
+      JSON.stringify({ success: true, event }),
       {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

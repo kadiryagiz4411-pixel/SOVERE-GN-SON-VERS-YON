@@ -1,6 +1,5 @@
 import { useState, useRef } from 'react';
 import { monthlyPriceLabel, singlePassLabel } from '@/config/money';
-import { SELLER_PROFILE } from '@/config/legal';
 import {
   Dialog,
   DialogContent,
@@ -298,7 +297,7 @@ export const CVOptimizerModal = ({
       const msg = failure?.message || (err instanceof Error ? err.message : '') || 'CV Optimization failed. Unexpected error.';
       console.error('[SOVEREIGN_ERR] CVOptimizerModal handleUnlockFull:', msg, err);
       const displayMsg = failure?.code === 'credits'
-        ? `${msg} Add a BYOK key in Profile Settings, or upgrade your plan. Email ${SELLER_PROFILE.supportEmail} for a manual invoice if checkout is unavailable.`
+        ? `${msg} Add a BYOK key in Profile Settings, or review plans. Card payments stay unavailable until payment-provider approval is complete.`
         : msg;
       setOptimizeError(displayMsg);
       toast.error(`CV Optimization Failed: ${displayMsg}`);

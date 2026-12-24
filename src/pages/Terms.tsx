@@ -65,12 +65,12 @@ export default function TermsOfServicePage() {
             <strong className="text-white">What credits are.</strong> Credits are a usage allowance for Sovereign only. They have no cash value, are not priced or sold separately, cannot be redeemed for money (other than a refund of the payment through Paddle), cannot be transferred to another person or account, and can be used only for Sovereign's generation tools. When your credits are used up, generation is paused until your next allocation, until you upgrade your plan from the Pricing page, or until you buy a Single Pass. You are never charged for usage beyond the plan or pass you bought.
           </li>
           <li>
-            <strong className="text-white">Changing plans.</strong> You can upgrade from the Pricing page. To downgrade or change between monthly and annual billing, email us at{' '}
-            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>.
+            <strong className="text-white">Changing plans.</strong> You can upgrade from the Pricing page. To downgrade or change between monthly and annual billing, use the{' '}
+            <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
           </li>
           <li>
-            <strong className="text-white">Cancellation.</strong> You can cancel at any time to stop future renewals. Cancel from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or by emailing{' '}
-            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>.
+            <strong className="text-white">Cancellation.</strong> You can cancel at any time to stop future renewals. Cancel from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or from the{' '}
+            <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
             After cancellation you keep access until the end of the period you already paid for. Cancelling does not automatically refund the current period unless you qualify under our{' '}
             <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
           </li>
@@ -115,11 +115,7 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="11. Contact">
         <p>
-          Legal questions:{' '}
-          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.legalEmail}`}>
-            {SELLER_PROFILE.legalEmail}
-          </a>
-          . Support:{' '}
+          Legal questions and support:{' '}
           <Link to="/contact" className="text-primary hover:underline">Contact</Link>.
         </p>
       </LegalSection>

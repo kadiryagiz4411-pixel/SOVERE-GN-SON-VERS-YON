@@ -102,6 +102,59 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const DOCUMENT_STOP = new Set([
+  'about', 'able', 'also', 'and', 'are', 'been', 'based', 'being', 'both', 'but',
+  'can', 'could', 'does', 'doing', 'done', 'each', 'from', 'have', 'having',
+  'here', 'into', 'just', 'like', 'looking', 'made', 'make', 'more', 'most',
+  'must', 'need', 'needs', 'only', 'other', 'our', 'over', 'please', 'plus',
+  'required', 'requirement', 'requirements', 'role', 'seek', 'seeking', 'should',
+  'some', 'such', 'than', 'that', 'the', 'their', 'them', 'then', 'these',
+  'they', 'this', 'those', 'using', 'very', 'want', 'well', 'were', 'what',
+  'when', 'where', 'which', 'while', 'will', 'with', 'work', 'working', 'would',
+  'years', 'year', 'your', 'you', 'for', 'the',
+]);
+
+function termPresent(hay: string, term: string): boolean {
+  if (textContainsSkill(hay, term)) return true;
+  if (term.includes('-')) {
+    const head = term.split('-')[0];
+    if (head.length >= 4 && textContainsSkill(hay, head)) return true;
+  }
+  if (term.endsWith('s') && term.length >= 5 && textContainsSkill(hay, term.slice(0, -1))) return true;
+  if (!term.endsWith('s') && term.length >= 4 && textContainsSkill(hay, `${term}s`)) return true;
+  return false;
+}
+
+/** Content terms from a brief or draft. Filler words are ignored so overlap is about the work, not glue text. */
+export function distinctiveDocumentTerms(text: string): string[] {
+  const catalog = extractRequiredSkills(text);
+  const tokens = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s-]/g, ' ')
+    .split(/\s+/)
+    .map((token) => token.replace(/^-+|-+$/g, ''))
+    .filter((token) => token.length >= 4 && !DOCUMENT_STOP.has(token) && !/^\d+$/.test(token));
+  return [...new Set([...catalog, ...tokens])].slice(0, 36);
+}
+
+/** Compare a draft with a brief by shared content terms. Advisory document overlap only. */
+export function compareDocumentTerms(jobText: string, documentText: string): {
+  score: number;
+  matched: string[];
+  missing: string[];
+  required: string[];
+} {
+  const required = distinctiveDocumentTerms(jobText);
+  const document = String(documentText || '').trim();
+  if (!required.length || document.length < 20) {
+    return { score: 0, matched: [], missing: required, required };
+  }
+  const matched = required.filter((term) => termPresent(document, term));
+  const missing = required.filter((term) => !matched.includes(term));
+  const score = Math.max(0, Math.min(99, Math.round((matched.length / required.length) * 100)));
+  return { score, matched, missing, required };
+}
+
 /** Whole-skill match. Short names such as "ui", "go" and "ai" must not hit unrelated words. */
 export function textContainsSkill(hay: string, skill: string): boolean {
   const needle = String(skill || '').toLowerCase().trim();
@@ -158,8 +211,22 @@ export function scoreOpportunity(
   jobText: string,
   budget = '',
   listedSkills: string[] = [],
-  options?: { depth?: MatchDepth; clientHistory?: string; documentComparison?: boolean },
+  options?: { depth?: MatchDepth; clientHistory?: string; documentComparison?: boolean; documentText?: string },
 ): MatchResult {
+  if (options?.documentComparison && String(options.documentText || '').trim()) {
+    const overlap = compareDocumentTerms(`${jobTitle}\n${jobText}`, String(options.documentText));
+    const result: MatchResult = {
+      complete: true,
+      matchScore: overlap.score,
+      acceptanceScore: overlap.score,
+      matchedSkills: overlap.matched.slice(0, 8),
+      missingSkills: overlap.missing.slice(0, 8),
+      requiredSkills: overlap.required.slice(0, 12),
+    };
+    result.narrative = buildMatchNarrative(result, jobTitle);
+    return result;
+  }
+
   const userSkills = listedProfileSkills(profile);
   if (!options?.documentComparison && userSkills.length < 2) {
     return {

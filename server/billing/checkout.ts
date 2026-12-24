@@ -4,7 +4,7 @@
  * Amounts come from server/_lib/money.ts.
  */
 import { preflight, json } from '../_lib/cors.js';
-import { SUPPORT_EMAIL } from '../_lib/support.js';
+import { CHECKOUT_UNAVAILABLE_MESSAGE, SUPPORT_CONTACT_PATH } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { createPaddleCheckout, paddleApiKey, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
@@ -109,7 +109,7 @@ async function handleRequest(req: Request): Promise<Response> {
       return json({
         error: 'Live checkout is available only on https://sovereignapp.pro.',
         fallbackUrl: `${CANONICAL_ORIGIN}/pricing`,
-        supportEmail: SUPPORT_EMAIL,
+        supportPath: SUPPORT_CONTACT_PATH,
       }, 403);
     }
     const priceId = paddlePriceId(planId, billingCycle);
@@ -120,18 +120,16 @@ async function handleRequest(req: Request): Promise<Response> {
       console.error('[checkout] Paddle not configured:', reason);
       return json({
         code: 'checkout_pending_approval',
-        error: 'Card checkout is temporarily unavailable while payment approval is pending. You can still review plans, or email support for a manual invoice.',
+        error: CHECKOUT_UNAVAILABLE_MESSAGE,
         fallbackUrl: `${origin}/pricing`,
-        supportEmail: SUPPORT_EMAIL,
-        bankTransfer: true,
+        supportPath: SUPPORT_CONTACT_PATH,
       }, 503);
     }
     if (!priceId) {
       return json({
-        error: 'This plan is not mapped to a Paddle price yet. Request a manual invoice from support.',
+        error: 'This plan is not available for card checkout yet. You can continue reviewing plans.',
         fallbackUrl: `${origin}/pricing`,
-        supportEmail: SUPPORT_EMAIL,
-        bankTransfer: true,
+        supportPath: SUPPORT_CONTACT_PATH,
       }, 503);
     }
 
@@ -158,18 +156,16 @@ async function handleRequest(req: Request): Promise<Response> {
     console.error('[checkout] Paddle failed', safeErrorMessage(paddle.error));
     return json({
       // Fixed text: Paddle's own detail goes to the (sanitized) log only, never to the browser.
-      error: 'Checkout is temporarily unavailable. Please try again or request a manual invoice.',
+      error: 'Checkout is temporarily unavailable. Please try again later or review plans.',
       fallbackUrl: `${origin}/pricing`,
-      supportEmail: SUPPORT_EMAIL,
-      bankTransfer: true,
+      supportPath: SUPPORT_CONTACT_PATH,
     }, 502);
   } catch (err: unknown) {
     console.error('Checkout handler exception:', safeErrorMessage(err));
     return json({
-      error: 'Could not start checkout. Please try again or email ' + SUPPORT_EMAIL + ' for a manual invoice.',
+      error: 'Could not start checkout. Please try again later or open the Contact page.',
       fallbackUrl: '/pricing',
-      supportEmail: SUPPORT_EMAIL,
-      bankTransfer: true,
+      supportPath: SUPPORT_CONTACT_PATH,
     }, 500);
   }
 }

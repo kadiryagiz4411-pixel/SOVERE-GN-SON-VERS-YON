@@ -130,10 +130,10 @@ export function SellerIdentityBlock() {
           ? SELLER_PROFILE.businessAddress
           : 'A postal address is not published. Contact the seller at the support email below.'}
       </dd>
-      <dt className="font-medium text-white">Support email</dt>
+      <dt className="font-medium text-white">Support</dt>
       <dd>
-        <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>
-          {SELLER_PROFILE.supportEmail}
+        <a className="text-primary hover:underline" href="/contact">
+          Contact page
         </a>
       </dd>
       <dt className="font-medium text-white">Support telephone</dt>

@@ -75,7 +75,7 @@ describe('support responsibilities are split the same way everywhere', () => {
   test('the FAQ no longer says Paddle handles all orders and refunds, and uses the single seller source', () => {
     const faq = read('src/components/landing/FaqSection.tsx');
     assert.doesNotMatch(faq, /kadiryagiz4411/);
-    assert.match(faq, /SELLER_PROFILE\.supportEmail/);
+    assert.match(faq, /Contact page/);
     assert.doesNotMatch(faq, /Orders and refunds are handled by Paddle/);
     assert.match(faq, /We support the Sovereign software itself/);
   });

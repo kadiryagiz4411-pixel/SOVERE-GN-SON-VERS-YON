@@ -7,7 +7,7 @@ import { runWithGate } from './_lib/aiGate.js';
 import { AI_RESULT_META, TEMPLATE_FALLBACK_NOTICE, templateFallbackMeta, type FallbackReason } from './_lib/fallbackMeta.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey } from './_lib/openai.js';
-import { completeChat, parseJsonObject } from './_lib/complete.js';
+import { completeChatDetailed, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
@@ -79,7 +79,7 @@ function fallbackQuestions(job: string, proposal: string) {
         suggestedAnswer: sanitizeAiText(
           proposal
             ? `I would point to the same pattern in the note I already sent: start small, ship a visible win, then scale the parts that actually moved the needle.`
-            : `I would pick one comparable project, state the constraint, and show the result in numbers rather than listing tools.`,
+            : `I would pick one comparable project from my own background, state the constraint, and describe the result without adding figures that are not already true.`,
         ),
         tip: 'Keep the story to one project with a before/after.',
       },
@@ -164,18 +164,25 @@ async function handleRequest(req: Request): Promise<Response> {
 
   try {
     if (type === 'interview') {
-      const raw = await completeChat(apiKey, {
+      const generated = await completeChatDetailed(apiKey, {
         system: `You write interview prep for a specific role. Return ONLY JSON:
 {"questions":[{"question":"...","suggestedAnswer":"...","tip":"..."}]}
-Exactly 3 questions. ${HUMAN_WRITING_RULES}
+Exactly 3 questions. Use only facts present in the brief, previous note, skills, or experience. Do not invent metrics.
+${HUMAN_WRITING_RULES}
 ${lock}`,
         user: context,
         json: true,
         temperature: HUMAN_JSON_SAMPLING.temperature,
         top_p: HUMAN_JSON_SAMPLING.top_p,
-        maxTokens: 900,
+        maxTokens: 1100,
       });
-      const parsed = parseJsonObject(raw);
+      if (generated.finishReason === 'length') {
+        return jsonNoStore({
+          ...templateFallbackMeta('ai_empty_output'),
+          ...fallbackQuestions(jobDescription, proposal),
+        });
+      }
+      const parsed = parseJsonObject(generated.text);
       const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
       const cleaned = questions.slice(0, 3).map((item) => {
         const rec = item && typeof item === 'object' ? item as Record<string, unknown> : {};
@@ -194,20 +201,27 @@ ${lock}`,
       return jsonNoStore({ success: true, ...AI_RESULT_META, questions: cleaned });
     }
 
-    const raw = await completeChat(apiKey, {
+    const generated = await completeChatDetailed(apiKey, {
       system: `You write short follow-up messages after a job application. Return ONLY JSON:
 {"followUp3":"...","followUp7":"..."}
 followUp3: 2-3 sentences, light check-in, not pushy.
 followUp7: 3-4 sentences, add one practical next step.
+Use only facts already in the brief or previous note. Do not invent results.
 ${HUMAN_WRITING_RULES}
 ${lock} No markdown.`,
       user: context,
       json: true,
       temperature: HUMAN_SAMPLING.temperature,
       top_p: HUMAN_SAMPLING.top_p,
-      maxTokens: 500,
+      maxTokens: 700,
     });
-    const parsed = parseJsonObject(raw);
+    if (generated.finishReason === 'length') {
+      return jsonNoStore({
+        ...templateFallbackMeta('ai_empty_output'),
+        ...fallbackFollowUps(jobDescription, proposal, clientName),
+      });
+    }
+    const parsed = parseJsonObject(generated.text);
     const followUp3 = sanitizeAiText(textOf(parsed.followUp3 || parsed.follow_up_3, 800));
     const followUp7 = sanitizeAiText(textOf(parsed.followUp7 || parsed.follow_up_7, 800));
     if (!followUp3 || !followUp7) {

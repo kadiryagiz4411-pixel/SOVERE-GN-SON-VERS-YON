@@ -63,6 +63,16 @@ test('short skill names in a draft do not inflate a mismatch fit estimate', () =
   assert.equal(result.panic, true);
 });
 
+test('non-technical drafts are scored by shared work terms, not only a software skill catalog', () => {
+  const result = evaluateFitScore(
+    'Need a support writer to answer customer tickets, document fixes, and send clear status updates. The work is remote and ticket-based. No coding is required.',
+    'I write customer support replies, document product fixes, and send clear status updates for remote ticket-based teams. I do not write code.',
+  );
+  assert.ok(result.keyword > 20, `keyword overlap stayed too low: ${result.keyword}`);
+  assert.ok(result.score > 20, `fit estimate stayed too low: ${result.score}`);
+  assert.match(result.warning, /Advisory fit estimate/);
+});
+
 test('the public fit checker explains an advisory estimate', () => {
   const result = evaluateFitScore(
     'We need a React and TypeScript engineer to rebuild our customer dashboard. The work includes API integration and accessible forms.',

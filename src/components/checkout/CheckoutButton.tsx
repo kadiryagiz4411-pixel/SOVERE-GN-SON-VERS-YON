@@ -16,9 +16,10 @@ import { CheckoutConsentDialog } from '@/components/checkout/CheckoutConsentDial
 import { trackGrowthEvent } from '@/lib/growth/client';
 import { CHECKOUT_CONSENT_VERSION } from '@/config/legal';
 import {
-  BANK_TRANSFER_HINT,
+  CHECKOUT_SUPPORT_HINT,
+  CHECKOUT_UNAVAILABLE_HEADING,
   CheckoutUnavailableError,
-  checkoutSupportMailto,
+  checkoutSupportHref,
 } from '@/lib/billing/paymentFallback';
 
 export function openHostedCheckout(
@@ -97,12 +98,12 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
           const unavailable = err instanceof CheckoutUnavailableError ? err : null;
           const message = unavailable?.message
             || (err instanceof Error ? err.message : 'Could not start checkout. Please try again.');
-          toast.error(message, {
-            description: BANK_TRANSFER_HINT,
+          toast.error(CHECKOUT_UNAVAILABLE_HEADING, {
+            description: message.includes(CHECKOUT_UNAVAILABLE_HEADING) ? CHECKOUT_SUPPORT_HINT : message,
             action: {
-              label: 'Email support',
+              label: 'Contact support',
               onClick: () => {
-                window.location.href = checkoutSupportMailto(resolvedPlanId);
+                window.location.href = checkoutSupportHref();
               },
             },
             duration: 10000,

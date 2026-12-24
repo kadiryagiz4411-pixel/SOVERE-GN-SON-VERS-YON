@@ -4,10 +4,12 @@
 import { jsonNoStore } from './cors.js';
 import { resolveRequestApiKey } from './openai.js';
 import { AI_RESULT_META, heuristicFallbackMeta, templateFallbackMeta, type FallbackReason } from './fallbackMeta.js';
-import { completeChat, parseJsonObject } from './complete.js';
+import { completeChatDetailed, parseJsonObject } from './complete.js';
 import { sanitizeAiText, sanitizeDeep } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './tone.js';
 import { extractRequiredSkills, scoreOpportunity } from './matchScore.js';
+import { languageLock, resolveOutputLanguage } from './outputLanguage.js';
+import { orderProposalDraft } from './cvIntegrity.js';
 import { safeErrorMessage } from './safeLog.js';
 
 export type OptimizationType =
@@ -50,7 +52,7 @@ function fallbackFor(type: OptimizationType, proposal: string, job: string) {
     job || proposal,
     '',
     skills,
-    { documentComparison: true },
+    { documentComparison: true, documentText: proposal },
   );
   const score = scored.matchScore;
   const rewritten = sanitizeAiText(proposal) || sanitizeAiText(
@@ -159,19 +161,27 @@ export async function handleOptimizeProposalPost(body: Record<string, unknown>):
   const apiKey = resolveRequestApiKey(body);
   if (!apiKey) return fallbackResponse('ai_unavailable');
 
+  const resolvedLanguage = resolveOutputLanguage(
+    body.language || body.outputLanguage,
+    jobDescription,
+    proposal,
+  );
+  const lock = languageLock(resolvedLanguage.name, resolvedLanguage.code);
   const context = `PROPOSAL:\n${proposal || 'not provided'}\n\nJOB:\n${jobDescription || 'not provided'}`;
   try {
     if (optimizationType === 'company-rewrite' || optimizationType === 'tone-optimization') {
-      const raw = await completeChat(apiKey, {
+      const generated = await completeChatDetailed(apiKey, {
         system: `Rewrite the proposal so it sounds like a senior operator talking to the buyer. Return ONLY the proposal text.
 ${PROPOSAL_CLOSER_RULES}
-${HUMAN_WRITING_RULES}`,
+${HUMAN_WRITING_RULES}
+${lock}`,
         user: context,
         temperature: HUMAN_SAMPLING.temperature,
         top_p: HUMAN_SAMPLING.top_p,
-        maxTokens: 900,
+        maxTokens: 1100,
       });
-      const text = sanitizeAiText(raw);
+      if (generated.finishReason === 'length') return fallbackResponse('ai_empty_output');
+      const text = orderProposalDraft(sanitizeAiText(generated.text));
       if (!text) return fallbackResponse('ai_empty_output');
       return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: text });
     }
@@ -184,29 +194,38 @@ ${HUMAN_WRITING_RULES}`,
           ? '{"linkedInConnectionRequest":"","linkedInFollowUp":"","coldEmail":{"subject":"","body":""},"followUpEmail":{"subject":"","body":""},"tips":[]}'
           : '{"overallAssessment":{"fitScore":0,"summary":"","verdict":""},"whyApplicationsFail":[],"differentiators":[],"riskFactors":[],"actionPlan":[],"interviewPrep":{"likelyQuestions":[],"questionsToAsk":[],"keyTalkingPoints":[]},"finalAdvice":""}';
 
-    const raw = await completeChat(apiKey, {
-      system: `Return ONLY JSON matching ${schemaHint}. ${HUMAN_WRITING_RULES} No markdown.`,
+    const generated = await completeChatDetailed(apiKey, {
+      system: `Return ONLY JSON matching ${schemaHint}. ${HUMAN_WRITING_RULES} ${lock} No markdown.`,
       user: context,
       json: true,
       temperature: HUMAN_JSON_SAMPLING.temperature,
       top_p: HUMAN_JSON_SAMPLING.top_p,
-      maxTokens: 1200,
+      maxTokens: 1600,
     });
-    const parsed = parseJsonObject(raw);
+    if (generated.finishReason === 'length') return fallbackResponse('ai_empty_output');
+    const parsed = parseJsonObject(generated.text);
     if (!Object.keys(parsed).length) return fallbackResponse('ai_empty_output');
+    const listed = extractRequiredSkills(proposal);
+    const scored = scoreOpportunity(
+      { skills: listed },
+      titleFrom(jobDescription || proposal),
+      jobDescription || proposal,
+      '',
+      listed,
+      { documentComparison: true, documentText: proposal },
+    );
     if (optimizationType === 'acceptance-score') {
-      const listed = extractRequiredSkills(proposal);
-      const scored = scoreOpportunity(
-        { skills: listed },
-        titleFrom(jobDescription || proposal),
-        jobDescription || proposal,
-        '',
-        listed,
-        { documentComparison: true },
-      );
       parsed.score = scored.matchScore;
       parsed.summary = sanitizeAiText(textOf(parsed.summary, 600))
         || `Advisory fit estimate ${scored.matchScore}%. This is not a probability of acceptance.`;
+    }
+    if (optimizationType === 'full-strategy') {
+      const assessment = parsed.overallAssessment && typeof parsed.overallAssessment === 'object'
+        ? parsed.overallAssessment as Record<string, unknown>
+        : {};
+      assessment.fitScore = scored.matchScore;
+      assessment.verdict = scored.matchScore >= 75 ? 'Strong Match' : scored.matchScore >= 60 ? 'Good Match' : scored.matchScore >= 45 ? 'Moderate Match' : 'Weak Match';
+      parsed.overallAssessment = assessment;
     }
     return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: sanitizeDeep(parsed) });
   } catch (error: unknown) {

@@ -76,7 +76,8 @@ export function StaticHome() {
       </section>
       <Plans />
       <p>
-        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
+        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller.{' '}
+        <Link to="/contact">Contact</Link>.
       </p>
     </Shell>
   );
@@ -102,7 +103,8 @@ export function StaticMatchChecker() {
       </p>
       <p>{PRODUCT_DESCRIPTION}</p>
       <p>
-        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller. Contact: {SELLER_PROFILE.supportEmail}.
+        Sold by {SELLER_PROFILE.legalName}, trading as {SELLER_PROFILE.brandName}, an individual seller.{' '}
+        <Link to="/contact">Contact</Link>.
       </p>
       <p>
         <Link to="/pricing">Pricing</Link>

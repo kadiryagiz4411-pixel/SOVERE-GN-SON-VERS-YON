@@ -603,7 +603,9 @@ describe('public lead endpoints and abuse limits', () => {
     const h = await loadHandler('supabase/functions/email-webhook/index.ts');
     const ok = await h(ipPost({ event: 'lead_created', email: 'Guest@Example.com', tag: 'acceptance-score' }, '10.0.0.1'));
     assert.equal(ok.status, 200);
-    assert.equal((await ok.json()).email, 'guest@example.com');
+    const payload = await ok.json();
+    assert.equal(payload.success, true);
+    assert.equal(payload.email, undefined);
     for (const body of [{ event: 'lead_created', email: 'not-an-email' }, { event: 'lead_created' }, { email: 'a@b.co' }, [], 'x']) {
       const res = await h(ipPost(body, '10.0.0.2'));
       assert.equal(res.status, 400, JSON.stringify(body));

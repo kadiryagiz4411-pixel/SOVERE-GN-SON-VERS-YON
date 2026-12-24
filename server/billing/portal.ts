@@ -3,7 +3,7 @@
  * Opens a Paddle customer portal session for the signed-in account.
  */
 import { preflight, json } from '../_lib/cors.js';
-import { SUPPORT_EMAIL } from '../_lib/support.js';
+import { SUPPORT_CONTACT_PATH } from '../_lib/support.js';
 import { exposeApi } from '../_lib/http.js';
 import { firstEnv, missingNames } from '../_lib/env.js';
 import { createPaddlePortalUrl, paddleConfigured } from '../_lib/paddle.js';
@@ -68,13 +68,13 @@ async function handleRequest(req: Request): Promise<Response> {
     return await openPortal(req);
   } catch (err) {
     console.error('[portal] upstream failure', safeErrorMessage(err));
-    return json({ error: 'Could not open the billing portal. Email ' + SUPPORT_EMAIL + ' and we will send a management link.', supportEmail: SUPPORT_EMAIL }, 502);
+    return json({ error: 'Could not open the billing portal. Open the Contact page and we will help.', supportPath: SUPPORT_CONTACT_PATH }, 502);
   }
 }
 
 function notConfigured(missing: string[]): Response {
   console.error('[portal] server configuration missing:', missing.join(', '));
-  return json({ error: 'Billing portal is not configured on the server.', code: 'server_not_configured', missing, supportEmail: SUPPORT_EMAIL }, 503);
+  return json({ error: 'Billing portal is not configured on the server.', code: 'server_not_configured', missing, supportPath: SUPPORT_CONTACT_PATH }, 503);
 }
 
 async function openPortal(req: Request): Promise<Response> {
@@ -85,8 +85,8 @@ async function openPortal(req: Request): Promise<Response> {
   if (missing.length > 0) return notConfigured(missing);
   if (!paddleConfigured()) {
     return json({
-      error: 'Billing portal is not configured yet. Email ' + SUPPORT_EMAIL + ' for invoice or cancellation help.',
-      supportEmail: SUPPORT_EMAIL,
+      error: 'Billing portal is not configured yet. Open the Contact page for billing help.',
+      supportPath: SUPPORT_CONTACT_PATH,
     }, 503);
   }
 
@@ -94,16 +94,16 @@ async function openPortal(req: Request): Promise<Response> {
   const ids = await profileBillingIds(user.id);
   if (!ids.customerId) {
     return json({
-      error: 'No Paddle customer is linked to this account yet. Complete checkout first, or email ' + SUPPORT_EMAIL + '.',
-      supportEmail: SUPPORT_EMAIL,
+      error: 'No Paddle customer is linked to this account yet. Complete checkout first, or open the Contact page.',
+      supportPath: SUPPORT_CONTACT_PATH,
     }, 409);
   }
 
   const portalUrl = await createPaddlePortalUrl(ids.customerId, ids.subscriptionId || null);
   if (!portalUrl) {
     return json({
-      error: 'Could not open the billing portal. Email ' + SUPPORT_EMAIL + ' and we will send a management link.',
-      supportEmail: SUPPORT_EMAIL,
+      error: 'Could not open the billing portal. Open the Contact page and we will help.',
+      supportPath: SUPPORT_CONTACT_PATH,
     }, 502);
   }
   return json({ portalUrl, provider: 'paddle' });

@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { singlePassLabel, subscriptionPriceList } from '@/config/money';
-import { SELLER_PROFILE } from '@/config/legal';
-
 const FAQS = [
   {
     q: 'What does Sovereign do?',
@@ -22,7 +20,7 @@ const FAQS = [
   },
   {
     q: 'How do I contact support?',
-    a: `Email ${SELLER_PROFILE.supportEmail} with your account email and order ID, or visit the Contact page. We support the Sovereign software itself: account access, how features work and technical problems. Questions about a payment, invoice, tax or refund can also go to Paddle.com, our Merchant of Record. We aim to reply within two business days.`,
+    a: 'Visit the Contact page with your account email and order ID. We support the Sovereign software itself: account access, how features work and technical problems. Questions about a payment, invoice, tax or refund can also go to Paddle.com, our Merchant of Record. We aim to reply within two business days.',
   },
 ] as const;
 

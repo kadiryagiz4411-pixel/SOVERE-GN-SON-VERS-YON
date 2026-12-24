@@ -45,7 +45,7 @@ export function computeMonsterScore(input: {
     job || proposal,
     '',
     input.listedSkills || [],
-    { documentComparison: true },
+    { documentComparison: true, documentText: proposal },
   );
   const keyword = match.matchScore;
   const hooks = hookStrength(proposal || job);

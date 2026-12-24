@@ -50,10 +50,8 @@ export default function RefundPolicyPage() {
       <LegalSection title="4. How to Request a Refund">
         <ol className="list-decimal pl-5 space-y-2">
           <li>
-            Email{' '}
-            <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>{' '}
-            from your account address with your order ID (from your Paddle receipt email) and the reason for your request. You can also use our{' '}
-            <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
+            Use the{' '}
+            <Link to="/contact" className="text-primary hover:underline">Contact</Link> page and include your order ID (from your Paddle receipt email) and the reason for your request.
           </li>
           <li>
             Alternatively, contact Paddle directly about your order or refund via the{' '}
@@ -77,7 +75,7 @@ export default function RefundPolicyPage() {
 
       <LegalSection title="6. Cancellations">
         <p>
-          Cancel a subscription from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or by emailing support before the renewal date. Cancellation stops future charges and you keep access until the end of the period already paid for. It does not automatically refund the current period unless you qualify under the 14-day guarantee above.
+          Cancel a subscription from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or through the Contact page before the renewal date. Cancellation stops future charges and you keep access until the end of the period already paid for. It does not automatically refund the current period unless you qualify under the 14-day guarantee above.
         </p>
       </LegalSection>
 

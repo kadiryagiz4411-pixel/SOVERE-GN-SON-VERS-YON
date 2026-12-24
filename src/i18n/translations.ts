@@ -51,8 +51,8 @@ export const translations = {
         description: 'See an estimated fit score with explanations before you apply. It is a guide for improving your application, not a prediction of an employer\'s decision.',
       },
       companyOptimization: {
-        title: 'Written for That Specific Company',
-        description: 'Every application is shaped around the company, the role, and the culture, not just a generic template with the name swapped out.',
+        title: 'Shaped around the role',
+        description: 'Each draft uses the job text you provide. It is not a generic template with the name swapped out.',
       },
       strategicInsights: {
         title: 'Know What to Fix',
@@ -151,7 +151,7 @@ export const translations = {
           'Company-specific optimization',
           'Strategic improvement tips',
           'Save & access history',
-          'Support by email',
+          'Support through the Contact page',
         ],
         cta: 'Get Pro',
       },
@@ -459,8 +459,8 @@ export const translations = {
         description: 'Başvurmadan önce tavsiye niteliğinde bir uyum tahmini görün. Bu, işverenin kararının tahmini değildir.',
       },
       companyOptimization: {
-        title: 'O Şirkete Özel Yazılmış',
-        description: 'Her başvuru şirkete, role ve kültüre göre şekillenir, isim değiştirilen genel bir şablon değil.',
+        title: 'Role göre şekillenir',
+        description: 'Her taslak verdiğiniz ilan metnini kullanır. İsim değiştirilmiş genel bir şablon değildir.',
       },
       strategicInsights: {
         title: 'Neyi Düzeltmen Gerektiğini Bil',
@@ -856,8 +856,8 @@ export const translations = {
         description: 'Sehen Sie vor der Bewerbung eine hinweisende Fit-Schätzung. Das ist keine Vorhersage der Entscheidung eines Arbeitgebers.',
       },
       companyOptimization: {
-        title: 'Unternehmensspezifische Optimierung',
-        description: 'Jede Bewerbung ist auf das spezifische Unternehmen, die Rolle und Kultur zugeschnitten.',
+        title: 'Auf die Rolle ausgerichtet',
+        description: 'Jeder Entwurf nutzt den Anzeigentext, den Sie einfügen. Es ist keine Vorlage, bei der nur der Name getauscht wird.',
       },
       strategicInsights: {
         title: 'Strategische Einblicke',
@@ -1253,8 +1253,8 @@ export const translations = {
         description: 'Voyez une estimation indicative avant de postuler. Ce n\'est pas une prédiction de la décision d\'un employeur.',
       },
       companyOptimization: {
-        title: 'Optimisation par entreprise',
-        description: 'Chaque candidature est adaptée à l\'entreprise, au rôle et à la culture spécifiques.',
+        title: 'Adapté au poste',
+        description: 'Chaque brouillon utilise le texte d\'offre que vous fournissez. Ce n\'est pas un modèle générique dont seul le nom change.',
       },
       strategicInsights: {
         title: 'Insights stratégiques',

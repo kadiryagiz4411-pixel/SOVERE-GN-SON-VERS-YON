@@ -181,14 +181,14 @@ describe('legal pages', () => {
     assert.match(refund, /Unused pass/);
     assert.equal(/generally non refundable once the credit has been granted/i.test(refund), false);
     assert.equal(/90[- ]day/i.test(refund), false);
-    assert.match(refund, /SELLER_PROFILE\.supportEmail/);
+    assert.match(refund, /\/contact/);
   });
 
   test('contact, legal and privacy mailboxes come from the confirmed seller config', () => {
     const legal = read('src/config/legal.ts');
     assert.match(legal, /legalEmail: 'kadiryagiz4411@gmail\.com'/);
     assert.match(legal, /privacyEmail: 'kadiryagiz4411@gmail\.com'/);
-    assert.match(read('src/pages/Privacy.tsx'), /SELLER_PROFILE\.privacyEmail/);
+    assert.match(read('src/pages/Privacy.tsx'), /\/contact/);
   });
 
   test('privacy names only the providers actually used', () => {
@@ -254,7 +254,8 @@ describe('checkout acceptance gate', () => {
     assert.match(button, /requestCheckoutSession/);
     assert.match(button, /openPaddleCheckout\(\{/);
     assert.match(button, /transactionId: checkout\.transactionId/);
-    assert.match(button, /BANK_TRANSFER_HINT/);
+    assert.match(button, /CHECKOUT_SUPPORT_HINT/);
+    assert.match(button, /checkoutSupportHref/);
   });
 
   test('server checkout validates consent itself; webhook stays free of consent logic', () => {
@@ -312,12 +313,13 @@ describe('credit wording, contact consistency and key safety', () => {
     }
   });
 
-  test('server support email stays in sync with the legal config', () => {
-    const legal = read('src/config/legal.ts');
+  test('checkout support destination stays on the Contact page and does not publish a mailbox', () => {
     const server = read('server/_lib/support.ts');
-    const fromLegal = legal.match(/supportEmail: '([^']+)'/)[1];
-    const fromServer = server.match(/SUPPORT_EMAIL = '([^']+)'/)[1];
-    assert.equal(fromServer, fromLegal);
+    const client = read('src/config/supportChannel.ts');
+    assert.match(server, /SUPPORT_CONTACT_PATH = '\/contact'/);
+    assert.match(client, /SUPPORT_CONTACT_PATH = '\/contact'/);
+    assert.doesNotMatch(server, /@gmail\.com/);
+    assert.match(client, /PUBLIC_SUPPORT_EMAIL = ''/);
   });
 
   test('B2B screens and exports do not claim an unenforced 365-day retention', () => {

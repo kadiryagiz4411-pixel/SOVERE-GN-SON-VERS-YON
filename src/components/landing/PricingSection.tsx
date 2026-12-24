@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { PricingTable } from '@/components/pricing/PricingTable';
+import { CheckoutAvailabilityNotice } from '@/components/checkout/CheckoutAvailabilityNotice';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { usePlan } from '@/contexts/PlanContext';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,8 @@ export const PricingSection = () => {
             </Link>
           </div>
         </div>
+
+        <CheckoutAvailabilityNotice />
 
         {/* Pricing table */}
         <PricingTable

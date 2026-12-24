@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
         </p>
         <SellerIdentityBlock />
         <p>
-          Employer and agency customers (Enterprise / Agency plan) can upload documents about other people, for example candidates' CVs. For those documents the customer decides why and how they are used and is responsible for having a lawful basis and for informing the people concerned (Terms of Service, section 7). We process the documents only to produce the document report the customer asks for and keep them as described in section 9. A separate data processing agreement is not part of the service today. An Enterprise / Agency customer that needs one can ask for it in writing at the privacy address in section 12 before uploading other people&apos;s documents; such an agreement applies only once both parties have signed it, and until then this policy and the Terms of Service are what applies. Individual users do not sign one.
+          Employer and agency customers (Enterprise / Agency plan) can upload documents about other people, for example candidates' CVs. For those documents the customer decides why and how they are used and is responsible for having a lawful basis and for informing the people concerned (Terms of Service, section 7). We process the documents only to produce the document report the customer asks for and keep them as described in section 9. A separate data processing agreement is not part of the service today. An Enterprise / Agency customer that needs one can request it through the Contact page in section 12 before uploading other people&apos;s documents; such an agreement applies only once both parties have signed it, and until then this policy and the Terms of Service are what applies. Individual users do not sign one.
         </p>
       </LegalSection>
 
@@ -92,17 +92,15 @@ export default function PrivacyPolicyPage() {
           If you are in the EEA/UK or Türkiye, you may request access, correction, deletion, restriction, portability, or objection to processing of personal data, and you may lodge a complaint with a supervisory authority (including KVKK in Türkiye). Legal bases include contract performance, legitimate interests in operating a secure SaaS product, and consent where required.
         </p>
         <p>
-          To exercise these rights or to request deletion of your account and data, email{' '}
-          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.privacyEmail}`}>
-            {SELLER_PROFILE.privacyEmail}
-          </a>{' '}
-          from your account address. We will respond within the period required by applicable law.
+          To exercise these rights or to request deletion of your account and data, use the{' '}
+          <Link to="/contact" className="text-primary hover:underline">Contact</Link> page
+          from your account. We will respond within the period required by applicable law.
         </p>
       </LegalSection>
 
       <LegalSection title="9. Data Retention and Deletion">
         <p>
-          Your account and the content stored in it remain until they are deleted. You can delete saved proposals, tracked applications and knowledge-base entries yourself from your account, and you can request deletion of your account and associated data by email (see section 8). Account deletion is handled manually on request; it is not an automatic or scheduled process. Backups kept by our hosting provider, and billing and tax records held by Paddle as Merchant of Record, may be retained for longer under their own policies and legal obligations. We have not set fixed retention periods; this is what currently happens to each category of data:
+          Your account and the content stored in it remain until they are deleted. You can delete saved proposals, tracked applications and knowledge-base entries yourself from your account, and you can request deletion of your account and associated data through the Contact page (see section 8). Account deletion is handled manually on request; it is not an automatic or scheduled process. Backups kept by our hosting provider, and billing and tax records held by Paddle as Merchant of Record, may be retained for longer under their own policies and legal obligations. We have not set fixed retention periods; this is what currently happens to each category of data:
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Account data: <RetentionValue field="accountData" /></li>
@@ -120,7 +118,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="10. International Transfers">
         <p>
-          Our providers (Supabase, Vercel, OpenAI, Google and Paddle) may store or process data outside your country, including in the United States. The region each provider uses and the legal mechanism for each transfer (for example an adequacy decision or standard contractual clauses) depend on that provider&apos;s own terms and on our account settings, and we are still confirming them one by one. We therefore do not state that any particular mechanism covers a given transfer. If you need this for your own compliance, write to the privacy address in section 12.
+          Our providers (Supabase, Vercel, OpenAI, Google and Paddle) may store or process data outside your country, including in the United States. The region each provider uses and the legal mechanism for each transfer (for example an adequacy decision or standard contractual clauses) depend on that provider&apos;s own terms and on our account settings, and we are still confirming them one by one. We therefore do not state that any particular mechanism covers a given transfer. If you need this for your own compliance, use the Contact page in section 12.
         </p>
       </LegalSection>
 
@@ -132,11 +130,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="12. Contact">
         <p>
-          Privacy inquiries:{' '}
-          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.privacyEmail}`}>
-            {SELLER_PROFILE.privacyEmail}
-          </a>
-          . General support:{' '}
+          Privacy inquiries and general support:{' '}
           <Link to="/contact" className="text-primary hover:underline">Contact</Link>.
         </p>
       </LegalSection>
