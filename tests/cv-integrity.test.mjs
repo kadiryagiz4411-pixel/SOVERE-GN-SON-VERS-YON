@@ -218,7 +218,8 @@ test('mobile dashboard feature descriptions wrap instead of forcing a wide nowra
 test('guest dashboard does not claim credits are exhausted while a free proposal remains', () => {
   const dashboard = fs.readFileSync(path.join(root, 'src/pages/Dashboard.tsx'), 'utf8');
   const history = fs.readFileSync(path.join(root, 'src/components/dashboard/CreditActivityPanel.tsx'), 'utf8');
-  assert.match(dashboard, /bypassesCredits \|\| guestProposalAvailable/);
+  assert.match(dashboard, /bypassesCredits \|\| guestAllowanceAvailable/);
+  assert.match(dashboard, /guestCanAct\('cv'\)/);
   assert.match(dashboard, /guestProposalAvailable=\{guestProposalAvailable\}/);
   assert.match(history, /guestProposalAvailable \? t\.guestOut : t\.out/);
 });

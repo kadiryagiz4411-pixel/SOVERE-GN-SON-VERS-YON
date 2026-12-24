@@ -140,7 +140,7 @@ const Install = () => {
             <ul className="space-y-2 text-sm text-muted-foreground">
               {[
                 "Launch instantly from desktop or home screen",
-                "Works offline. Generate proposals anywhere",
+                "Proposal generation needs a network connection",
                 "Faster loading, no browser tabs needed",
                 "Full-screen, distraction-free experience",
               ].map((benefit, i) => (

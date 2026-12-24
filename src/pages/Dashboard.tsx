@@ -330,7 +330,7 @@ const Dashboard = () => {
         unlimited: 'Owner entitlement',
         legacyMarker: 'Legacy lifetime plan',
         legacyNote: 'Stored as an old marker, not a credit count',
-        paymentProvider: 'Payments are processed securely at checkout.',
+        paymentProvider: 'Card payments are temporarily unavailable.',
         creditHealthyTitle: 'Credit balance looks strong',
         creditHealthyDesc: 'You have enough credits for smooth generation and exports.',
         creditLowTitle: 'Low credit warning',
@@ -416,7 +416,7 @@ const Dashboard = () => {
         freeProposalsLabel: 'Ücretsiz teklif',
         freeCvsLabel: 'Ücretsiz CV',
         howCreditsWork: 'Krediler nasıl kullanılır?',
-        paymentProvider: 'Ödemeler güvenli ödeme sayfasında işlenir.',
+        paymentProvider: 'Kart ödemeleri geçici olarak kullanılamıyor.',
         creditHealthyTitle: 'Kredi bakiyen yeterli',
         creditHealthyDesc: 'Teklif ve CV üretimi için yeterli kredin var.',
         creditLowTitle: 'Kredin azalıyor',
@@ -473,7 +473,7 @@ const Dashboard = () => {
         unlimited: 'Inhaberrecht',
         legacyMarker: 'Älterer Lifetime-Plan',
         legacyNote: 'Als alter Marker gespeichert, keine Credit-Anzahl',
-        paymentProvider: 'Zahlungen werden sicher über den Checkout verarbeitet.',
+        paymentProvider: 'Kartenzahlungen sind vorübergehend nicht verfügbar.',
         creditHealthyTitle: 'Ihr Credit-Guthaben ist solide',
         creditHealthyDesc: 'Sie haben genug Credits für reibungslose Generierung und Exporte.',
         creditLowTitle: 'Warnung: Wenig Credits',
@@ -544,7 +544,7 @@ const Dashboard = () => {
         unlimited: 'Droit propriétaire',
         legacyMarker: 'Ancien forfait à vie',
         legacyNote: 'Ancien marqueur, pas un nombre de crédits',
-        paymentProvider: 'Les paiements sont traités en toute sécurité lors du paiement.',
+        paymentProvider: 'Les paiements par carte sont temporairement indisponibles.',
         creditHealthyTitle: 'Votre solde de crédits est solide',
         creditHealthyDesc: 'Vous avez assez de crédits pour générer et exporter sans friction.',
         creditLowTitle: 'Alerte crédit faible',
@@ -1349,14 +1349,16 @@ const Dashboard = () => {
       ? dashboardUiText.proPlanHint
       : dashboardUiText.freePlanHint;
   const guestProposalAvailable = !sessionUser && !user && guestCanAct('proposal');
-  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits || guestProposalAvailable
+  const guestCvAvailable = !sessionUser && !user && guestCanAct('cv');
+  const guestAllowanceAvailable = guestProposalAvailable || guestCvAvailable;
+  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits || guestAllowanceAvailable
     ? null
     : creditMeter.level === 'empty'
       ? { title: dashboardUiText.creditEmptyTitle, description: dashboardUiText.creditEmptyDesc, className: 'border-destructive/30 bg-destructive/10' }
       : creditMeter.level === 'low'
         ? { title: dashboardUiText.creditLowTitle, description: dashboardUiText.creditLowDesc, className: 'border-primary/20 bg-primary/10' }
         : null;
-  const outOfAllowance = profileState === 'ready' && !bypassesCredits && !guestProposalAvailable && creditMeter.kind === 'limited'
+  const outOfAllowance = profileState === 'ready' && !bypassesCredits && !guestAllowanceAvailable && creditMeter.kind === 'limited'
     && creditMeter.actionsLeft < 1 && (freeAllowances?.proposals ?? 0) < 1;
   // Kept for the child components below that still receive a plain number.
   const creditsBalance = currentCredits;

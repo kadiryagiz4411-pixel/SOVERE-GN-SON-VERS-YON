@@ -18,6 +18,8 @@ import { OWNER_EMAIL } from '@/lib/superadmin';
 import { PaidOperationError, runPaidCv } from '@/lib/paidOperations';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { exportCVAsPDF } from '@/lib/cvExport';
+import { canDownloadWithoutWatermark, incrementFreePremiumDownloads } from '@/lib/downloads';
+import { isPaidPlan } from '@/lib/plans';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
 import { CVDiffViewer } from '@/components/dashboard/CVDiffViewer';
 import { GuaranteeBadge } from '@/components/GuaranteeBadge';
@@ -353,11 +355,15 @@ export const CVOptimizerModal = ({
   };
 
   const handleDownloadPDF = async () => {
+    const paidDownload = isModalUnlimited || isPaidPlan(userPlan);
+    const noWatermark = canDownloadWithoutWatermark(paidDownload);
     try {
-      await exportCVAsPDF(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: true, type: 'cv' });
+      await exportCVAsPDF(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: noWatermark, type: 'cv' });
     } catch {
       toast.error('PDF download failed. Please try again.');
+      return;
     }
+    if (!paidDownload && noWatermark) incrementFreePremiumDownloads();
   };
 
   const getScoreColor = (s: number) => s >= 80 ? 'text-green-500' : s >= 60 ? 'text-amber-500' : 'text-red-500';

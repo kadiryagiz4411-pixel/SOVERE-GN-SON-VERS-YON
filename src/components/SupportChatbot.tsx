@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { PLAN_PRICES_USD, formatUsd, singlePassLabel } from '@/config/money';
 
-const PRICE_FAQ = `We offer Standard (${formatUsd(PLAN_PRICES_USD.standard.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.standard.annual)}/year), Pro (${formatUsd(PLAN_PRICES_USD.pro.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.pro.annual)}/year), Elite (${formatUsd(PLAN_PRICES_USD.elite.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.elite.annual)}/year), and Enterprise (${formatUsd(PLAN_PRICES_USD.enterprise.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.enterprise.annual)}/year). Payments are processed securely at checkout. Visit our Pricing page for details.`;
+const PRICE_FAQ = `We offer Standard (${formatUsd(PLAN_PRICES_USD.standard.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.standard.annual)}/year), Pro (${formatUsd(PLAN_PRICES_USD.pro.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.pro.annual)}/year), Elite (${formatUsd(PLAN_PRICES_USD.elite.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.elite.annual)}/year), and Enterprise (${formatUsd(PLAN_PRICES_USD.enterprise.monthly)}/mo or ${formatUsd(PLAN_PRICES_USD.enterprise.annual)}/year). Card payments are temporarily unavailable. Visit our Pricing page for details.`;
 
 interface Message {
   role: 'user' | 'assistant';

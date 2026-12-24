@@ -54,4 +54,7 @@ test('optimizer, ATS rewrite, export, and agency parsing stay on the checked pat
   assert.doesNotMatch(read('src/services/b2bEvaluationEngine.ts'), /c >= 0x20 && c < 0x7f/);
   assert.doesNotMatch(read('src/components/dashboard/SmartMatchPanel.tsx'), /Saved to your Application Pipeline/);
   assert.match(read('src/components/dashboard/SmartMatchPanel.tsx'), /3 analyses per day/);
+  assert.doesNotMatch(read('src/pages/Install.tsx'), /Works offline\. Generate proposals anywhere/);
+  assert.match(read('src/pages/Dashboard.tsx'), /Card payments are temporarily unavailable/);
+  assert.doesNotMatch(read('src/components/dashboard/CVOptimizerModal.tsx'), /isPaid: true, type: 'cv'/);
 });
