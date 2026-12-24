@@ -5,7 +5,9 @@
 import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
-import { completeChat } from './_lib/complete.js';
+import { completeChatDetailed } from './_lib/complete.js';
+import { finalizeGeneratedCv } from './_lib/cvIntegrity.js';
+import { extractRequiredSkills, textContainsSkill } from './_lib/matchScore.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { CV_SECTION_FORMAT, CV_WRITER_RULES, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
@@ -141,13 +143,13 @@ async function handleRequest(req: Request): Promise<Response> {
     let userPrompt: string;
 
     if (mode === 'optimize' && existingCvText) {
-      systemPrompt = `Rewrite this CV so it reads like a sharp operator wrote it about their own work. Keep every employer, date, and metric factual. Embed job-post terms only where they already match real work. Return ONLY the CV text. No commentary. ${langInstruction}
+      systemPrompt = `Rewrite this CV so it reads like a sharp operator wrote it about their own work. Keep every employer, date, qualification, and metric factual. If a detail is missing, omit it instead of inventing it. Embed job-post terms only where they already match real work. Do not add skills, employers, or results that are not in the source CV. Return ONLY the CV text. No commentary. ${langInstruction}
 ${CV_WRITER_RULES}
 ${HUMAN_WRITING_RULES}
 ${CV_SECTION_FORMAT}`;
       userPrompt = `Optimize this CV${targetRole ? ` for ${targetRole}` : ''}${targetCompany ? ` at ${targetCompany}` : ''}${jobDescription ? `\n\nTarget job:\n${jobDescription}` : ''}\n\nEXISTING CV:\n${existingCvText}`;
     } else if (mode === 'generate' && (formData.fullName || formData.experience || formData.skills)) {
-      systemPrompt = `Write this CV as the candidate. Action-first bullets. Two-sentence summary. Keep every employer, date, and metric factual. Return ONLY the CV text. ${langInstruction}
+      systemPrompt = `Write this CV as the candidate. Action-first bullets. Two-sentence summary. Keep every employer, date, qualification, and metric factual. If a detail is missing, omit it instead of inventing it. Return ONLY the CV text. ${langInstruction}
 ${CV_WRITER_RULES}
 ${HUMAN_WRITING_RULES}
 ${CV_SECTION_FORMAT}`;
@@ -169,24 +171,38 @@ ${CV_SECTION_FORMAT}`;
       if (!existingCvText || existingCvText.length < 20) {
         return jsonNoStore({ error: 'CV content is too short to generate.' }, 400);
       }
-      systemPrompt = `Turn these notes into a factual CV that sounds like the candidate wrote it. Do not invent employers, dates, or metrics. Return ONLY the CV text. ${langInstruction}
+      systemPrompt = `Turn these notes into a factual CV that sounds like the candidate wrote it. Do not invent employers, dates, qualifications, or metrics. If a detail is missing, omit it instead of inventing it. Return ONLY the CV text. ${langInstruction}
 ${CV_WRITER_RULES}
 ${HUMAN_WRITING_RULES}
 ${CV_SECTION_FORMAT}`;
       userPrompt = `Create a CV from this information${targetRole ? ` for ${targetRole}` : ''}${targetCompany ? ` at ${targetCompany}` : ''}:\n\n${existingCvText}${jobDescription ? `\n\nJOB DESCRIPTION:\n${jobDescription}` : ''}`;
     }
 
-    const raw = await completeChat(apiKey, {
+    const generated = await completeChatDetailed(apiKey, {
       system: systemPrompt,
       user: userPrompt,
       temperature: HUMAN_SAMPLING.temperature,
       top_p: HUMAN_SAMPLING.top_p,
-      maxTokens: 1800,
+      maxTokens: 2500,
     });
-    const cv = sanitizeAiText(raw);
+    if (generated.finishReason === 'length') {
+      return jsonNoStore({ success: false, error: 'The CV was cut off before it finished. Please try again.' }, 502);
+    }
+    const sanitized = sanitizeAiText(generated.text);
+    const finalized = finalizeGeneratedCv(sanitized);
+    if (finalized.ok === false) {
+      return jsonNoStore({ success: false, error: finalized.reason }, 502);
+    }
+    const cv = finalized.cv;
     if (!cv) {
       return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
     }
+    const required = extractRequiredSkills(jobDescription || '');
+    const optimizationNotes = {
+      satisfied: required.filter((skill) => textContainsSkill(existingCvText || cv, skill)).slice(0, 8),
+      missing: required.filter((skill) => !textContainsSkill(existingCvText || cv, skill)).slice(0, 8),
+      guidance: 'Emphasize only requirements your real background already supports. Missing requirements stay missing unless you add truthful evidence.',
+    };
 
     const skillList = Array.isArray(body.skills)
       ? body.skills.map((item) => String(item)).filter(Boolean)
@@ -216,6 +232,7 @@ ${CV_SECTION_FORMAT}`;
       requiredSkills: match.requiredSkills,
       onboardingRequired: !match.complete,
       matchMessage: match.message || '',
+      optimizationNotes,
     });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };

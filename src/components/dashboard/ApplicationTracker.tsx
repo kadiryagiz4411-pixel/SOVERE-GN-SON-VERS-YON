@@ -121,7 +121,9 @@ export const ApplicationTracker = ({ currentPlan, userId, onScoreIncrease }: App
       setCelebrationApp({ ...app, status: newStatus });
       if (newStatus === 'interview-invited') {
         toast.success('Interview invitation logged!', { description: 'This success is tracked for your career progress report.' });
-        onScoreIncrease?.(Math.min((app.acceptanceScore ?? 80) + 5, 100));
+        if (typeof app.acceptanceScore === 'number') {
+          onScoreIncrease?.(Math.min(app.acceptanceScore + 5, 100));
+        }
       } else if (newStatus === 'offer-received') {
         toast.success('Offer received. Congratulations!', { description: 'Your success has been recorded. Share the achievement!' });
       }

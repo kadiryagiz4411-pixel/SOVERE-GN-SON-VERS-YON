@@ -89,11 +89,11 @@ export function parseDocumentSections(raw: string): DocumentSection[] {
     }
     if (isBullet(line)) {
       const item = bulletText(line);
-      if (item) current.bullets.push(item);
+      if (item && !/^\[[^\]\n]{1,80}\]$/.test(item)) current.bullets.push(item);
       continue;
     }
     const paragraph = stripInlineMarkdown(line);
-    if (paragraph) current.paragraphs.push(paragraph);
+    if (paragraph && !/^\[[^\]\n]{1,80}\]$/.test(paragraph)) current.paragraphs.push(paragraph);
   }
   pushCurrent();
 

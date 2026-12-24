@@ -25,7 +25,7 @@ export const CVOptimizerSection = () => {
       {
         icon: Sparkles,
         title: language === 'tr' ? 'İşveren diline çevir' : language === 'de' ? 'Für den Recruiter schreiben' : language === 'fr' ? 'Écrire pour le recruteur' : 'Optimize for the role',
-        desc: language === 'tr' ? 'Güçlü eylem kelimeleri, metrikler ve ATS uyumu' : language === 'de' ? 'Starke Aktionswörter, Metriken und ATS-Kompatibilität' : language === 'fr' ? 'Verbes d\'action puissants, métriques et compatibilité ATS' : 'Strong action verbs, metrics & ATS compatibility',
+        desc: language === 'tr' ? 'Gerçek deneyime dayanan net ifadeler ve ATS uyumu' : language === 'de' ? 'Klare Formulierungen aus echter Erfahrung und ATS-Kompatibilität' : language === 'fr' ? 'Formulations claires fondées sur une expérience réelle et compatibilité ATS' : 'Clear wording from real experience, plus ATS compatibility',
       },
       {
         icon: Download,
@@ -35,7 +35,7 @@ export const CVOptimizerSection = () => {
     ],
     features: [
       language === 'tr' ? 'ATS uyumlu anahtar kelimeler' : language === 'de' ? 'ATS-kompatible Schlüsselwörter' : language === 'fr' ? 'Mots-clés compatibles ATS' : 'ATS-optimized keywords',
-      language === 'tr' ? 'Ölçülebilir başarılar' : language === 'de' ? 'Messbare Erfolge' : language === 'fr' ? 'Réalisations mesurables' : 'Quantified achievements',
+      language === 'tr' ? 'Yalnızca gerçek sonuçlar' : language === 'de' ? 'Nur echte Ergebnisse' : language === 'fr' ? 'Uniquement des résultats réels' : 'Only real results',
       language === 'tr' ? 'Profesyonel yapı' : language === 'de' ? 'Professionelle Struktur' : language === 'fr' ? 'Structure professionnelle' : 'Professional structure',
       language === 'tr' ? 'Hedef pozisyona özel' : language === 'de' ? 'Auf Zielposition zugeschnitten' : language === 'fr' ? 'Adapté au poste ciblé' : 'Tailored to target role',
     ],

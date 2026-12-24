@@ -6,7 +6,7 @@ import { preflight, jsonNoStore } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
-import { completeChat, parseJsonObject } from './_lib/complete.js';
+import { completeChatDetailed, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
@@ -97,7 +97,7 @@ async function handleRequest(req: Request, route: ProposalRouteOptions = ORDINAR
     const langName = resolvedLanguage.name;
     const rate = body.userProfile?.hourly_rate;
 
-    const raw = await completeChat(apiKey, {
+    const generated = await completeChatDetailed(apiKey, {
       system: `${PROPOSAL_CLOSER_RULES}
 ${HUMAN_WRITING_RULES}
 ${languageLock(langName, resolvedLanguage.code)}
@@ -118,6 +118,10 @@ ${jobDescription}`,
       maxTokens: 900,
     });
 
+    if (generated.finishReason === 'length') {
+      return jsonNoStore({ success: false, error: 'The proposal was cut off before it finished. Please try again.' }, 502);
+    }
+    const raw = generated.text;
     const parsed = parseJsonObject(raw);
     // A reply that looks like JSON but did not parse (truncated or malformed) must never be shown as the proposal.
     const unparsedJson = Object.keys(parsed).length === 0 && /^\s*[{[]/.test(raw);

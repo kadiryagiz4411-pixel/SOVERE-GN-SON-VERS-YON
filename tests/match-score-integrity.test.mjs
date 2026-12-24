@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const server = await import('../server/_lib/matchScore.ts');
+const client = await import('../src/lib/matchScore.ts');
+const { evaluateFitScore } = await import('../src/lib/fitScore.ts');
+
+test('client and server match scoring stay identical', () => {
+  const left = fs.readFileSync(path.join(root, 'src/lib/matchScore.ts'), 'utf8');
+  const right = fs.readFileSync(path.join(root, 'server/_lib/matchScore.ts'), 'utf8');
+  assert.equal(left, right);
+});
+
+test('short skill names do not match unrelated words', () => {
+  assert.equal(server.textContainsSkill('we are building a rapid email platform', 'ui'), false);
+  assert.equal(server.textContainsSkill('google ads campaign', 'go'), false);
+  assert.equal(server.textContainsSkill('said the team shipped', 'ai'), false);
+  assert.equal(server.textContainsSkill('UI design for the dashboard', 'ui'), true);
+  assert.equal(client.textContainsSkill('React and TypeScript', 'react'), true);
+});
+
+test('an incomplete profile does not receive a match estimate', () => {
+  assert.equal(server.isOnboardingComplete({ skills: [] }), false);
+  assert.equal(server.isOnboardingComplete({ skills: ['React'] }), false);
+  const scored = server.scoreOpportunity({ skills: ['React'] }, 'React developer', 'Need React and TypeScript');
+  assert.equal(scored.complete, false);
+  assert.equal(scored.matchScore, 0);
+  assert.match(scored.message || '', /at least two skills/);
+});
+
+test('document comparison scores listed draft skills without inventing profile tags', () => {
+  const scored = server.scoreOpportunity(
+    { skills: ['react', 'typescript'] },
+    'React role',
+    'Need a React and TypeScript engineer',
+    '',
+    ['react', 'typescript'],
+    { documentComparison: true },
+  );
+  assert.equal(scored.complete, true);
+  assert.ok(scored.matchedSkills.includes('react'));
+  assert.ok(scored.matchScore > 0);
+});
+
+test('short skill names in a draft do not inflate a mismatch fit estimate', () => {
+  const result = evaluateFitScore(
+    'We are building a rapid email platform for a Google Ads campaign. The team said they shipped last quarter. Need someone to write campaign copy.',
+    'I design UI for dashboards and write product documentation. I have not worked on email platforms, ads, or campaign copy.',
+  );
+  assert.equal(result.matched.includes('ui'), false);
+  assert.ok(result.score < 50);
+  assert.equal(result.panic, true);
+});
+
+test('the public fit checker explains an advisory estimate', () => {
+  const result = evaluateFitScore(
+    'We need a React and TypeScript engineer to rebuild our customer dashboard. The work includes API integration and accessible forms.',
+    'I build React and TypeScript dashboards. Recent work covered API integration and accessible forms for a customer portal.',
+  );
+  assert.ok(result.score > 0);
+  assert.match(result.warning, /Advisory fit estimate/);
+  assert.match(result.summary, /not a prediction|usable overlap/i);
+});

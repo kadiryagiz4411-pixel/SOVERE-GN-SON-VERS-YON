@@ -63,7 +63,10 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
           <span className="mb-2 block text-sm font-semibold text-zinc-300">Job description</span>
           <Textarea
             value={job}
-            onChange={(event) => setJob(event.target.value)}
+            onChange={(event) => {
+              setJob(event.target.value);
+              setResult(null);
+            }}
             rows={compact ? 6 : 9}
             placeholder="Paste the Upwork, LinkedIn, or freelance job brief…"
             className="min-h-[140px] border-amber-500/20 bg-black text-zinc-100"
@@ -73,7 +76,10 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
           <span className="mb-2 block text-sm font-semibold text-zinc-300">Freelancer proposal or resume</span>
           <Textarea
             value={proposal}
-            onChange={(event) => setProposal(event.target.value)}
+            onChange={(event) => {
+              setProposal(event.target.value);
+              setResult(null);
+            }}
             rows={compact ? 6 : 9}
             placeholder="Paste the proposal, cover letter, or resume text…"
             className="min-h-[140px] border-amber-500/20 bg-black text-zinc-100"

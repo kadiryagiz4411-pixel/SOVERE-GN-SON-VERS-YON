@@ -326,8 +326,6 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
             <div className="grid grid-cols-2 gap-2">
               {[
                 { label: t.skillsMatch, value: result.matchBreakdown?.skillsMatch ?? 0 },
-                { label: t.experienceMatch, value: result.matchBreakdown?.experienceMatch ?? 0 },
-                { label: t.cultureMatch, value: result.matchBreakdown?.cultureMatch ?? 0 },
                 { label: t.technicalMatch, value: result.matchBreakdown?.technicalMatch ?? 0 },
               ].map((item) => (
                 <div key={item.label} className="flex items-center justify-between text-xs">
@@ -346,33 +344,9 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
             </div>
           </div>
 
-          {/* Platform Acceptance Rates */}
-          {result.platformAcceptance && (
-            <div className="rounded-xl p-4 border border-primary/20 bg-gradient-to-br from-primary/5 to-card">
-              <div className="flex items-center gap-2 mb-3">
-                <Target className="w-4 h-4 text-primary" />
-                <span className="text-sm font-medium text-foreground">{t.platformAcceptance}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { label: t.upwork, value: result.platformAcceptance.upwork, color: 'bg-green-500' },
-                  { label: t.fiverr, value: result.platformAcceptance.fiverr, color: 'bg-emerald-500' },
-                  { label: t.linkedin, value: result.platformAcceptance.linkedin, color: 'bg-sky-500' },
-                  { label: t.corporate, value: result.platformAcceptance.corporate, color: 'bg-violet-500' },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-lg border border-border bg-card p-2.5">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-muted-foreground">{item.label}</span>
-                      <span className="text-sm font-bold text-foreground">{item.value}%</span>
-                    </div>
-                    <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${item.color}`} style={{ width: `${item.value}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {result.platformFitNote || 'Platform acceptance is not estimated. Sovereign does not have private ranking signals from job platforms or employers.'}
+          </p>
 
           {/* Sample Job Listings */}
           {result.sampleJobListings && result.sampleJobListings.length > 0 && (

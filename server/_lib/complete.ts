@@ -3,7 +3,7 @@ import { safeErrorMessage } from './safeLog.js';
 /** A single model call never outlives the route's own deadline (see HANDLER_DEADLINE_MS). */
 export const OPENAI_REQUEST_TIMEOUT_MS = 40_000;
 
-export async function completeChat(apiKey: string, opts: {
+export async function completeChatDetailed(apiKey: string, opts: {
   system: string;
   user: string;
   model?: string;
@@ -11,7 +11,7 @@ export async function completeChat(apiKey: string, opts: {
   top_p?: number;
   maxTokens?: number;
   json?: boolean;
-}): Promise<string> {
+}): Promise<{ text: string; finishReason: string }> {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     signal: AbortSignal.timeout(OPENAI_REQUEST_TIMEOUT_MS),
@@ -48,8 +48,25 @@ export async function completeChat(apiKey: string, opts: {
     throw err;
   }
 
-  const data = await res.json() as { choices?: Array<{ message?: { content?: string } }> };
-  return String(data.choices?.[0]?.message?.content || '').trim();
+  const data = await res.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: string } }> };
+  const choice = data.choices?.[0];
+  return {
+    text: String(choice?.message?.content || '').trim(),
+    finishReason: String(choice?.finish_reason || ''),
+  };
+}
+
+export async function completeChat(apiKey: string, opts: {
+  system: string;
+  user: string;
+  model?: string;
+  temperature?: number;
+  top_p?: number;
+  maxTokens?: number;
+  json?: boolean;
+}): Promise<string> {
+  const result = await completeChatDetailed(apiKey, opts);
+  return result.text;
 }
 
 export function parseJsonObject(raw: string): Record<string, unknown> {

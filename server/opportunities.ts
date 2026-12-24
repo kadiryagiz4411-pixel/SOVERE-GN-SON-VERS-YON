@@ -112,7 +112,7 @@ async function persistIngestedJobs(
               ]
             : [scored.message || 'Complete onboarding to calculate match scores'],
           generated_proposal: '',
-          skills_matched: scored.matchedSkills.length ? scored.matchedSkills : (item.skills || []),
+          skills_matched: scored.matchedSkills,
           competition_level: score >= 80 ? 'low' : score >= 45 ? 'medium' : 'high',
           client_quality_score: score,
           urgency: 'medium',

@@ -20,12 +20,12 @@ export function evaluateFitScore(jobText: string, proposalText: string): FitScor
   const proposal = String(proposalText || '').trim();
   const listed = extractRequiredSkills(proposal, []);
   const match = scoreOpportunity(
-    { skills: listed.length ? listed : ['freelance', 'general'] },
+    { skills: listed },
     '',
     job,
     '',
     listed,
-    { depth: 'deep' },
+    { depth: 'deep', documentComparison: true },
   );
   const monster = computeMonsterScore({
     jobText: job,

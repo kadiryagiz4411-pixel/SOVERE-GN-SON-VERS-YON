@@ -18,6 +18,7 @@ import { getActiveApiKey } from "@/lib/apiKeyResolver";
 import { messageForOpenAIStatus, toastOpenAIFailure } from "@/lib/openaiErrors";
 import { CV_WRITER_RULES, HUMAN_SAMPLING } from "@/lib/ai/humanVoice";
 import { sanitizeAiText, sanitizeList } from "@/lib/ai/sanitizer";
+import { textContainsSkill } from "@/lib/matchScore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -119,7 +120,7 @@ function deterministicScore(resumeText: string, jdText: string): {
   for (const kw of jdKeywords) {
     const inResume =
       resumeKeywords.has(kw) ||
-      resumeText.toLowerCase().includes(kw);
+      textContainsSkill(resumeText, kw);
 
     if (inResume) {
       matched.push(kw);
@@ -147,7 +148,7 @@ function detectFormattingErrors(resumeText: string): FormattingError[] {
     errors.push({ issue: "No dates detected", suggestion: "Add start/end dates (MM/YYYY) to each role." });
 
   if (!/\d+[%x×]|\$[\d,]+|[\d,]+ (?:users|customers|revenue|sales|growth)/.test(resumeText))
-    errors.push({ issue: "No quantifiable achievements found", suggestion: "Add measurable results: '↑ revenue by 30%', 'managed 15 engineers'." });
+    errors.push({ issue: "No quantifiable achievements found", suggestion: "If you have real numbers from your work, include them. Do not add figures you cannot support." });
 
   if (/(?:table|column|image|photo|graph|chart|icon)/i.test(resumeText))
     errors.push({ issue: "Possible table or image content", suggestion: "ATS parsers often miss content in tables. Use plain bullet lists instead." });
@@ -331,7 +332,7 @@ RETURN:
   } catch {
     return {
       originalBullets: [],
-      rewrittenBullets: sanitizeList([raw.slice(0, 600)]),
+      rewrittenBullets: [],
       keywordsInjected: [],
       coverLetterOpener: "",
     };

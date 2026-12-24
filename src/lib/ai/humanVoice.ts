@@ -31,4 +31,8 @@ export const CV_WRITER_RULES = `CV — write as the candidate, first person only
 
 SUMMARY: Exactly two sentences. Who they are, what they break, what they ship.
 EXPERIENCE BULLETS: Action-first. Broken → done → changed. Ownership. No fluffy adjectives.
+SKILLS: Tools you actually used, not slogans. List only skills named or clearly demonstrated in the source.
+Never invent employers, dates, qualifications, degrees, institutions, certifications, or metrics.
+Never insert bracket placeholders such as [Your Degree] or [Your Institution].
+Omit any section the source does not support.
 ${HUMAN_VOICE_CONTRACT}`;

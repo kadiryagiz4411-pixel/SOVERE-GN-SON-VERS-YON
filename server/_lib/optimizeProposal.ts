@@ -45,11 +45,14 @@ function fallbackFor(type: OptimizationType, proposal: string, job: string) {
   const role = titleFrom(job || proposal);
   const skills = extractRequiredSkills(job || proposal);
   const scored = scoreOpportunity(
-    { skills: skills.length >= 2 ? skills : ['communication', 'delivery'] },
+    { skills },
     role,
     job || proposal,
+    '',
+    skills,
+    { documentComparison: true },
   );
-  const score = scored.complete ? scored.acceptanceScore || scored.matchScore : 58;
+  const score = scored.matchScore;
   const rewritten = sanitizeAiText(proposal) || sanitizeAiText(
     `I can take ${role} from a short diagnostic to a first visible milestone this week.`,
   );
@@ -62,7 +65,7 @@ function fallbackFor(type: OptimizationType, proposal: string, job: string) {
       strengths: scored.matchedSkills.slice(0, 3).map((s) => `Clear overlap on ${s}`),
       weaknesses: scored.missingSkills.slice(0, 3).map((s) => `The brief also asks for ${s}`),
       suggestions: ['Lead with one result', 'Name the first milestone and when they see it'],
-      summary: `Fit sits around ${score}%. Tighten the first-week outcome and drop generic claims.`,
+      summary: `Advisory fit estimate ${score}%. This is a document comparison, not a probability of acceptance.`,
     };
   }
 
@@ -191,6 +194,20 @@ ${HUMAN_WRITING_RULES}`,
     });
     const parsed = parseJsonObject(raw);
     if (!Object.keys(parsed).length) return fallbackResponse('ai_empty_output');
+    if (optimizationType === 'acceptance-score') {
+      const listed = extractRequiredSkills(proposal);
+      const scored = scoreOpportunity(
+        { skills: listed },
+        titleFrom(jobDescription || proposal),
+        jobDescription || proposal,
+        '',
+        listed,
+        { documentComparison: true },
+      );
+      parsed.score = scored.matchScore;
+      parsed.summary = sanitizeAiText(textOf(parsed.summary, 600))
+        || `Advisory fit estimate ${scored.matchScore}%. This is not a probability of acceptance.`;
+    }
     return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: sanitizeDeep(parsed) });
   } catch (error: unknown) {
     const err = error as { message?: string };

@@ -31,12 +31,6 @@ function listOr(value: unknown, fallback: string[], max = 8): string[] {
   return list.length ? list : fallback;
 }
 
-function clamp(value: unknown, fallback = 50): number {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(0, Math.min(100, Math.round(n)));
-}
-
 function titleFrom(text: string): string {
   return String(text || '').split(/\n/)[0].replace(/[#*_`-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'this role';
 }
@@ -73,13 +67,12 @@ function fallbackSmartMatch(
     { depth: extras?.depth === 'deep' ? 'deep' : 'basic', clientHistory: extras?.clientHistory },
   );
   const matchScore = scored.complete ? scored.matchScore : 0;
-  const role = extras?.jobTitle || titleFrom(job);
   return {
     jobParsing: {
       requiredSkills: required.length ? required : scored.requiredSkills.slice(0, 8),
       yearsOfExperience: 'Not clearly stated',
       coreTechnologies: required.slice(0, 6),
-      companyValues: ['clear communication', 'on-time delivery'],
+      companyValues: [],
       roleLevel: 'Not specified',
       workType: 'Not specified',
       estimatedSalary: 'N/A',
@@ -90,16 +83,12 @@ function fallbackSmartMatch(
     onboardingRequired: !scored.complete,
     matchBreakdown: {
       skillsMatch: matchScore,
-      experienceMatch: scored.complete ? Math.max(35, matchScore - 8) : 0,
-      cultureMatch: scored.complete ? Math.max(40, matchScore - 5) : 0,
+      experienceMatch: null,
+      cultureMatch: null,
       technicalMatch: matchScore,
     },
-    platformAcceptance: {
-      upwork: scored.complete ? Math.max(8, Math.min(40, Math.round(matchScore * 0.4))) : 0,
-      fiverr: scored.complete ? Math.max(10, Math.min(45, Math.round(matchScore * 0.42))) : 0,
-      linkedin: scored.complete ? Math.max(6, Math.min(28, Math.round(matchScore * 0.24))) : 0,
-      corporate: scored.complete ? Math.max(7, Math.min(32, Math.round(matchScore * 0.28))) : 0,
-    },
+    platformAcceptance: null,
+    platformFitNote: 'Platform acceptance is not estimated. Sovereign does not have private ranking signals from Upwork, Fiverr, LinkedIn or employers.',
     gapAnalysis: {
       strengths: scored.matchedSkills.slice(0, 3).map((area) => ({
         area,
@@ -111,15 +100,9 @@ function fallbackSmartMatch(
         suggestion: `Cover ${area} in one concrete example, not a skill dump.`,
       })),
     },
-    coverLetter: sanitizeAiText(
-      `I can take ${role} from a short diagnostic to a first visible milestone without a long ramp. I would start with the current workflow, pick one bottleneck, and ship a result you can review in the first week.`,
-    ),
-    linkedInOutreach: sanitizeAiText(
-      `Saw the brief for ${role}. I can start with a tight first pass this week if that timing still works.`,
-    ),
-    sampleJobListings: [
-      { title: role, platform: 'Upwork', budget: 'Open', matchReason: 'Same skill cluster as this brief' },
-    ],
+    coverLetter: '',
+    linkedInOutreach: '',
+    sampleJobListings: [],
     topAlignmentPoints: scored.matchedSkills.slice(0, 3).map((skill) => `Overlap on ${skill}`),
     applicationTips: [
       'Lead with one result, not a tool list.',
@@ -131,8 +114,6 @@ function fallbackSmartMatch(
 
 function normalize(raw: Record<string, unknown>, fallback: ReturnType<typeof fallbackSmartMatch>) {
   const jobParsing = raw.jobParsing && typeof raw.jobParsing === 'object' ? raw.jobParsing as Record<string, unknown> : {};
-  const breakdown = raw.matchBreakdown && typeof raw.matchBreakdown === 'object' ? raw.matchBreakdown as Record<string, unknown> : {};
-  const platforms = raw.platformAcceptance && typeof raw.platformAcceptance === 'object' ? raw.platformAcceptance as Record<string, unknown> : {};
   const gaps = raw.gapAnalysis && typeof raw.gapAnalysis === 'object' ? raw.gapAnalysis as Record<string, unknown> : {};
   return {
     ...fallback,
@@ -151,16 +132,12 @@ function normalize(raw: Record<string, unknown>, fallback: ReturnType<typeof fal
     onboardingRequired: fallback.onboardingRequired,
     matchBreakdown: {
       skillsMatch: fallback.matchScore,
-      experienceMatch: clamp(breakdown.experienceMatch, fallback.matchBreakdown.experienceMatch),
-      cultureMatch: clamp(breakdown.cultureMatch, fallback.matchBreakdown.cultureMatch),
+      experienceMatch: null,
+      cultureMatch: null,
       technicalMatch: fallback.matchScore,
     },
-    platformAcceptance: {
-      upwork: clamp(platforms.upwork, fallback.platformAcceptance.upwork),
-      fiverr: clamp(platforms.fiverr, fallback.platformAcceptance.fiverr),
-      linkedin: clamp(platforms.linkedin, fallback.platformAcceptance.linkedin),
-      corporate: clamp(platforms.corporate, fallback.platformAcceptance.corporate),
-    },
+    platformAcceptance: null,
+    platformFitNote: fallback.platformFitNote,
     gapAnalysis: {
       strengths: Array.isArray(gaps.strengths) && gaps.strengths.length ? gaps.strengths : fallback.gapAnalysis.strengths,
       gaps: Array.isArray(gaps.gaps) && gaps.gaps.length ? gaps.gaps : fallback.gapAnalysis.gaps,
@@ -168,9 +145,7 @@ function normalize(raw: Record<string, unknown>, fallback: ReturnType<typeof fal
     // Never substitute canned text for a missing model field.
     coverLetter: sanitizeAiText(textOf(raw.coverLetter, 4000)),
     linkedInOutreach: sanitizeAiText(textOf(raw.linkedInOutreach, 1200)),
-    sampleJobListings: Array.isArray(raw.sampleJobListings) && raw.sampleJobListings.length
-      ? raw.sampleJobListings
-      : fallback.sampleJobListings,
+    sampleJobListings: [],
     topAlignmentPoints: listOr(raw.topAlignmentPoints, fallback.topAlignmentPoints, 4),
     applicationTips: listOr(raw.applicationTips, fallback.applicationTips, 4),
     status: 'analysis_complete',

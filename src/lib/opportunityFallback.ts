@@ -53,7 +53,7 @@ export function opportunityToQueueRow(
       : [match.message || 'Complete onboarding to calculate match scores'],
     rejection_reason: null,
     generated_proposal: '',
-    skills_matched: match.matchedSkills.length ? match.matchedSkills : item.skills,
+    skills_matched: match.matchedSkills,
     competition_level: score >= 80 ? 'low' : score >= 45 ? 'medium' : 'high',
     client_quality_score: score,
     urgency: Date.now() - Date.parse(item.postedAt) < 1000 * 60 * 60 * 12 ? 'high' : 'medium',

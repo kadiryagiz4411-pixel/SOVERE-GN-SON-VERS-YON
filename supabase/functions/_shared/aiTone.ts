@@ -34,13 +34,16 @@ export const CV_WRITER_RULES = `CV — write as the candidate. Summary is first 
 
 SUMMARY: Exactly two sentences. Who they are, what they break, what they ship.
 EXPERIENCE BULLETS: Action-first. Broken → done → changed. Ownership. No fluffy adjectives.
+SKILLS: Tools you actually used, not slogans. List only skills named or clearly demonstrated in the source.
+Never invent employers, dates, qualifications, degrees, institutions, certifications, or metrics.
+Never insert bracket placeholders such as [Your Degree] or [Your Institution].
+Omit any section the source does not support.
 ${HUMAN_VOICE_CONTRACT}`;
 
 export const CV_SECTION_FORMAT = `Use CAPS section titles on their own line, then body text. No divider lines.
-PROFESSIONAL SUMMARY
-EXPERIENCE
-EDUCATION
-SKILLS`;
+Include PROFESSIONAL SUMMARY, EXPERIENCE, and SKILLS when the source supports them.
+Include EDUCATION, CERTIFICATIONS, or contact details only when the source provides them.
+Never fill a missing section with a placeholder.`;
 
 const FORBIDDEN_AI_PATTERNS: Array<[RegExp, string]> = [
   [/in today's fast-paced world[,.]?\s*/gi, ''],

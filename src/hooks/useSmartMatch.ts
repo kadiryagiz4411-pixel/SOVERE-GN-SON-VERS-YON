@@ -16,8 +16,8 @@ export interface SmartMatchResult {
   matchScore: number;
   matchBreakdown: {
     skillsMatch: number;
-    experienceMatch: number;
-    cultureMatch: number;
+    experienceMatch: number | null;
+    cultureMatch: number | null;
     technicalMatch: number;
   };
   platformAcceptance: {
@@ -25,7 +25,8 @@ export interface SmartMatchResult {
     fiverr: number;
     linkedin: number;
     corporate: number;
-  };
+  } | null;
+  platformFitNote?: string;
   gapAnalysis: {
     strengths: Array<{ area: string; detail: string }>;
     gaps: Array<{ area: string; detail: string; suggestion: string }>;
@@ -53,8 +54,9 @@ const EMPTY: SmartMatchResult = {
     estimatedSalary: 'N/A',
   },
   matchScore: 0,
-  matchBreakdown: { skillsMatch: 0, experienceMatch: 0, cultureMatch: 0, technicalMatch: 0 },
-  platformAcceptance: { upwork: 0, fiverr: 0, linkedin: 0, corporate: 0 },
+  matchBreakdown: { skillsMatch: 0, experienceMatch: null, cultureMatch: null, technicalMatch: 0 },
+  platformAcceptance: null,
+  platformFitNote: 'Platform acceptance is not estimated. Sovereign does not have private ranking signals from job platforms or employers.',
   gapAnalysis: { strengths: [], gaps: [] },
   coverLetter: '',
   linkedInOutreach: '',
@@ -76,7 +78,6 @@ export function normalizeSmartMatch(raw: unknown): SmartMatchResult {
   const rec = asRecord(raw);
   const job = asRecord(rec.jobParsing);
   const breakdown = asRecord(rec.matchBreakdown);
-  const platforms = asRecord(rec.platformAcceptance);
   const gaps = asRecord(rec.gapAnalysis);
   return {
     ...EMPTY,
@@ -92,16 +93,12 @@ export function normalizeSmartMatch(raw: unknown): SmartMatchResult {
     matchScore: Number(rec.matchScore) || 0,
     matchBreakdown: {
       skillsMatch: Number(breakdown.skillsMatch) || 0,
-      experienceMatch: Number(breakdown.experienceMatch) || 0,
-      cultureMatch: Number(breakdown.cultureMatch) || 0,
+      experienceMatch: null,
+      cultureMatch: null,
       technicalMatch: Number(breakdown.technicalMatch) || 0,
     },
-    platformAcceptance: {
-      upwork: Number(platforms.upwork) || 0,
-      fiverr: Number(platforms.fiverr) || 0,
-      linkedin: Number(platforms.linkedin) || 0,
-      corporate: Number(platforms.corporate) || 0,
-    },
+    platformAcceptance: null,
+    platformFitNote: String(rec.platformFitNote || EMPTY.platformFitNote || ''),
     gapAnalysis: {
       strengths: Array.isArray(gaps.strengths) ? gaps.strengths as SmartMatchResult['gapAnalysis']['strengths'] : [],
       gaps: Array.isArray(gaps.gaps) ? gaps.gaps as SmartMatchResult['gapAnalysis']['gaps'] : [],

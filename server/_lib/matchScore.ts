@@ -23,7 +23,7 @@ export interface MatchResult {
 export const DEFAULT_PROFILE_TAGS = ['Freelance', 'General'];
 
 export const ONBOARDING_REQUIRED_MESSAGE =
-  'Complete onboarding with at least two skills before Sovereign can calculate match and acceptance scores.';
+  'Complete onboarding with at least two skills before Sovereign can calculate a match estimate.';
 
 const SKILL_CATALOG = [
   'react', 'next.js', 'nextjs', 'vue', 'nuxt', 'angular', 'svelte',
@@ -56,18 +56,23 @@ export function normalizeSkillList(values: Array<string | null | undefined> | st
   return out.slice(0, 24);
 }
 
-/** Use saved skills when there are at least two. Otherwise score against default profile tags. */
-export function skillsForMatching(profile?: MatchProfile | null): string[] {
-  const listed = normalizeSkillList([
+/** Skills the person actually listed. Default tags are never treated as profile skills. */
+export function listedProfileSkills(profile?: MatchProfile | null): string[] {
+  return normalizeSkillList([
     ...(profile?.skills || []),
     profile?.profession || '',
   ]);
+}
+
+/** Use saved skills when there are at least two. Otherwise keep a search fallback for job queries only. */
+export function skillsForMatching(profile?: MatchProfile | null): string[] {
+  const listed = listedProfileSkills(profile);
   if (listed.length >= 2) return listed;
   return normalizeSkillList([...listed, ...DEFAULT_PROFILE_TAGS]);
 }
 
 export function isOnboardingComplete(profile?: MatchProfile | null): boolean {
-  return skillsForMatching(profile).length >= 2;
+  return listedProfileSkills(profile).length >= 2;
 }
 
 export function matchBand(score: number): string {
@@ -86,11 +91,37 @@ export function extractRequiredSkills(jobText: string, listedSkills: string[] = 
   return [...new Set([...normalizeSkillList(listedSkills).map((s) => s.toLowerCase()), ...found])];
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Whole-skill match. Short names such as "ui", "go" and "ai" must not hit unrelated words. */
+export function textContainsSkill(hay: string, skill: string): boolean {
+  const needle = String(skill || '').toLowerCase().trim();
+  if (needle.length < 2) return false;
+  const text = String(hay || '').toLowerCase();
+  const boundary = `(?:^|[^a-z0-9+#.])${escapeRegExp(needle)}(?:$|[^a-z0-9+#])`;
+  if (new RegExp(boundary, 'i').test(text)) return true;
+  const compact = needle.replace(/[\s.]+/g, '');
+  if (compact.length >= 4 && compact !== needle) {
+    const compactHay = text.replace(/[\s.]+/g, '');
+    return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(compact)}(?:$|[^a-z0-9])`, 'i').test(compactHay);
+  }
+  return false;
+}
+
 function skillHitsJob(skill: string, hay: string): boolean {
-  const needle = skill.toLowerCase();
-  if (hay.includes(needle)) return true;
-  const compact = needle.replace(/\s+/g, '');
-  return compact.length >= 3 && hay.replace(/\s+/g, '').includes(compact);
+  return textContainsSkill(hay, skill);
+}
+
+function skillsOverlap(left: string, right: string): boolean {
+  const a = left.toLowerCase().trim();
+  const b = right.toLowerCase().trim();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const compactA = a.replace(/[\s.]+/g, '');
+  const compactB = b.replace(/[\s.]+/g, '');
+  return compactA.length >= 4 && compactA === compactB;
 }
 
 export function buildMatchNarrative(result: MatchResult, jobTitle = ''): string {
@@ -109,7 +140,7 @@ export function buildMatchNarrative(result: MatchResult, jobTitle = ''): string 
   let line = `${result.matchScore}% fit — ${fit} on ${overlap}`;
   if (missing) line += `; the brief also asks for ${missing}`;
   line += `. Advisory fit estimate ${result.acceptanceScore}%. This is not a probability of acceptance`;
-  if (missing) line += ` and cover ${missing} in one concrete example`;
+  if (missing) line += `. Cover ${missing} only with a real example from your background`;
   if (role) line += ` for ${role}`;
   return `${line}.`;
 }
@@ -120,9 +151,21 @@ export function scoreOpportunity(
   jobText: string,
   budget = '',
   listedSkills: string[] = [],
-  options?: { depth?: MatchDepth; clientHistory?: string },
+  options?: { depth?: MatchDepth; clientHistory?: string; documentComparison?: boolean },
 ): MatchResult {
-  const userSkills = skillsForMatching(profile);
+  const userSkills = listedProfileSkills(profile);
+  if (!options?.documentComparison && userSkills.length < 2) {
+    return {
+      complete: false,
+      matchScore: 0,
+      acceptanceScore: 0,
+      matchedSkills: [],
+      missingSkills: [],
+      requiredSkills: [],
+      message: ONBOARDING_REQUIRED_MESSAGE,
+      narrative: ONBOARDING_REQUIRED_MESSAGE,
+    };
+  }
 
   const hay = `${jobTitle}\n${jobText}\n${budget}`.toLowerCase();
   const clientHay = String(options?.clientHistory || '').toLowerCase();
@@ -130,13 +173,13 @@ export function scoreOpportunity(
   const matchedSkills = userSkills.filter((skill) => skillHitsJob(skill, hay));
   const requiredSet = new Set(requiredSkills);
   const missingSkills = requiredSkills.filter((skill) =>
-    !matchedSkills.some((user) => user.toLowerCase() === skill || skill.includes(user.toLowerCase())),
+    !matchedSkills.some((user) => skillsOverlap(user, skill)),
   );
   const denominator = Math.max(requiredSet.size || userSkills.length, 1);
   const skillScore = Math.max(0, Math.min(99, Math.round((matchedSkills.length / denominator) * 100)));
 
   const domainWords = ['frontend', 'backend', 'full-stack', 'fullstack', 'mobile', 'devops', 'data', 'design', 'marketing'];
-  const domainHits = domainWords.filter((word) => hay.includes(word) && userSkills.some((skill) => skill.toLowerCase().includes(word) || hay.includes(skill.toLowerCase())));
+  const domainHits = domainWords.filter((word) => textContainsSkill(hay, word) && userSkills.some((skill) => skillsOverlap(skill, word) || textContainsSkill(skill, word)));
   const domainAsked = domainWords.filter((word) => hay.includes(word));
   const domainFit = domainAsked.length
     ? Math.round((domainHits.length / domainAsked.length) * 100)
@@ -160,6 +203,7 @@ export function scoreOpportunity(
       skillScore * 0.55 + domainFit * 0.2 + expFit * 0.15 + clientFit * 0.1,
     )));
   }
+  matchScore = Math.max(0, Math.min(99, matchScore));
 
   let acceptanceScore = matchScore;
   const userRate = Number(profile?.hourlyRate);

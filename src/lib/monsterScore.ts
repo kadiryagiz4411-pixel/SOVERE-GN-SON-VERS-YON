@@ -1,4 +1,4 @@
-import { scoreOpportunity, skillsForMatching, type MatchProfile } from '@/lib/matchScore';
+import { listedProfileSkills, scoreOpportunity, type MatchProfile } from '@/lib/matchScore';
 
 const HOOK_MARKS = [
   /first[- ]week/i,
@@ -38,13 +38,14 @@ export function computeMonsterScore(input: {
 }): { score: number; keyword: number; hooks: number; format: number } {
   const job = String(input.jobText || '');
   const proposal = String(input.proposalText || '');
-  const profile = input.profile || { skills: skillsForMatching(input.profile) };
+  const profile = input.profile || { skills: listedProfileSkills(input.profile) };
   const match = scoreOpportunity(
     profile,
     input.jobTitle || '',
     job || proposal,
     '',
     input.listedSkills || [],
+    { documentComparison: true },
   );
   const keyword = match.matchScore;
   const hooks = hookStrength(proposal || job);

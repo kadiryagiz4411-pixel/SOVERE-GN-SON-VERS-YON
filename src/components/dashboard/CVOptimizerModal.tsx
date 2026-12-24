@@ -79,6 +79,7 @@ export const CVOptimizerModal = ({
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
+  const [optimizationNotes, setOptimizationNotes] = useState<{ satisfied: string[]; missing: string[]; guidance: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [paywallKind, setPaywallKind] = useState<Exclude<PaywallKind, 'none'> | null>(null);
@@ -265,6 +266,7 @@ export const CVOptimizerModal = ({
     setOptimizedCV('');
     setScore(null);
     setImprovements([]);
+    setOptimizationNotes(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { toast.error('Please log in'); return; }
@@ -285,9 +287,15 @@ export const CVOptimizerModal = ({
         jobDescription: jobDescription.trim() || undefined,
       });
       setOptimizedCV(text);
-      // The verified endpoint returns the rewritten CV only. The ATS score,
-      // improvement list and keyword counts were produced by the legacy
-      // function and are not available until the backend returns them.
+      const notes = data.optimizationNotes && typeof data.optimizationNotes === 'object'
+        ? data.optimizationNotes as { satisfied?: unknown; missing?: unknown; guidance?: unknown }
+        : null;
+      setOptimizationNotes(notes ? {
+        satisfied: Array.isArray(notes.satisfied) ? notes.satisfied.map((item) => String(item)) : [],
+        missing: Array.isArray(notes.missing) ? notes.missing.map((item) => String(item)) : [],
+        guidance: String(notes.guidance || ''),
+      } : null);
+      // The score shown here is a document comparison, not an ATS guarantee.
       setScore(null);
       setImprovements([]);
       setInjectedKeywords([]);
@@ -550,6 +558,19 @@ export const CVOptimizerModal = ({
                     </Badge>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {optimizationNotes && (
+              <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
+                <p className="text-sm font-medium text-foreground">What this rewrite is based on</p>
+                {optimizationNotes.satisfied.length > 0 && (
+                  <p className="text-xs text-muted-foreground">Already evidenced: {optimizationNotes.satisfied.join(', ')}</p>
+                )}
+                {optimizationNotes.missing.length > 0 && (
+                  <p className="text-xs text-muted-foreground">Not evidenced in the source CV: {optimizationNotes.missing.join(', ')}</p>
+                )}
+                <p className="text-xs text-muted-foreground">{optimizationNotes.guidance}</p>
               </div>
             )}
 

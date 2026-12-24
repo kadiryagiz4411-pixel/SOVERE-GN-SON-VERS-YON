@@ -80,6 +80,7 @@ const CVBuilder = () => {
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generatedCV, setGeneratedCV] = useState('');
   const [acceptanceScore, setAcceptanceScore] = useState<any>(null);
+  const [optimizationNotes, setOptimizationNotes] = useState<{ satisfied: string[]; missing: string[]; guidance: string } | null>(null);
   const [activeTab, setActiveTab] = useState('upload');
   const [showCVLimitModal, setShowCVLimitModal] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
@@ -267,6 +268,7 @@ const CVBuilder = () => {
     setGeneratedCV('');
     setGenerateError(null);
     setAcceptanceScore(null);
+    setOptimizationNotes(null);
 
     // Safety valve: the button can never get permanently stuck.
     const safetyTimer = setTimeout(() => {
@@ -286,6 +288,7 @@ const CVBuilder = () => {
       const { data: result, error, status, gate } = await invokeCvFunction<{
         cv?: string;
         acceptanceScore?: unknown;
+        optimizationNotes?: { satisfied?: unknown; missing?: unknown; guidance?: unknown };
         creditsRemaining?: number;
         error?: string;
       }>({
@@ -327,6 +330,12 @@ const CVBuilder = () => {
       // LocalStorage backup — user never loses content even if Supabase is down.
       try { localStorage.setItem('sovereign_last_cv', cvText); } catch { /* storage unavailable */ }
       if (result.acceptanceScore) setAcceptanceScore(result.acceptanceScore);
+      const notes = result.optimizationNotes;
+      setOptimizationNotes(notes ? {
+        satisfied: Array.isArray(notes.satisfied) ? notes.satisfied.map((item) => String(item)) : [],
+        missing: Array.isArray(notes.missing) ? notes.missing.map((item) => String(item)) : [],
+        guidance: String(notes.guidance || ''),
+      } : null);
       const serverUsedFree = (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true;
       // The server ledger is the only place an allowance is spent; the client mirrors it.
       if (usingFreeCv && serverUsedFree) {
@@ -861,6 +870,13 @@ const CVBuilder = () => {
                   </div>
                 </div>
                 <CVDocumentView text={generatedCV} title={fullName || 'Generated CV'} />
+                {optimizationNotes && (
+                  <div className="mt-4 space-y-1 text-xs text-muted-foreground">
+                    {optimizationNotes.satisfied.length > 0 && <p>Already evidenced: {optimizationNotes.satisfied.join(', ')}</p>}
+                    {optimizationNotes.missing.length > 0 && <p>Not evidenced in the source: {optimizationNotes.missing.join(', ')}</p>}
+                    {optimizationNotes.guidance && <p>{optimizationNotes.guidance}</p>}
+                  </div>
+                )}
               </div>
 
               {/* Elite Apply Section */}
