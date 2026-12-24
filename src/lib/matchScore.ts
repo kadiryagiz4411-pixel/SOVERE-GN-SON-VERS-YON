@@ -112,6 +112,8 @@ const DOCUMENT_STOP = new Set([
   'they', 'this', 'those', 'using', 'very', 'want', 'well', 'were', 'what',
   'when', 'where', 'which', 'while', 'will', 'with', 'work', 'working', 'would',
   'years', 'year', 'your', 'you', 'for', 'the',
+  'experience', 'experienced', 'skill', 'skills', 'including', 'ability',
+  'knowledge', 'strong', 'team', 'teams',
 ]);
 
 function termPresent(hay: string, term: string): boolean {
@@ -132,7 +134,7 @@ export function distinctiveDocumentTerms(text: string): string[] {
     .toLowerCase()
     .replace(/[^a-z0-9+#.\s-]/g, ' ')
     .split(/\s+/)
-    .map((token) => token.replace(/^-+|-+$/g, ''))
+    .map((token) => token.replace(/^-+|-+$/g, '').replace(/\.+$/g, ''))
     .filter((token) => token.length >= 4 && !DOCUMENT_STOP.has(token) && !/^\d+$/.test(token));
   return [...new Set([...catalog, ...tokens])].slice(0, 36);
 }

@@ -131,7 +131,10 @@ ${jobDescription}`,
     const drafted = unparsedJson || parsedWithoutProposal
       ? ''
       : sanitizeAiText(String(typeof proposalField === 'string' ? proposalField : raw));
-    const candidateSource = [skills.join('\n'), experience, profession].filter(Boolean).join('\n');
+    const rateText = typeof rate === 'number' && Number.isFinite(rate) && rate > 0
+      ? `$${rate}/hr\n${rate}`
+      : '';
+    const candidateSource = [skills.join('\n'), experience, profession, rateText].filter(Boolean).join('\n');
     const finalized = drafted
       ? finalizeGeneratedProposal(drafted, candidateSource, `${jobDescription}\n${textOf(body.pageUrl, 500)}`)
       : { ok: false as const, reason: AI_BUSY_MESSAGE };

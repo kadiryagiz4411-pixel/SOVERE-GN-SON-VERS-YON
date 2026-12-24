@@ -326,7 +326,7 @@ function sectionLines(section: DocumentSection): string[] {
 }
 
 export async function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
-  const opts: ExportOptions = { ...options, fileName, type: 'cv', isPaid: true };
+  const opts: ExportOptions = { isPaid: false, ...options, fileName, type: 'cv' };
   const doc = new JsPdfCtor();
   await registerUnicodeFonts(doc);
   paperExport = true;
@@ -451,7 +451,7 @@ function buildDocxHeader(opts: ExportOptions): string {
   const name = opts.fullName ? escapeXml(opts.fullName) : '';
   const brandLabel = opts.type === 'proposal' ? 'SOVEREIGN \u00B7 PROPOSAL' : 'SOVEREIGN \u00B7 CV';
   const font = 'Times New Roman';
-  const paper = opts.type === 'cv';
+  const paper = true;
   const headerFill = paper ? 'FFFFFF' : '191919';
   const nameColor = paper ? '111111' : 'F8FAFC';
   const contactColor = paper ? '334155' : '94A3B8';
@@ -534,15 +534,15 @@ function buildDocxFooter(showWatermark: boolean): string {
 
 async function generateDOCX(content: string, opts: ExportOptions) {
   const sections = parseDocumentSections(content);
-  const headerXml = buildDocxHeader(opts);
-  const bodyXml = buildDocxParagraphs(sections, opts.type === 'cv');
+  const headerXml = buildDocxHeader({ ...opts, type: opts.type });
+  const bodyXml = buildDocxParagraphs(sections, true);
   const cvPaper = opts.type === 'cv';
   const footerXml = buildDocxFooter(cvPaper ? false : !opts.isPaid);
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
-    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/><w:color w:val="${opts.type === 'cv' ? '111111' : 'E2E8F0'}"/></w:rPr></w:rPrDefault>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/><w:color w:val="111111"/></w:rPr></w:rPrDefault>
     <w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault>
   </w:docDefaults>
   <w:style w:type="paragraph" w:styleId="Heading1">
@@ -616,7 +616,7 @@ ${footerXml}
 }
 
 export async function exportCVAsDOCX(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
-  await generateDOCX(cvText, { ...options, fileName, type: 'cv', isPaid: true });
+  await generateDOCX(cvText, { isPaid: false, ...options, fileName, type: 'cv' });
 }
 
 export async function exportProposalAsDOCX(proposalText: string, fileName = 'proposal', options?: Partial<ExportOptions>) {

@@ -1,4 +1,5 @@
 import { supabase, getSupabaseUrl, getSupabaseAnonKey } from "@/integrations/supabase/client";
+import { readDocumentText } from "@/lib/documentText";
 import { readStoredReport, type EvidenceReport } from "@/lib/b2b/evidenceReport";
 import {
   CV_BUCKET, deleteBatchWithPorts, deleteDocumentWithPorts, mayDeleteDocuments,
@@ -109,49 +110,8 @@ export class ConcurrencyQueue {
 // ─── PDF/DOCX Text Extraction ────────────────────────────────────────────────
 
 export async function extractTextFromFile(file: File): Promise<string> {
-  if (file.type === "text/plain") {
-    return await file.text();
-  }
-
-  if (file.type === "application/pdf") {
-    // Read as ArrayBuffer and extract text via basic byte parsing
-    // For production, a proper PDF parser (pdf.js) would be ideal;
-    // this lightweight approach extracts readable text tokens.
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let text = "";
-    for (let i = 0; i < bytes.length - 1; i++) {
-      const c = bytes[i];
-      if (c >= 0x20 && c < 0x7f) {
-        text += String.fromCharCode(c);
-      } else if (c === 0x0a || c === 0x0d) {
-        text += "\n";
-      }
-    }
-    // Remove PDF control noise, keep readable lines
-    return text
-      .split("\n")
-      // eslint-disable-next-line no-control-regex -- drops lines made only of control characters on purpose
-      .filter(line => line.trim().length > 3 && !/^[\x00-\x1f]*$/.test(line))
-      .join("\n")
-      .substring(0, 8000);
-  }
-
-  if (file.type.includes("wordprocessingml")) {
-    // DOCX is a zip — extract XML text content
-    const { default: JSZip } = await import("jszip");
-    const zip = await JSZip.loadAsync(await file.arrayBuffer());
-    const wordDoc = zip.file("word/document.xml");
-    if (!wordDoc) return file.name;
-    const xml = await wordDoc.async("text");
-    return xml
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .substring(0, 8000);
-  }
-
-  return file.name;
+  const text = await readDocumentText(file);
+  return text.slice(0, 8000);
 }
 
 // ─── Upload single CV to storage ─────────────────────────────────────────────

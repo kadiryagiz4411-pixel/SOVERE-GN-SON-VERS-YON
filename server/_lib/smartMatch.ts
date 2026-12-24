@@ -6,6 +6,7 @@ import { resolveRequestApiKey } from './openai.js';
 import { AI_RESULT_META, heuristicFallbackMeta, type FallbackReason } from './fallbackMeta.js';
 import { completeChatDetailed, parseJsonObject } from './complete.js';
 import { sanitizeAiText } from './sanitize.js';
+import { generatedDraftFactsOk } from './cvIntegrity.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_WRITING_RULES, SCREEN_ANALYST_RULES } from './tone.js';
 import { languageLock, resolveOutputLanguage } from './outputLanguage.js';
 import { extractRequiredSkills, scoreOpportunity } from './matchScore.js';
@@ -223,7 +224,15 @@ Use only the candidate facts in this request. If a fact is missing, omit it. Nev
     if (generated.finishReason === 'length') return heuristicResponse('ai_empty_output');
     const parsed = parseJsonObject(generated.text);
     if (!Object.keys(parsed).length) return heuristicResponse('ai_empty_output');
-    return jsonNoStore({ success: true, ...normalize(parsed, fallback), ...AI_RESULT_META });
+    const result = normalize(parsed, fallback);
+    const factSource = [
+      skills.join('\n'),
+      extras.experience,
+      extras.hourlyRate ? `$${extras.hourlyRate}/hr\n${extras.hourlyRate}` : '',
+    ].filter(Boolean).join('\n');
+    if (!generatedDraftFactsOk(result.coverLetter, factSource, jobDescription)) result.coverLetter = '';
+    if (!generatedDraftFactsOk(result.linkedInOutreach, factSource, jobDescription)) result.linkedInOutreach = '';
+    return jsonNoStore({ success: true, ...result, ...AI_RESULT_META });
   } catch (error: unknown) {
     const err = error as { message?: string };
     console.error('smart-match failed:', safeErrorMessage(err?.message || error));

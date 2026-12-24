@@ -235,3 +235,10 @@ export function finalizeGeneratedProposal(
   if (factual) return { ok: false, reason: factual.replace('draft', 'proposal') };
   return { ok: true, proposal: repaired };
 }
+
+/** True when a short draft stays inside the supplied facts. Empty text is allowed. */
+export function generatedDraftFactsOk(text: string, sourceText = '', contextText = ''): boolean {
+  const draft = String(text || '').trim();
+  if (!draft) return true;
+  return factualBreak(draft, sourceText, contextText) === null;
+}

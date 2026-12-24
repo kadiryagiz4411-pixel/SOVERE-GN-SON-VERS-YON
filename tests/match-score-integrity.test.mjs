@@ -73,6 +73,13 @@ test('non-technical drafts are scored by shared work terms, not only a software 
   assert.match(result.warning, /Advisory fit estimate/);
 });
 
+test('trailing periods and generic work words do not become required terms', () => {
+  const terms = server.distinctiveDocumentTerms('Need TypeScript. Experience with React dashboards.');
+  assert.equal(terms.includes('typescript.'), false);
+  assert.equal(terms.includes('typescript'), true);
+  assert.equal(terms.includes('experience'), false);
+});
+
 test('the public fit checker explains an advisory estimate', () => {
   const result = evaluateFitScore(
     'We need a React and TypeScript engineer to rebuild our customer dashboard. The work includes API integration and accessible forms.',

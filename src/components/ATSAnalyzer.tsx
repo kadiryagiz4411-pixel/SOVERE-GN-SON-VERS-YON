@@ -10,6 +10,7 @@
  * - Copy / plain-text export of the fixed resume bullets
  */
 import { useState, useCallback } from "react";
+import { useSession } from "@/contexts/SessionContext";
 import {
   Target, Zap, AlertTriangle, CheckCircle2, XCircle, Copy,
   Check, Loader2, ChevronDown, ChevronUp, Download, RefreshCw,
@@ -110,7 +111,7 @@ interface ATSAnalyzerProps {
   onUpgrade?: () => void;
 }
 
-export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free", onUpgrade }: ATSAnalyzerProps) {
+export function ATSAnalyzer({ prefillResume = "", prefillJD = "" }: ATSAnalyzerProps) {
   const [resumeText, setResumeText] = useState(prefillResume);
   const [jdText, setJdText]         = useState(prefillJD);
   const [result, setResult]         = useState<ATSAnalysisResult | null>(null);
@@ -121,7 +122,8 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
   const [copiedBullet, setCopiedBullet] = useState<number | null>(null);
   const [copiedAll, setCopiedAll]       = useState(false);
 
-  const isPaidPlan = plan !== "free";
+  const { user } = useSession();
+  const signedIn = Boolean(user);
 
   const handleAnalyse = useCallback(async (withAI = false) => {
     if (!resumeText.trim() || resumeText.trim().length < 50) {
@@ -132,23 +134,31 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
       toast.error("Please paste the job description (at least 50 characters).");
       return;
     }
+    if (withAI && !signedIn) {
+      toast.error("Sign in to request a gap explanation.");
+      return;
+    }
 
     setIsAnalysing(true);
     setFix(null);
     try {
-      const r = await analyzeATSMatch(resumeText, jdText, withAI && isPaidPlan);
+      const r = await analyzeATSMatch(resumeText, jdText, withAI && signedIn);
       setResult(r);
+      if (withAI && r.narrativeError) toast.error(r.narrativeError);
     } catch (err) {
       toast.error("Analysis failed. Please try again.");
       console.error(err);
     } finally {
       setIsAnalysing(false);
     }
-  }, [resumeText, jdText, isPaidPlan]);
+  }, [resumeText, jdText, signedIn]);
 
   const handleFix = useCallback(async () => {
     if (!result) return;
-    if (!isPaidPlan) { onUpgrade?.(); return; }
+    if (!signedIn) {
+      toast.error("Sign in to rewrite resume bullets.");
+      return;
+    }
 
     setIsFixing(true);
     try {
@@ -160,12 +170,12 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
       }
       toast.success(`Rewrote ${f.rewrittenBullets.length} bullet points.`);
     } catch (err) {
-      toast.error("ATS Fix failed. Please try again.");
+      toast.error(err instanceof Error && err.message ? err.message : "ATS Fix failed. Please try again.");
       console.error(err);
     } finally {
       setIsFixing(false);
     }
-  }, [result, resumeText, jdText, isPaidPlan, onUpgrade]);
+  }, [result, resumeText, jdText, signedIn]);
 
   const copyBullet = (text: string, index: number) => {
     navigator.clipboard.writeText(text);
@@ -247,7 +257,7 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
             {isAnalysing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Target className="w-4 h-4" />}
             Check document match
           </Button>
-          {isPaidPlan && (
+          {signedIn ? (
             <Button
               onClick={() => handleAnalyse(true)}
               disabled={isAnalysing}
@@ -257,11 +267,10 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
               {isAnalysing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
               Explain gaps with AI
             </Button>
-          )}
-          {!isPaidPlan && (
-            <Button onClick={onUpgrade} variant="outline" className="gap-2 border-primary/30 text-primary">
+          ) : (
+            <Button onClick={() => toast.error("Sign in to request a gap explanation.")} variant="outline" className="gap-2 border-primary/30 text-primary">
               <Sparkles className="w-4 h-4" />
-              AI Analysis (Pro+)
+              Explain gaps with AI
             </Button>
           )}
           {result && (
@@ -291,23 +300,25 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
 
                 {/* Sub-bars */}
                 {[
-                  { label: "Keyword Coverage", value: result.matchedKeywords.length, max: result.matchedKeywords.length + result.hardSkillGaps.length, color: "bg-primary" },
-                  { label: "Hard Skills Match", value: Math.max(0, 100 - result.hardSkillGaps.length * 8), max: 100, color: getATSScoreBg(result.matchScore) },
-                  { label: "Soft Skills Match", value: Math.max(0, 100 - result.softSkillGaps.length * 12), max: 100, color: "bg-amber-500" },
-                ].map(bar => (
+                  { label: "Keyword Coverage", matched: result.matchedKeywords.length, total: result.matchedKeywords.length + result.hardSkillGaps.length + result.softSkillGaps.length, color: "bg-primary" },
+                  { label: "Hard Skills Match", matched: result.matchedKeywords.length, total: result.matchedKeywords.length + result.hardSkillGaps.length, color: getATSScoreBg(result.matchScore) },
+                ].map(bar => {
+                  const pct = Math.round((bar.matched / (bar.total || 1)) * 100);
+                  return (
                   <div key={bar.label} className="space-y-1">
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>{bar.label}</span>
-                      <span>{bar.label === "Keyword Coverage" ? `${result.matchedKeywords.length} matched` : `${Math.min(100, bar.value)}%`}</span>
+                      <span>{`${bar.matched} of ${bar.total}`}</span>
                     </div>
                     <div className="h-1.5 bg-muted rounded-full overflow-hidden">
                       <div
                         className={cn("h-full rounded-full transition-all duration-700", bar.color)}
-                        style={{ width: `${Math.min(100, bar.label === "Keyword Coverage" ? (bar.value / (bar.max || 1)) * 100 : bar.value)}%` }}
+                        style={{ width: `${Math.min(100, pct)}%` }}
                       />
                     </div>
                   </div>
-                ))}
+                  );
+                })}
 
                 {result.aiNarrative && (
                   <div className="mt-2 p-3 rounded-xl bg-primary/5 border border-primary/15 text-xs text-muted-foreground">
@@ -420,7 +431,7 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
                       1-Click ATS Fix
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Rewrites your bullet points to naturally include {Math.min(15, result.hardSkillGaps.length)} missing keywords, without fabricating experience. This uses your free CV, or 20 credits after that.
+                      Rewrites evidenced bullets using only work already in the resume. Missing requirements stay missing unless the source text already supports them. This uses your free CV, or 20 credits after that.
                     </p>
                   </div>
                   <Button

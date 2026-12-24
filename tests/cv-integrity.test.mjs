@@ -175,6 +175,7 @@ test('CV generation refuses leftover placeholders and omits missing sections', (
   const tone = fs.readFileSync(path.join(root, 'server/_lib/tone.ts'), 'utf8');
   assert.match(route, /finalizeGeneratedCv\(sanitized, candidateSource\)/);
   assert.match(fs.readFileSync(path.join(root, 'server/proposal.ts'), 'utf8'), /finalizeGeneratedProposal/);
+  assert.match(fs.readFileSync(path.join(root, 'server/proposal.ts'), 'utf8'), /rateText/);
   assert.match(tone, /Never fill a missing section with a placeholder/);
   assert.match(tone, /\[Your Degree\]/);
 });

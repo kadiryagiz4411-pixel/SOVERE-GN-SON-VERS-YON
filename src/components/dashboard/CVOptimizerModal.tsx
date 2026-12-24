@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { monthlyPriceLabel, singlePassLabel } from '@/config/money';
 import {
   Dialog,
@@ -37,6 +37,7 @@ import { guestCanAct, openGuestGate, recordGuestAction, stashGuestDraft } from '
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { postLiveCv, readGeneratedText } from '@/lib/liveGenerate';
 import { readDocumentText } from '@/lib/documentText';
+import { analyzeATSMatch } from '@/services/atsService';
 
 type Step = 'input' | 'teaser' | 'full' | 'diff';
 
@@ -91,11 +92,25 @@ export const CVOptimizerModal = ({
   const isPaid = userPlan !== 'free';
   // Bypass credit check for superadmin / BYOK users.
   const hasCredits = isModalUnlimited || hasActionCredits(creditsBalance);
-  const canUnlock = hasCredits;
+  const [freeCvsLeft, setFreeCvsLeft] = useState(0);
+  const canUseIncludedCv = !sessionUser ? guestCanAct('cv') : freeCvsLeft > 0;
+  const canUnlock = hasCredits || canUseIncludedCv;
+
+  useEffect(() => {
+    if (!open || !sessionUser) {
+      setFreeCvsLeft(0);
+      return;
+    }
+    let cancelled = false;
+    void fetchProfileByAuthId(sessionUser.id, 'free_cvs_left').then(({ data }) => {
+      if (!cancelled) setFreeCvsLeft(freeAllowanceRemaining(data as { free_cvs_left?: unknown } | null, 'cv'));
+    });
+    return () => { cancelled = true; };
+  }, [open, sessionUser]);
 
   const txt = {
     title: language === 'tr' ? 'ATS CV Analiz & Optimize' : language === 'de' ? 'ATS CV Analyse & Optimierung' : 'ATS CV Analysis & Optimization',
-    subtitle: language === 'tr' ? `Ücretsiz ATS skorunuzu görün, tüm raporu açmak için ${COST_PER_ACTION} kredi` : language === 'de' ? `Kostenloser ATS-Score, ${COST_PER_ACTION} Credits für vollständige Optimierung` : `Free ATS score preview. ${COST_PER_ACTION} credits to unlock full rewrite`,
+    subtitle: language === 'tr' ? 'Ücretsiz belge karşılaştırması. Tam yeniden yazım ücretsiz CV hakkınızı veya 20 krediyi kullanır' : language === 'de' ? 'Kostenloser Dokumentvergleich. Die vollständige Überarbeitung nutzt Ihr kostenloses CV oder 20 Credits' : 'Free document comparison. A full rewrite uses your free CV, or 20 credits after that',
     paste: language === 'tr' ? 'Yapıştır' : 'Paste',
     upload: language === 'tr' ? 'Dosya Yükle' : 'Upload',
     cvPlaceholder: language === 'tr' ? 'CV / Özgeçmiş metninizi yapıştırın...' : 'Paste your CV / Resume text here...',
@@ -141,7 +156,23 @@ export const CVOptimizerModal = ({
     setTeaserResult(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { toast.error('Please log in'); return; }
+      if (!session) {
+        const jobText = jobDescription.trim();
+        const analysis = await analyzeATSMatch(cvText.trim(), jobText.length >= 20 ? jobText : cvText.trim(), false);
+        const flaws = [
+          ...analysis.hardSkillGaps.map((gap) => `The job text mentions ${gap.keyword}, which is not evidenced in this CV.`),
+          ...analysis.formattingErrors.map((item) => item.issue),
+        ];
+        setTeaserResult({
+          ats_score: jobText.length >= 20 ? analysis.matchScore : 0,
+          visible_flaws: flaws.slice(0, 8),
+          hidden_flaws_count: 0,
+          total_flaws: flaws.length,
+          top_strength: analysis.matchedKeywords[0] ? `Includes ${analysis.matchedKeywords[0]}` : '',
+        });
+        setStep('teaser');
+        return;
+      }
 
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ats-teaser`,
@@ -447,25 +478,10 @@ export const CVOptimizerModal = ({
                 </div>
               ))}
 
-              {/* Locked flaws */}
               {teaserResult.hidden_flaws_count > 0 && (
-                <div className="relative">
-                  {Array.from({ length: Math.min(teaserResult.hidden_flaws_count, 3) }).map((_, i) => (
-                    <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-muted/40 border border-border mb-2 select-none">
-                      <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 3}</span>
-                      <p className="text-sm text-muted-foreground">Additional issue hidden until unlock</p>
-                      <Lock className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                    </div>
-                  ))}
-                  <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/60 backdrop-blur-[1px]">
-                    <div className="text-center px-4">
-                      <Lock className="w-5 h-5 text-muted-foreground mx-auto mb-1" />
-                      <p className="text-xs font-medium text-foreground">
-                        {teaserResult.hidden_flaws_count} more critical issue{teaserResult.hidden_flaws_count > 1 ? 's' : ''} hidden
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  This preview lists the first issues only. The rewrite uses your CV text and does not open a separate hidden report.
+                </p>
               )}
             </div>
 
@@ -510,7 +526,7 @@ export const CVOptimizerModal = ({
                     <Lock className="w-4 h-4 mr-2" />
                     Unlock Full Optimization. {singlePassLabel()} or from {monthlyPriceLabel('standard')}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">20 credits per full CV rewrite • Included in your monthly credit allowance</p>
+                  <p className="text-center text-xs text-muted-foreground">A full rewrite uses the free CV allowance, or 20 credits after that.</p>
                 </div>
               )}
             </div>

@@ -12,7 +12,6 @@
  *  Stage 3 — GPT-4o bullet rewrite (only when user clicks "1-Click ATS Fix")
  */
 
-import { trimForLLM } from "@/utils/tokenTrimmer";
 import { postLiveJson } from "@/lib/liveGenerate";
 import { sanitizeAiText, sanitizeList } from "@/lib/ai/sanitizer";
 import { compareDocumentTerms } from "@/lib/matchScore";
@@ -46,6 +45,7 @@ export interface ATSAnalysisResult {
   summary: string;
   /** AI-generated narrative gaps (populated if AI mode used) */
   aiNarrative?: string;
+  narrativeError?: string;
   fromAI: boolean;
 }
 
@@ -125,7 +125,7 @@ function detectFormattingErrors(resumeText: string): FormattingError[] {
   if (!/\d+[%x×]|\$[\d,]+|[\d,]+ (?:users|customers|revenue|sales|growth)/.test(resumeText))
     errors.push({ issue: "No quantifiable achievements found", suggestion: "If you have real numbers from your work, include them. Do not add figures you cannot support." });
 
-  if (/(?:table|column|image|photo|graph|chart|icon)/i.test(resumeText))
+  if (/\b(?:tables?|columns?|images?|photos?|graphs?|charts?|icons?)\b/i.test(resumeText))
     errors.push({ issue: "Possible table or image content", suggestion: "ATS parsers often miss content in tables. Use plain bullet lists instead." });
 
   if (resumeText.split(/\n/).some(l => l.length > 200))
@@ -145,12 +145,9 @@ export async function analyzeATSMatch(
   jdText: string,
   useAI = false,
 ): Promise<ATSAnalysisResult> {
-  const { trimmed: trimmedResume } = trimForLLM(resumeText, 4_000);
-  const { trimmed: trimmedJD }     = trimForLLM(jdText, 3_000);
-
   const { score, matched, missing, softMissing } = deterministicScore(
-    trimmedResume,
-    trimmedJD,
+    resumeText,
+    jdText,
   );
 
   const formattingErrors = detectFormattingErrors(resumeText);
@@ -177,6 +174,7 @@ export async function analyzeATSMatch(
           : "Poor match — this role may require different skills or experience level.";
 
   let aiNarrative: string | undefined;
+  let narrativeError: string | undefined;
 
   if (useAI && hardSkillGaps.length > 0) {
     try {
@@ -186,8 +184,9 @@ export async function analyzeATSMatch(
       });
       const narrative = sanitizeAiText(String(live.data?.narrative || live.data?.aiNarrative || ""));
       if (live.ok && narrative.length >= 40) aiNarrative = narrative;
+      else narrativeError = live.error || "The gap explanation did not finish. Please try again.";
     } catch {
-      aiNarrative = undefined;
+      narrativeError = "The gap explanation did not finish. Please try again.";
     }
   }
 
@@ -199,6 +198,7 @@ export async function analyzeATSMatch(
     formattingErrors,
     summary,
     aiNarrative,
+    narrativeError,
     fromAI: useAI,
   };
 }

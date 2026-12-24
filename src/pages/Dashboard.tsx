@@ -1730,14 +1730,27 @@ const Dashboard = () => {
             variant="outline"
             size="sm"
             onClick={() => {
-              const blockedOptimize = generationPaywall();
-              if (blockedOptimize.kind !== 'none') {
-                setPaywallKind(blockedOptimize.kind);
+              const guest = !user && !sessionUser;
+              if (guest) {
+                if (!guestCanAct('cv')) {
+                  stashGuestDraft({ kind: 'cv', path: '/dashboard' });
+                  openGuestGate({ kind: 'cv' });
+                  return;
+                }
+                setShowCVOptimizer(true);
                 return;
               }
-              if (!hasCreditsOrUnlimited(resolveRemainingCredits(profile), bypassesCredits)) {
-                setShowCreditsModal(true);
-                return;
+              const freeCvs = freeAllowanceRemaining(profile, 'cv');
+              if (freeCvs < 1) {
+                const blockedOptimize = generationPaywall();
+                if (blockedOptimize.kind !== 'none') {
+                  setPaywallKind(blockedOptimize.kind);
+                  return;
+                }
+                if (!hasCreditsOrUnlimited(resolveRemainingCredits(profile), bypassesCredits)) {
+                  setShowCreditsModal(true);
+                  return;
+                }
               }
               setShowCVOptimizer(true);
             }}
