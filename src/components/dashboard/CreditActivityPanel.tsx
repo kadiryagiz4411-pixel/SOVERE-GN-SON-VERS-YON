@@ -31,6 +31,7 @@ interface CreditActivityPanelProps {
   items: CreditActivityItem[];
   /** Row limit of the query. Exactly this many rows means the ledger may be longer than what was loaded. */
   rowLimit: number;
+  guestProposalAvailable?: boolean;
   onRetry: () => void;
 }
 
@@ -60,6 +61,7 @@ const COPY = {
     costNote: `A proposal or CV costs ${COST_PER_ACTION} credits. The server checks the balance before any work starts, and a failed action is refunded and listed here.`,
     buy: 'See plans and credit options',
     out: 'You do not have enough credits for another action.',
+    guestOut: 'Guest mode still includes one free proposal. Sign in to keep a credit balance.',
   },
   tr: {
     title: 'Kredi geçmişi',
@@ -86,6 +88,7 @@ const COPY = {
     costNote: `Bir teklif veya CV ${COST_PER_ACTION} krediye mal olur. Sunucu, işe başlamadan önce bakiyeyi kontrol eder; başarısız bir işlem iade edilir ve burada görünür.`,
     buy: 'Planları ve kredi seçeneklerini gör',
     out: 'Bir sonraki işlem için yeterli krediniz yok.',
+    guestOut: 'Misafir modunda hâlâ bir ücretsiz teklif var. Kredi bakiyesi için giriş yapın.',
   },
 } as const;
 
@@ -95,7 +98,7 @@ function formatDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export const CreditActivityPanel = ({ meter, status, items, rowLimit, onRetry }: CreditActivityPanelProps) => {
+export const CreditActivityPanel = ({ meter, status, items, rowLimit, guestProposalAvailable = false, onRetry }: CreditActivityPanelProps) => {
   const { language } = useLanguage();
   const lang: HistoryLanguage = language === 'tr' ? 'tr' : 'en';
   const t = COPY[lang];
@@ -190,7 +193,7 @@ export const CreditActivityPanel = ({ meter, status, items, rowLimit, onRetry }:
 
         {meter.kind === 'limited' && meter.level === 'empty' && (
           <div className="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid="credit-history-empty-balance">
-            <span className="text-foreground">{t.out}</span>
+            <span className="text-foreground">{guestProposalAvailable ? t.guestOut : t.out}</span>
             <Button asChild size="sm"><Link to="/pricing">{t.buy}</Link></Button>
           </div>
         )}

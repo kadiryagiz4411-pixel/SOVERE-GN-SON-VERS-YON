@@ -62,6 +62,14 @@ test('ATS keyword matching uses whole-skill matching and does not suggest invent
   assert.match(src, /Do not add figures you cannot support/);
 });
 
+test('guest dashboard does not claim credits are exhausted while a free proposal remains', () => {
+  const dashboard = fs.readFileSync(path.join(root, 'src/pages/Dashboard.tsx'), 'utf8');
+  const history = fs.readFileSync(path.join(root, 'src/components/dashboard/CreditActivityPanel.tsx'), 'utf8');
+  assert.match(dashboard, /bypassesCredits \|\| guestProposalAvailable/);
+  assert.match(dashboard, /guestProposalAvailable=\{guestProposalAvailable\}/);
+  assert.match(history, /guestProposalAvailable \? t\.guestOut : t\.out/);
+});
+
 test('apply-queue matched skills are not filled from the job listing', () => {
   const client = fs.readFileSync(path.join(root, 'src/lib/opportunityFallback.ts'), 'utf8');
   const server = fs.readFileSync(path.join(root, 'server/opportunities.ts'), 'utf8');

@@ -292,7 +292,7 @@ const Dashboard = () => {
     const copy = {
       en: {
         welcome: 'Welcome back',
-        memberWorkspace: 'Your workspace is ready. Create high-converting proposals, pitch B2B clients, and optimize your CV. All from one place.',
+        memberWorkspace: 'Your workspace is ready. Draft proposals, review your CV, and decide yourself what to send.',
         creditBalance: 'Credit balance',
         buyCredits: 'Buy credits',
         currentPlan: 'Current plan',
@@ -316,7 +316,7 @@ const Dashboard = () => {
         upgradeNow: 'See upgrade options',
         topUpNow: 'Top up now',
         startGenerating: 'Create New Proposal',
-        startGeneratingDesc: 'Paste a client brief or job listing. Get a high-converting proposal in seconds.',
+        startGeneratingDesc: 'Paste a client brief or job listing. Get a draft proposal you can edit before you send it.',
         viewHistory: 'View history',
         viewHistoryDesc: 'Open saved applications and continue from where you left off.',
         editProfile: 'Edit profile',
@@ -1344,14 +1344,14 @@ const Dashboard = () => {
     : currentPlan === 'pro'
       ? dashboardUiText.proPlanHint
       : dashboardUiText.freePlanHint;
-  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits
+  const guestProposalAvailable = !sessionUser && !user && guestCanAct('proposal');
+  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits || guestProposalAvailable
     ? null
     : creditMeter.level === 'empty'
       ? { title: dashboardUiText.creditEmptyTitle, description: dashboardUiText.creditEmptyDesc, className: 'border-destructive/30 bg-destructive/10' }
       : creditMeter.level === 'low'
         ? { title: dashboardUiText.creditLowTitle, description: dashboardUiText.creditLowDesc, className: 'border-primary/20 bg-primary/10' }
         : null;
-  const guestProposalAvailable = !sessionUser && !user && guestCanAct('proposal');
   const outOfAllowance = profileState === 'ready' && !bypassesCredits && !guestProposalAvailable && creditMeter.kind === 'limited'
     && creditMeter.actionsLeft < 1 && (freeAllowances?.proposals ?? 0) < 1;
   // Kept for the child components below that still receive a plain number.
@@ -1441,7 +1441,7 @@ const Dashboard = () => {
                       if (industry && industryLabel[industry]) parts.push(`${industryLabel[industry]} focus`);
                       if (goal && goalLabel[goal]) parts.push(`${goalLabel[goal]}`);
                       const tailored = parts.length ? `Tailored for ${parts.join(' · ')}.` : '';
-                      return `Your workspace is ready. ${tailored} Generate high-converting proposals, pitch clients, and track your pipeline. All in one place.`;
+                      return `Your workspace is ready. ${tailored} Draft proposals, review them, and track your pipeline. All in one place.`;
                     }
                     return dashboardUiText.memberWorkspace;
                   })()}
@@ -1706,6 +1706,7 @@ const Dashboard = () => {
             status={creditActivityStatus}
             items={creditActivity}
             rowLimit={CREDIT_ACTIVITY_LIMIT}
+            guestProposalAvailable={guestProposalAvailable}
             onRetry={() => { const uid = (user ?? sessionUser)?.id; if (uid) void fetchCreditActivity(uid); }}
           />
         </section>

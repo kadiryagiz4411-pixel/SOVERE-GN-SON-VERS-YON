@@ -433,7 +433,7 @@ export default function BatchProposal() {
       <GatedFeature
         required="enterprise"
         featureName="Batch Proposal Generator"
-        description="Generate up to 20 high-converting proposals simultaneously. Requires an Elite or Enterprise plan."
+        description="Generate up to 20 proposal drafts at once. Requires an Elite or Enterprise plan."
       >
         <div className="min-h-screen bg-background">
           {/* Header */}
