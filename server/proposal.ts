@@ -8,6 +8,7 @@ import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { completeChatDetailed, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
+import { orderProposalDraft } from './_lib/cvIntegrity.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { runWithGate } from './_lib/aiGate.js';
@@ -127,7 +128,7 @@ ${jobDescription}`,
     const unparsedJson = Object.keys(parsed).length === 0 && /^\s*[{[]/.test(raw);
     const proposal = unparsedJson
       ? ''
-      : sanitizeAiText(String(parsed.proposal || parsed.coverLetter || parsed.text || raw));
+      : orderProposalDraft(sanitizeAiText(String(parsed.proposal || parsed.coverLetter || parsed.text || raw)));
     if (!proposal) {
       return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
     }

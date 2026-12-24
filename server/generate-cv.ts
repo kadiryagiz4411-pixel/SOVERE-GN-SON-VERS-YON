@@ -199,8 +199,8 @@ ${CV_SECTION_FORMAT}`;
     }
     const required = extractRequiredSkills(jobDescription || '');
     const optimizationNotes = {
-      satisfied: required.filter((skill) => textContainsSkill(existingCvText || cv, skill)).slice(0, 8),
-      missing: required.filter((skill) => !textContainsSkill(existingCvText || cv, skill)).slice(0, 8),
+      satisfied: required.filter((skill) => textContainsSkill(existingCvText, skill)).slice(0, 8),
+      missing: required.filter((skill) => !textContainsSkill(existingCvText, skill)).slice(0, 8),
       guidance: 'Emphasize only requirements your real background already supports. Missing requirements stay missing unless you add truthful evidence.',
     };
 
@@ -214,7 +214,7 @@ ${CV_SECTION_FORMAT}`;
         hourlyRate: Number(body.hourlyRate) || undefined,
       },
       targetRole,
-      jobDescription || existingCvText,
+      jobDescription,
     );
     const score = match.complete ? match.matchScore : 0;
 

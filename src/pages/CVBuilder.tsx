@@ -19,6 +19,7 @@ import { CV_EXTRA_PRICE } from '@/lib/cvCredits';
 import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
+import { readDocumentText } from '@/lib/documentText';
 import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads, getFreePremiumDownloadsRemaining } from '@/lib/downloads';
 import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
@@ -429,15 +430,10 @@ const CVBuilder = () => {
       return;
     }
 
-    // PDF files - basic text extraction
+    // PDF files use the same text extractor as the other document tools.
     if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
       try {
-        const text = await file.text();
-        const cleaned = text
-          .replace(/[^\x20-\x7E\xA0-\xFF\u0100-\u024F\u0400-\u04FF\u00C0-\u00FF\n\r\t ğüşıöçĞÜŞİÖÇ]/g, ' ')
-          .replace(/\s{3,}/g, '\n')
-          .replace(/\n{3,}/g, '\n\n')
-          .trim();
+        const cleaned = await readDocumentText(file);
         if (cleaned.length > 50) {
           setUploadedText(cleaned);
           toast.success(language === 'tr' ? 'PDF yüklendi! Metni kontrol edin.' : 'PDF loaded! Please review the text.');

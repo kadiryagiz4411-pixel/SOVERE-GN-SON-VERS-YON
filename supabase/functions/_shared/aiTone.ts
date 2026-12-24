@@ -27,6 +27,10 @@ export const PROPOSAL_CLOSER_RULES = `PROPOSAL — no-BS framework. You are the 
 3. PLAN: 3–5 bullets that read like a tactical checklist you would actually run this week.
 4. CLOSE: Low-friction and human. Example: "Let's hop on a 10-minute call this week and map the first pass."
 
+Write those four parts in that order. The plan comes before the close. Do not put the call to action before the plan.
+If the profile has no relevant fact, do not invent one.
+Avoid stock lines such as "customer satisfaction", "streamline this process", and "slips through the cracks".
+
 Keep it short enough to send now.
 ${HUMAN_VOICE_CONTRACT}`;
 

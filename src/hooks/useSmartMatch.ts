@@ -37,6 +37,7 @@ export interface SmartMatchResult {
   topAlignmentPoints: string[];
   applicationTips: string[];
   status: string;
+  onboardingRequired?: boolean;
   /** false = automatic keyword estimate, not a model analysis. */
   aiGenerated?: boolean;
   /** Plain-language notice shown when `aiGenerated` is false. */
@@ -111,6 +112,7 @@ export function normalizeSmartMatch(raw: unknown): SmartMatchResult {
     topAlignmentPoints: asStringList(rec.topAlignmentPoints),
     applicationTips: asStringList(rec.applicationTips),
     status: String(rec.status || 'analysis_complete'),
+    onboardingRequired: rec.onboardingRequired === true,
   };
 }
 
@@ -119,7 +121,7 @@ export function useSmartMatch() {
   const [result, setResult] = useState<SmartMatchResult | null>(null);
   const [error, setError] = useState('');
 
-  const run = async (jobDescription: string, outputLanguage = 'en', skills: string[] = []) => {
+  const run = async (jobDescription: string, outputLanguage = 'en', skills: string[] = [], experience = '') => {
     setIsAnalyzing(true);
     setError('');
     try {
@@ -128,6 +130,7 @@ export function useSmartMatch() {
         jobContext: jobDescription,
         outputLanguage,
         skills,
+        experience,
       });
       if (!live.ok || live.data == null) {
         const message = publicUserError(live.error || 'Connection timeout. Retrying Smart Match...');

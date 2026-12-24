@@ -261,7 +261,11 @@ function renderContentLines(
         y = 18;
         setDisplayFont(doc, 'normal');
         doc.setFontSize(10);
-        doc.setTextColor(BODY.r, BODY.g, BODY.b);
+        doc.setTextColor(
+          paperExport ? INK.r : BODY.r,
+          paperExport ? INK.g : BODY.g,
+          paperExport ? INK.b : BODY.b,
+        );
       }
       doc.text(wLine, indent, y);
       y += 4.8;
@@ -354,9 +358,12 @@ function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function buildDocxParagraphs(sections: DocumentSection[]): string {
+function buildDocxParagraphs(sections: DocumentSection[], paper = false): string {
   let xml = '';
   const font = 'Times New Roman';
+  const fill = paper ? 'FFFFFF' : '0B0F17';
+  const headingFill = paper ? 'FFFFFF' : '0F172A';
+  const body = paper ? '111111' : 'E2E8F0';
 
   for (const section of sections) {
     if (section.title) {
@@ -364,10 +371,10 @@ function buildDocxParagraphs(sections: DocumentSection[]): string {
         <w:pPr>
           <w:pStyle w:val="Heading2"/>
           <w:spacing w:before="240" w:after="80"/>
-          <w:shd w:val="clear" w:color="auto" w:fill="0F172A"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${headingFill}"/>
           <w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="F59E0B"/></w:pBdr>
         </w:pPr>
-        <w:r><w:rPr><w:b/><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="F59E0B"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${escapeXml(section.title.toUpperCase())}</w:t></w:r>
+        <w:r><w:rPr><w:b/><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="${paper ? 'B45309' : 'F59E0B'}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${escapeXml(section.title.toUpperCase())}</w:t></w:r>
       </w:p>`;
     }
 
@@ -375,9 +382,9 @@ function buildDocxParagraphs(sections: DocumentSection[]): string {
       xml += `<w:p>
         <w:pPr>
           <w:spacing w:after="80"/>
-          <w:shd w:val="clear" w:color="auto" w:fill="0B0F17"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>
         </w:pPr>
-        <w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="E2E8F0"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t xml:space="preserve">${escapeXml(paragraph)}</w:t></w:r>
+        <w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="${body}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t xml:space="preserve">${escapeXml(paragraph)}</w:t></w:r>
       </w:p>`;
     }
 
@@ -385,11 +392,11 @@ function buildDocxParagraphs(sections: DocumentSection[]): string {
       xml += `<w:p>
         <w:pPr>
           <w:spacing w:after="40"/>
-          <w:shd w:val="clear" w:color="auto" w:fill="0B0F17"/>
+          <w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>
           <w:ind w:left="360" w:hanging="180"/>
         </w:pPr>
         <w:r><w:rPr><w:color w:val="F59E0B"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">&#x25CF;  </w:t></w:r>
-        <w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="E2E8F0"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t xml:space="preserve">${escapeXml(item)}</w:t></w:r>
+        <w:r><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/><w:color w:val="${body}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t xml:space="preserve">${escapeXml(item)}</w:t></w:r>
       </w:p>`;
     }
   }
@@ -400,6 +407,9 @@ function buildDocxHeader(opts: ExportOptions): string {
   const name = opts.fullName ? escapeXml(opts.fullName) : '';
   const brandLabel = opts.type === 'proposal' ? 'SOVEREIGN \u00B7 PROPOSAL' : 'SOVEREIGN \u00B7 CV';
   const font = 'Times New Roman';
+  const paper = opts.type === 'cv';
+  const headerFill = paper ? 'FFFFFF' : '191919';
+  const nameColor = paper ? '111111' : 'F8FAFC';
 
   let headerXml = '';
 
@@ -407,11 +417,11 @@ function buildDocxHeader(opts: ExportOptions): string {
   if (name) {
     headerXml += `<w:p>
       <w:pPr>
-        <w:shd w:val="clear" w:color="auto" w:fill="191919"/>
+        <w:shd w:val="clear" w:color="auto" w:fill="${headerFill}"/>
         <w:spacing w:before="0" w:after="0"/>
         <w:jc w:val="left"/>
       </w:pPr>
-      <w:r><w:rPr><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/><w:color w:val="F8FAFC"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${name}</w:t></w:r>
+      <w:r><w:rPr><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/><w:color w:val="${nameColor}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${name}</w:t></w:r>
     </w:p>`;
   }
 
@@ -478,7 +488,7 @@ function buildDocxFooter(showWatermark: boolean): string {
 async function generateDOCX(content: string, opts: ExportOptions) {
   const sections = parseDocumentSections(content);
   const headerXml = buildDocxHeader(opts);
-  const bodyXml = buildDocxParagraphs(sections);
+  const bodyXml = buildDocxParagraphs(sections, opts.type === 'cv');
   const cvPaper = opts.type === 'cv';
   const footerXml = buildDocxFooter(cvPaper ? false : !opts.isPaid);
 

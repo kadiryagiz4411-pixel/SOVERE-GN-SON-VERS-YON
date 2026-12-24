@@ -286,16 +286,16 @@ export async function generateATSFix(
   const { trimmed: trimmedResume } = trimForLLM(resumeText, 3_000);
   const missingKeywords = gaps.map(g => g.keyword).slice(0, 15).join(", ");
 
-  const prompt = `Rewrite the experience bullets as the candidate. Action-first. Broken → done → changed.
+  const prompt = `Rewrite the experience bullets as the candidate. Action-first. Keep every claim factual.
 ${CV_WRITER_RULES}
 
 RULES:
 1. Do not fabricate experience, skills, or achievements.
-2. Use missing keywords only where they already match real work.
+2. Use a missing keyword only where the resume already shows that work.
 3. ≤ 20 words per bullet.
 4. Return ONLY valid JSON — no markdown fences.
 
-MISSING KEYWORDS TO INJECT: ${missingKeywords}
+KEYWORDS TO CONSIDER ONLY IF ALREADY EVIDENCED: ${missingKeywords}
 
 CURRENT RESUME (trimmed):
 ${trimmedResume}

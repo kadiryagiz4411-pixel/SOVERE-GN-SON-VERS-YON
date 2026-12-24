@@ -143,7 +143,7 @@ export const FeaturePanel = ({
     }
     
     if (!feature.optimizationType) {
-      toast.info('This feature is coming soon!');
+      toast.info('This feature is temporarily unavailable.');
       return;
     }
 
@@ -249,7 +249,7 @@ export const FeaturePanel = ({
                 <Flame className="w-3 h-3 text-orange-500" />
               )}
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">
+            <p className="text-xs text-muted-foreground mt-0.5 break-words">
               {isLoading ? 'Processing...' : feature.description}
             </p>
           </div>

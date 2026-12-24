@@ -37,6 +37,7 @@ import { paywallFromSession, type PaywallKind } from '@/lib/paywall';
 import { guestCanAct, openGuestGate, recordGuestAction, stashGuestDraft } from '@/lib/guestMode';
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { postLiveCv, readGeneratedText } from '@/lib/liveGenerate';
+import { readDocumentText } from '@/lib/documentText';
 
 type Step = 'input' | 'teaser' | 'full' | 'diff';
 
@@ -118,32 +119,14 @@ export const CVOptimizerModal = ({
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) { toast.error('File too large (max 5MB)'); return; }
 
-    if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
-      setCvText(await file.text());
-      toast.success('File loaded!');
-      return;
-    }
-    if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+    if (file.type === 'text/plain' || file.name.endsWith('.txt') || file.type === 'application/pdf' || file.name.endsWith('.pdf') || file.name.endsWith('.docx') || file.type.includes('wordprocessingml')) {
       try {
-        const cleaned = (await file.text())
-          .replace(/[^\x20-\x7E\xA0-\xFF\u0100-\u024F\u0400-\u04FF\u00C0-\u00FF\n\r\t ğüşıöçĞÜŞİÖÇ]/g, ' ')
-          .replace(/\s{3,}/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-        if (cleaned.length > 50) { setCvText(cleaned); toast.success('PDF loaded! Review the text.'); }
-        else toast.error('Could not extract text from PDF. Please paste manually.');
-      } catch { toast.error('Could not read PDF. Please paste the text.'); }
-      return;
-    }
-    if (file.name.endsWith('.docx') || file.type.includes('wordprocessingml')) {
-      try {
-        const JSZip = (await import('jszip')).default;
-        const zip = await JSZip.loadAsync(file);
-        const docXml = await zip.file('word/document.xml')?.async('string');
-        if (docXml) {
-          const text = docXml.replace(/<w:p[^>]*>/g, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
-          if (text.length > 50) { setCvText(text); toast.success('DOCX loaded!'); }
-          else toast.error('Could not extract text from DOCX.');
-        }
-      } catch { toast.error('Could not read DOCX. Please paste the text.'); }
+        const text = await readDocumentText(file);
+        setCvText(text);
+        toast.success(file.name.endsWith('.pdf') ? 'PDF loaded! Review the text.' : 'File loaded!');
+      } catch {
+        toast.error('Could not read that file. Please paste the text.');
+      }
       return;
     }
     toast.error('Unsupported file format');
@@ -469,7 +452,7 @@ export const CVOptimizerModal = ({
                   {Array.from({ length: Math.min(teaserResult.hidden_flaws_count, 3) }).map((_, i) => (
                     <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-muted/40 border border-border mb-2 select-none">
                       <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">{i + 3}</span>
-                      <p className="text-sm text-transparent bg-muted-foreground/20 rounded select-none blur-[3px]">Hidden critical ATS issue placeholder text goes here</p>
+                      <p className="text-sm text-muted-foreground">Additional issue hidden until unlock</p>
                       <Lock className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
                     </div>
                   ))}
@@ -492,7 +475,7 @@ export const CVOptimizerModal = ({
                 <div>
                   <p className="text-sm font-semibold text-foreground">Unlock Full CV Optimization</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Get the fully rewritten, ATS-optimized CV + Cover Letter. fixes all {teaserResult.total_flaws} issues.
+                    Rewrite this CV against the job text. Missing requirements stay missing unless your real background already supports them.
                   </p>
                 </div>
               </div>

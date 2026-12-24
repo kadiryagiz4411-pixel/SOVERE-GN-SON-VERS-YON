@@ -15,6 +15,13 @@ test('client and server match scoring stay identical', () => {
   assert.equal(left, right);
 });
 
+test('ambiguous catalog words are not treated as skills without a skill phrase', () => {
+  assert.equal(server.extractRequiredSkills('Please go to the office and review the rest of the brief.').includes('go'), false);
+  assert.equal(server.extractRequiredSkills('Please go to the office and review the rest of the brief.').includes('rest'), false);
+  assert.equal(server.extractRequiredSkills('Hiring a Go developer with REST API experience').includes('go'), true);
+  assert.equal(server.extractRequiredSkills('Hiring a Go developer with REST API experience').includes('rest'), true);
+});
+
 test('short skill names do not match unrelated words', () => {
   assert.equal(server.textContainsSkill('we are building a rapid email platform', 'ui'), false);
   assert.equal(server.textContainsSkill('google ads campaign', 'go'), false);

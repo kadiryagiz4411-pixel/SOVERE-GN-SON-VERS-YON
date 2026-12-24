@@ -79,6 +79,8 @@ test('CV and proposal prompts forbid invented credentials across generation path
   assert.match(read('server/_lib/tone.ts'), /Never fill a missing section with a placeholder/);
   assert.match(read('server/proposal.ts'), /finishReason === 'length'/);
   assert.match(read('server/_lib/tone.ts'), /Never invent employers, tools, metrics, or dates/);
+  assert.match(read('server/_lib/tone.ts'), /The plan comes before the close/);
+  assert.match(read('server/_lib/tone.ts'), /slips through the cracks/);
 });
 
 test('Smart Match no longer invents platform acceptance or company values', () => {
@@ -87,6 +89,10 @@ test('Smart Match no longer invents platform acceptance or company values', () =
   assert.doesNotMatch(src, /matchScore \* 0\.4/);
   assert.match(src, /Platform acceptance is not estimated/);
   assert.match(read('src/components/dashboard/SmartMatchPanel.tsx'), /platformFitNote/);
+  assert.match(read('src/components/dashboard/SmartMatchPanel.tsx'), /onboardingRequired \? t\.incompleteScore/);
+  assert.match(read('src/hooks/useSmartMatch.ts'), /onboardingRequired: rec\.onboardingRequired === true/);
+  assert.match(read('server/_lib/smartMatch.ts'), /scored\.complete/);
+  assert.doesNotMatch(read('server/_lib/smartMatch.ts'), /Lead with one result, not a tool list/);
 });
 
 test('proposal optimization uses a deterministic advisory score', () => {

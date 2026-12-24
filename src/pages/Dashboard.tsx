@@ -292,6 +292,7 @@ const Dashboard = () => {
     const copy = {
       en: {
         welcome: 'Welcome back',
+        welcomeGuest: 'Welcome',
         memberWorkspace: 'Your workspace is ready. Draft proposals, review your CV, and decide yourself what to send.',
         creditBalance: 'Credit balance',
         buyCredits: 'Buy credits',
@@ -362,6 +363,7 @@ const Dashboard = () => {
       },
       tr: {
         welcome: 'Tekrar hoş geldin',
+        welcomeGuest: 'Hoş geldin',
         memberWorkspace: 'Çalışma alanın hazır. İş ilanlarını analiz et, güçlü teklifler ve CV’ler oluştur, kredilerini tek yerden takip et.',
         creditBalance: 'Kredi bakiyesi',
         buyCredits: 'Kredi satın al',
@@ -433,6 +435,7 @@ const Dashboard = () => {
       },
       de: {
         welcome: 'Willkommen zurück',
+        welcomeGuest: 'Willkommen',
         memberWorkspace: 'Ihr Mitgliederbereich ist bereit. Analysieren Sie Jobs, erstellen Sie stärkere Vorschläge und verwalten Sie Credits an einem Ort.',
         creditBalance: 'Credit-Guthaben',
         buyCredits: 'Credits kaufen',
@@ -503,6 +506,7 @@ const Dashboard = () => {
       },
       fr: {
         welcome: 'Bon retour',
+        welcomeGuest: 'Bienvenue',
         memberWorkspace: 'Votre espace membre est prêt. Analysez les offres, créez de meilleurs proposals et gérez vos crédits au même endroit.',
         creditBalance: 'Solde de crédits',
         buyCredits: 'Acheter des crédits',
@@ -1395,7 +1399,7 @@ const Dashboard = () => {
       )}
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-6 pb-24 lg:pb-8 space-y-6">
+      <main className="container mx-auto min-w-0 px-4 py-6 pb-24 lg:pb-8 space-y-6">
         <ActivationGuide />
 
         <section className="max-w-6xl mx-auto">
@@ -1413,7 +1417,7 @@ const Dashboard = () => {
                 </div>
 
                 <h1 className="text-2xl font-semibold tracking-tight text-white/90 sm:text-3xl lg:text-4xl flex flex-wrap items-center gap-3">
-                  <span>{dashboardUiText?.welcome ?? 'Welcome back'}{typeof profile?.full_name === 'string' && profile.full_name.trim() ? `, ${profile.full_name.trim().split(' ')[0]}` : ''} 👋</span>
+                  <span>{(!sessionUser && !user ? (dashboardUiText?.welcomeGuest ?? 'Welcome') : (dashboardUiText?.welcome ?? 'Welcome back'))}{typeof profile?.full_name === 'string' && profile.full_name.trim() ? `, ${profile.full_name.trim().split(' ')[0]}` : ''} 👋</span>
                   {displayTier ? <TierBadge tier={displayTier} className="text-[11px] px-3 py-1" /> : null}
                 </h1>
                 {/* Personalised subtitle. uses onboarding answers when available */}
@@ -1965,13 +1969,13 @@ const Dashboard = () => {
                 <h2 className="text-sm font-medium text-foreground">{txt.resultTitle}</h2>
                 {generatedProposal && (
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={handleCopy}>
+                    <Button variant="ghost" size="sm" onClick={handleCopy} aria-label={copied ? 'Copied' : 'Copy proposal'}>
                       {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={handleEmailExport} title="Email">
+                    <Button variant="ghost" size="sm" onClick={handleEmailExport} title="Email" aria-label="Email proposal">
                       <Mail className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={handleGenerate} disabled={isGenerating}>
+                    <Button variant="ghost" size="sm" onClick={handleGenerate} disabled={isGenerating} aria-label="Regenerate proposal">
                       <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
                     </Button>
                   </div>
@@ -2087,13 +2091,13 @@ const Dashboard = () => {
                       <Download className="w-4 h-4 mr-1" />
                       DOCX
                     </Button>
-                    <Button variant="outline" onClick={() => handleExport()} title="TXT">
+                    <Button variant="outline" onClick={() => handleExport()} title="TXT" aria-label="Download TXT">
                       <Download className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" onClick={handleEmailExport}>
+                    <Button variant="outline" onClick={handleEmailExport} aria-label="Email proposal">
                       <Mail className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" onClick={handleShareLink} title="Share link">
+                    <Button variant="outline" onClick={handleShareLink} title="Share link" aria-label="Share link">
                       <LinkIcon className="w-4 h-4" />
                     </Button>
                   </div>
@@ -2241,6 +2245,8 @@ const Dashboard = () => {
               jobDescription={jobDescription}
               plan={currentPlan}
               outputLanguage={outputLanguage}
+              skills={profile?.skills || []}
+              experience={profile?.experience || ''}
               onUpgrade={() => { setShowUpgradeModal(true); setUpgradeFeature('Smart Match'); }}
             />
           </div>

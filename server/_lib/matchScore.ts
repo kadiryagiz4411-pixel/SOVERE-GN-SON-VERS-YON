@@ -82,9 +82,16 @@ export function matchBand(score: number): string {
   return 'Low Fit';
 }
 
+const AMBIGUOUS_CATALOG: Record<string, RegExp> = {
+  go: /\b(?:golang|go\s+(?:developer|engineer|programmer|lang)|(?:developer|engineer|programmer)\s+in\s+go)\b/i,
+  rest: /\brest(?:ful\s+api|\s+api)\b/i,
+  content: /\bcontent\s+(?:writing|writer|marketing|strategist|strategy|creator)\b/i,
+};
+
 export function extractRequiredSkills(jobText: string, listedSkills: string[] = []): string[] {
   const hay = `${jobText} ${listedSkills.join(' ')}`.toLowerCase();
   const found = SKILL_CATALOG.filter((skill) => {
+    if (AMBIGUOUS_CATALOG[skill]) return AMBIGUOUS_CATALOG[skill].test(hay);
     const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(hay);
   });
@@ -180,21 +187,25 @@ export function scoreOpportunity(
 
   const domainWords = ['frontend', 'backend', 'full-stack', 'fullstack', 'mobile', 'devops', 'data', 'design', 'marketing'];
   const domainHits = domainWords.filter((word) => textContainsSkill(hay, word) && userSkills.some((skill) => skillsOverlap(skill, word) || textContainsSkill(skill, word)));
-  const domainAsked = domainWords.filter((word) => hay.includes(word));
+  const domainAsked = domainWords.filter((word) => textContainsSkill(hay, word));
   const domainFit = domainAsked.length
     ? Math.round((domainHits.length / domainAsked.length) * 100)
     : skillScore;
 
   const exp = String(profile?.experience || '').toLowerCase();
-  let expFit = 70;
-  if (/senior|lead|staff|principal/.test(exp) && /junior|intern|entry/.test(hay)) expFit = 42;
-  else if (/junior|entry/.test(exp) && /senior|lead|architect/.test(hay)) expFit = 48;
-  else if (/senior|lead|staff|principal/.test(exp) && /senior|lead|architect/.test(hay)) expFit = 88;
-  else if (/mid/.test(exp)) expFit = 72;
+  let expFit = skillScore;
+  if (exp) {
+    if (/senior|lead|staff|principal/.test(exp) && /junior|intern|entry/.test(hay)) expFit = 42;
+    else if (/junior|entry/.test(exp) && /senior|lead|architect/.test(hay)) expFit = 48;
+    else if (/senior|lead|staff|principal/.test(exp) && /senior|lead|architect/.test(hay)) expFit = 88;
+    else if (/mid/.test(exp)) expFit = 72;
+  }
 
-  let clientFit = 58;
-  if (/payment verified|verified payment|100% hire|hire rate/.test(clientHay)) clientFit = 78;
-  if (/no hires|payment method not verified|low hire/.test(clientHay)) clientFit = 40;
+  let clientFit = skillScore;
+  if (clientHay) {
+    if (/payment verified|verified payment|100% hire|hire rate/.test(clientHay)) clientFit = 78;
+    if (/no hires|payment method not verified|low hire/.test(clientHay)) clientFit = 40;
+  }
 
   const depth = options?.depth === 'deep' ? 'deep' : 'basic';
   let matchScore = skillScore;

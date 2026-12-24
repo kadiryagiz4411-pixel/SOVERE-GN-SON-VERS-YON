@@ -194,7 +194,7 @@ export const CreditActivityPanel = ({ meter, status, items, rowLimit, guestPropo
         {meter.kind === 'limited' && meter.level === 'empty' && (
           <div className="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid="credit-history-empty-balance">
             <span className="text-foreground">{guestProposalAvailable ? t.guestOut : t.out}</span>
-            <Button asChild size="sm"><Link to="/pricing">{t.buy}</Link></Button>
+            <Button asChild size="sm" className="max-w-full whitespace-normal text-center"><Link to="/pricing">{t.buy}</Link></Button>
           </div>
         )}
 

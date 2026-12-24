@@ -5,7 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { finalizeGeneratedCv, repairGeneratedCv } = await import('../server/_lib/cvIntegrity.ts');
+const { finalizeGeneratedCv, orderProposalDraft, repairGeneratedCv } = await import('../server/_lib/cvIntegrity.ts');
+const { sanitizeAiText } = await import('../server/_lib/sanitize.ts');
+const { armorResume } = await import('../src/services/resumeArmor.ts');
 const { parseDocumentSections } = await import('../src/lib/documentParse.ts');
 
 const LIVE_GUEST_CV = `PROFESSIONAL SUMMARY
@@ -35,6 +37,18 @@ test('placeholder education lines are removed from a generated CV', () => {
   assert.equal(finalized.ok, true);
 });
 
+test('a proposal close written before the plan is moved after the bullets', () => {
+  const ordered = orderProposalDraft(`You've got a backlog of customer tickets that need attention.
+I can step in and document the fixes.
+Here's how I'd handle the first week:
+Let's hop on a quick call this week to discuss how I can help.
+- Review all open tickets
+- Document fixes`);
+  const closeAt = ordered.indexOf('quick call');
+  const bulletAt = ordered.indexOf('Review all open tickets');
+  assert.ok(bulletAt >= 0 && closeAt > bulletAt);
+});
+
 test('a CV that is only placeholders is rejected', () => {
   const finalized = finalizeGeneratedCv('[Your Name]\n[Your Degree]\n[Your Institution]');
   assert.equal(finalized.ok, false);
@@ -60,6 +74,29 @@ test('ATS keyword matching uses whole-skill matching and does not suggest invent
   assert.doesNotMatch(src, /resumeText\.toLowerCase\(\)\.includes\(kw\)/);
   assert.doesNotMatch(src, /revenue by 30%/);
   assert.match(src, /Do not add figures you cannot support/);
+});
+
+test('sanitizer keeps real artificial-intelligence wording and does not invent a closer', () => {
+  assert.match(sanitizeAiText('Built artificial intelligence tools for support tickets.'), /artificial intelligence/);
+  assert.doesNotMatch(sanitizeAiText('Looking forward to hearing from you.'), /talk this week/);
+});
+
+test('resume armor does not claim missing skills were embedded', () => {
+  const result = armorResume('Alex\nAnswered customer tickets and documented fixes.', 'Need Python and ticket handling.');
+  assert.doesNotMatch(result.armored, /Embedded|Ready on|measurable outcome/);
+  assert.match(result.armored, /Not evidenced yet/);
+});
+
+test('guest dashboard greets visitors without calling them returning members', () => {
+  const src = fs.readFileSync(path.join(root, 'src/pages/Dashboard.tsx'), 'utf8');
+  assert.match(src, /welcomeGuest: 'Welcome'/);
+  assert.match(src, /welcomeGuest \?\? 'Welcome'/);
+});
+
+test('mobile dashboard feature descriptions wrap instead of forcing a wide nowrap line', () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src/components/dashboard/FeaturePanel.tsx'), 'utf8'), /mt-0\.5 truncate/);
+  assert.match(fs.readFileSync(path.join(root, 'src/components/dashboard/FeaturePanel.tsx'), 'utf8'), /break-words/);
+  assert.match(fs.readFileSync(path.join(root, 'src/components/AppShell.tsx'), 'utf8'), /min-w-0 flex-1 overflow-x-clip/);
 });
 
 test('guest dashboard does not claim credits are exhausted while a free proposal remains', () => {

@@ -13,11 +13,12 @@ import {
 const translations = {
   en: {
     title: 'Smart Match & Apply',
-    subtitle: 'Matches the job to your profile and writes a tailored application',
+    subtitle: 'Compares the job with your profile and can draft a tailored application',
     analyze: 'Run Smart Match',
     analyzing: 'Analyzing match...',
     requiresPro: 'Requires Pro or Elite plan',
     matchScore: 'Match Score',
+    incompleteScore: 'Not enough profile detail',
     jobParsing: 'Job Requirements',
     skills: 'Required Skills',
     technologies: 'Core Technologies',
@@ -57,11 +58,12 @@ const translations = {
   },
   tr: {
     title: 'Akıllı Eşleşme ve Başvuru',
-    subtitle: 'Yapay zeka iş ilanını analiz eder, profilinizi eşleştirir ve kişiselleştirilmiş başvurular oluşturur',
+    subtitle: 'İlanı profilinizle karşılaştırır ve kişiselleştirilmiş bir başvuru taslağı hazırlayabilir',
     analyze: 'Akıllı Eşleşmeyi Çalıştır',
     analyzing: 'Eşleşme analiz ediliyor...',
     requiresPro: 'Pro veya Elite plan gerektirir',
     matchScore: 'Eşleşme Puanı',
+    incompleteScore: 'Profil bilgisi yetersiz',
     jobParsing: 'İş Gereksinimleri',
     skills: 'Gerekli Yetenekler',
     technologies: 'Temel Teknolojiler',
@@ -101,11 +103,12 @@ const translations = {
   },
   de: {
     title: 'Smart Match & Bewerben',
-    subtitle: 'KI analysiert die Stelle, gleicht Ihr Profil ab und erstellt personalisierte Bewerbungen',
+    subtitle: 'Vergleicht die Stelle mit Ihrem Profil und kann eine passende Bewerbung entwerfen',
     analyze: 'Smart Match starten',
     analyzing: 'Abgleich wird analysiert...',
     requiresPro: 'Erfordert Pro- oder Elite-Plan',
     matchScore: 'Match-Score',
+    incompleteScore: 'Nicht genug Profildetails',
     jobParsing: 'Stellenanforderungen',
     skills: 'Erforderliche Fähigkeiten',
     technologies: 'Kerntechnologien',
@@ -145,11 +148,12 @@ const translations = {
   },
   fr: {
     title: 'Smart Match & Postuler',
-    subtitle: 'L\'IA analyse l\'offre, compare votre profil et génère des candidatures personnalisées',
+    subtitle: 'Compare l\'offre avec votre profil et peut rédiger une candidature adaptée',
     analyze: 'Lancer le Smart Match',
     analyzing: 'Analyse de la correspondance...',
     requiresPro: 'Nécessite le plan Pro ou Elite',
     matchScore: 'Score de correspondance',
+    incompleteScore: 'Profil incomplet',
     jobParsing: 'Exigences du poste',
     skills: 'Compétences requises',
     technologies: 'Technologies clés',
@@ -193,10 +197,12 @@ interface SmartMatchPanelProps {
   jobDescription: string;
   plan: string;
   outputLanguage: string;
+  skills?: string[];
+  experience?: string;
   onUpgrade: () => void;
 }
 
-export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrade }: SmartMatchPanelProps) => {
+export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, skills = [], experience = '', onUpgrade }: SmartMatchPanelProps) => {
   const { language } = useLanguage();
   const t = translations[language] || translations.en;
   const { run, isAnalyzing, result, error, setError } = useSmartMatch();
@@ -238,7 +244,7 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
       // Allow free trial - the backend handles limiting to 1 free use
     }
 
-    const data = await run(jobDescription, outputLanguage);
+    const data = await run(jobDescription, outputLanguage, skills, experience);
     if (!data) {
       toast.error(t.timeout, { action: { label: t.retry, onClick: () => void handleAnalyze() } });
       return;
@@ -312,21 +318,21 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
       {result && (
         <div className="space-y-4 mt-4">
           {/* Match Score */}
-          <div className={`rounded-xl p-4 bg-gradient-to-br ${getScoreBg(result.matchScore)} border border-border`}>
-            <div className="flex items-center justify-between mb-3">
+          <div className={`rounded-xl p-4 bg-gradient-to-br ${result.onboardingRequired ? 'from-muted/40 to-muted/10' : getScoreBg(result.matchScore)} border border-border`}>
+            <div className="flex items-center justify-between mb-3 gap-3">
               <span className="text-sm font-medium text-foreground">{t.matchScore}</span>
-              <span className={`text-3xl font-bold ${getScoreColor(result.matchScore)}`}>
-                {result.matchScore}%
+              <span className={`text-right font-bold ${result.onboardingRequired ? 'text-base text-muted-foreground' : `text-3xl ${getScoreColor(result.matchScore)}`}`}>
+                {result.onboardingRequired ? t.incompleteScore : `${result.matchScore}%`}
               </span>
             </div>
             <p className="mb-3 text-[10px] text-muted-foreground">{t.estimateNote}</p>
             {result.aiGenerated === false && result.notice ? (
               <p role="status" className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-foreground">{result.notice}</p>
             ) : null}
-            <div className="grid grid-cols-2 gap-2">
+            {result.onboardingRequired ? null : (
+            <div className="grid grid-cols-1 gap-2">
               {[
                 { label: t.skillsMatch, value: result.matchBreakdown?.skillsMatch ?? 0 },
-                { label: t.technicalMatch, value: result.matchBreakdown?.technicalMatch ?? 0 },
               ].map((item) => (
                 <div key={item.label} className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">{item.label}</span>
@@ -342,6 +348,7 @@ export const SmartMatchPanel = ({ jobDescription, plan, outputLanguage, onUpgrad
                 </div>
               ))}
             </div>
+            )}
           </div>
 
           <p className="text-xs text-muted-foreground">

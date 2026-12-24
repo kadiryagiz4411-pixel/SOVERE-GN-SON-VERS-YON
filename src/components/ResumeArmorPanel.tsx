@@ -25,7 +25,7 @@ export function ResumeArmorPanel({
   const runFile = async (file?: File | null) => {
     if (!file) return;
     setBusy(true);
-    setNote('Armoring resume…');
+      setNote('Reading resume…');
     try {
       const text = await extractResumeFile(file);
       if (text.length < 20) {
@@ -34,7 +34,7 @@ export function ResumeArmorPanel({
       }
       setResult(armorResume(text, jobText));
       setTab('armored');
-      setNote('Armored resume ready.');
+      setNote('Listing alignment ready. Missing skills were not added.');
     } catch {
       setNote('Could not read that file. Try PDF, DOCX, or TXT.');
     } finally {
@@ -84,7 +84,7 @@ export function ResumeArmorPanel({
               className={`rounded px-2 py-2 text-[10px] font-extrabold uppercase tracking-wide ${tab === 'armored' ? 'bg-amber-500 text-zinc-950' : 'text-zinc-400'}`}
               onClick={() => setTab('armored')}
             >
-              Sovereign Optimized Resume
+              Resume with listing alignment
             </button>
           </div>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-amber-500/20 bg-black p-3 text-xs text-zinc-200">

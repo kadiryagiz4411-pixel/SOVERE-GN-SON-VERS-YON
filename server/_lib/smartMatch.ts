@@ -4,7 +4,7 @@
 import { jsonNoStore } from './cors.js';
 import { resolveRequestApiKey } from './openai.js';
 import { AI_RESULT_META, heuristicFallbackMeta, type FallbackReason } from './fallbackMeta.js';
-import { completeChat, parseJsonObject } from './complete.js';
+import { completeChatDetailed, parseJsonObject } from './complete.js';
 import { sanitizeAiText } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_WRITING_RULES, SCREEN_ANALYST_RULES } from './tone.js';
 import { languageLock, resolveOutputLanguage } from './outputLanguage.js';
@@ -104,10 +104,12 @@ function fallbackSmartMatch(
     linkedInOutreach: '',
     sampleJobListings: [],
     topAlignmentPoints: scored.matchedSkills.slice(0, 3).map((skill) => `Overlap on ${skill}`),
-    applicationTips: [
-      'Lead with one result, not a tool list.',
-      'Name the first deliverable and when they would see it.',
-    ],
+    applicationTips: scored.complete
+      ? [
+        'Lead with one fact from your real background, not a tool list.',
+        'Name the first deliverable and when they would see it.',
+      ]
+      : [],
     status: 'analysis_complete',
   };
 }
@@ -205,19 +207,21 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
 
   const lang = resolvedLanguage.name;
   try {
-    const raw = await completeChat(apiKey, {
+    const generated = await completeChatDetailed(apiKey, {
       system: `${SCREEN_ANALYST_RULES}
 You analyze a job brief and a candidate. Return ONLY JSON with keys:
 jobParsing, matchScore, matchBreakdown, platformAcceptance, gapAnalysis, coverLetter, linkedInOutreach, sampleJobListings, topAlignmentPoints, applicationTips, status.
 status must be analysis_complete. ${HUMAN_WRITING_RULES}
-${languageLock(lang, resolvedLanguage.code)} No markdown. If the brief is UI chrome, return empty arrays and scores of 0.`,
-      user: `JOB:\n${jobDescription}\n\nCANDIDATE SKILLS:\n${skills.join(', ') || 'not listed'}`,
+${languageLock(lang, resolvedLanguage.code)} No markdown. If the brief is UI chrome, return empty arrays and scores of 0.
+Use only the candidate facts in this request. If a fact is missing, omit it. Never invent employers, projects, or metrics.`,
+      user: `JOB:\n${jobDescription}\n\nCANDIDATE SKILLS:\n${skills.join(', ') || 'not listed'}\n\nCANDIDATE EXPERIENCE:\n${extras.experience || 'not listed'}`,
       json: true,
       temperature: HUMAN_JSON_SAMPLING.temperature,
       top_p: HUMAN_JSON_SAMPLING.top_p,
-      maxTokens: 600,
+      maxTokens: 1200,
     });
-    const parsed = parseJsonObject(raw);
+    if (generated.finishReason === 'length') return heuristicResponse('ai_empty_output');
+    const parsed = parseJsonObject(generated.text);
     if (!Object.keys(parsed).length) return heuristicResponse('ai_empty_output');
     return jsonNoStore({ success: true, ...normalize(parsed, fallback), ...AI_RESULT_META });
   } catch (error: unknown) {

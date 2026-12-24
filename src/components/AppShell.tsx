@@ -503,7 +503,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
       )}
 
       {/* Main content */}
-      <main className="flex-1 lg:ml-72 min-h-screen pt-14 lg:pt-0">
+      <main className="min-w-0 flex-1 overflow-x-clip lg:ml-72 min-h-screen pt-14 lg:pt-0">
         {/* Wrap B2B widgets in a boundary so a render error there never blocks the main UI */}
         <div className="hidden lg:flex sticky top-0 z-20 items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/90 backdrop-blur-sm">
           <ErrorBoundary fallback={null}>

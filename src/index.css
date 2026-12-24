@@ -164,7 +164,8 @@
     font-family: 'Inter', system-ui, sans-serif;
     font-size: 16px;
     line-height: 1.6;
-    overflow: visible;
+    overflow-x: clip;
+    overflow-y: visible;
   }
 
   /* Safe area for notched phones */

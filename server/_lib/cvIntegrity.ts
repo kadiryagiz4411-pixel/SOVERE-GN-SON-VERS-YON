@@ -57,6 +57,28 @@ export function repairGeneratedCv(raw: string): string {
     .trim();
 }
 
+const CLOSE_LINE = /\b(?:hop on|quick call|happy to (?:talk|start)|this week)\b/i;
+
+/** Keep a proposal close after the plan bullets when the model writes them out of order. */
+export function orderProposalDraft(raw: string): string {
+  const lines = String(raw || '').split('\n');
+  const firstBullet = lines.findIndex((line) => /^\s*(?:[-•*]|\d+[.)])\s+/.test(line));
+  if (firstBullet < 1) return String(raw || '').trim();
+  const closeIndex = lines.findIndex((line, index) => (
+    index < firstBullet
+    && CLOSE_LINE.test(line)
+    && !/^\s*(?:[-•*]|\d+[.)])\s+/.test(line)
+  ));
+  if (closeIndex < 0) return String(raw || '').trim();
+  const [close] = lines.splice(closeIndex, 1);
+  let lastBullet = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (/^\s*(?:[-•*]|\d+[.)])\s+/.test(lines[index])) lastBullet = index;
+  }
+  lines.splice(lastBullet + 1, 0, '', close.trim());
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function finalizeGeneratedCv(raw: string): { ok: true; cv: string } | { ok: false; reason: string } {
   const repaired = repairGeneratedCv(raw);
   if (!repaired || repaired.length < 40) {
