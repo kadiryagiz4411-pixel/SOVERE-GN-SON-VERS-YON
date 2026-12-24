@@ -7,6 +7,7 @@ import { exposeApi } from './_lib/http.js';
 import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { completeChatDetailed } from './_lib/complete.js';
 import { finalizeGeneratedCv } from './_lib/cvIntegrity.js';
+import { handleAtsAssist } from './_lib/atsAssist.js';
 import { extractRequiredSkills, textContainsSkill } from './_lib/matchScore.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
@@ -121,6 +122,9 @@ async function handleRequest(req: Request): Promise<Response> {
 
   try {
     const mode = String(body.mode || 'generate-from-text');
+    if (mode === 'ats-fix' || mode === 'ats-narrative') {
+      return handleAtsAssist(apiKey, body);
+    }
     const targetRole = textOf(body.targetRole, 200);
     const targetCompany = textOf(body.targetCompany, 200);
     const jobDescription = textOf(body.jobDescription, 5000);
@@ -223,7 +227,7 @@ ${CV_SECTION_FORMAT}`;
     const match = scoreOpportunity(
       {
         skills: skillList,
-        experience: textOf(body.experience || formData.experience, 80),
+        experience: textOf(body.experience || formData.experience, 4000),
         hourlyRate: Number(body.hourlyRate) || undefined,
       },
       targetRole,

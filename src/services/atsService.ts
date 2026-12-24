@@ -13,10 +13,7 @@
  */
 
 import { trimForLLM } from "@/utils/tokenTrimmer";
-import { parseLLMJson } from "@/utils/llmJson";
-import { getActiveApiKey } from "@/lib/apiKeyResolver";
-import { messageForOpenAIStatus, toastOpenAIFailure } from "@/lib/openaiErrors";
-import { CV_WRITER_RULES, HUMAN_SAMPLING } from "@/lib/ai/humanVoice";
+import { postLiveJson } from "@/lib/liveGenerate";
 import { sanitizeAiText, sanitizeList } from "@/lib/ai/sanitizer";
 import { compareDocumentTerms } from "@/lib/matchScore";
 
@@ -137,44 +134,6 @@ function detectFormattingErrors(resumeText: string): FormattingError[] {
   return errors;
 }
 
-// ─── OpenAI helper (reuses VITE_OPENAI_API_KEY pattern from aiService) ────────
-
-async function callOpenAI(
-  model: string,
-  messages: { role: string; content: string }[],
-  maxTokens = 700,
-  sampling: { temperature?: number; top_p?: number } = { temperature: 0.25, top_p: 0.9 },
-): Promise<string> {
-  const key = getActiveApiKey();
-  if (!key || key === "dummy-key-to-prevent-crash") {
-    toastOpenAIFailure();
-    return "";
-  }
-
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      max_tokens: maxTokens,
-      temperature: sampling.temperature ?? 0.25,
-      top_p: sampling.top_p ?? 0.9,
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    toastOpenAIFailure(res.status);
-    throw new Error(messageForOpenAIStatus(res.status, body));
-  }
-  const json = await res.json();
-  return json.choices?.[0]?.message?.content ?? "";
-}
-
 // ─── Public: analyzeATSMatch ──────────────────────────────────────────────────
 
 /**
@@ -221,18 +180,13 @@ export async function analyzeATSMatch(
 
   if (useAI && hardSkillGaps.length > 0) {
     try {
-      const prompt = `You are an expert ATS consultant. In 2–3 sentences, explain the most critical skill gaps between this resume and job description.
-
-Missing keywords: ${hardSkillGaps.map(g => g.keyword).join(", ")}
-ATS Score: ${score}%
-
-Be specific, actionable, and professional. No bullet points — write flowing text.`;
-
-      aiNarrative = await callOpenAI(
-        "gpt-4o-mini",
-        [{ role: "user", content: prompt }],
-        200,
-      );
+      const live = await postLiveJson<{ narrative?: string; aiNarrative?: string; error?: string }>("/api/generate-cv", {
+        mode: "ats-narrative",
+        existingCvText: resumeText,
+        jobDescription: jdText,
+      });
+      const narrative = sanitizeAiText(String(live.data?.narrative || live.data?.aiNarrative || ""));
+      if (live.ok && narrative.length >= 40) aiNarrative = narrative;
     } catch {
       aiNarrative = undefined;
     }
@@ -261,59 +215,22 @@ export async function generateATSFix(
   jdText: string,
   gaps: ATSSkillGap[],
 ): Promise<ATSFixResult> {
-  const { trimmed: trimmedResume } = trimForLLM(resumeText, 3_000);
-  const missingKeywords = gaps.map(g => g.keyword).slice(0, 15).join(", ");
-
-  const prompt = `Rewrite the experience bullets as the candidate. Action-first. Keep every claim factual.
-${CV_WRITER_RULES}
-
-RULES:
-1. Do not fabricate experience, skills, or achievements.
-2. Use a missing keyword only where the resume already shows that work.
-3. ≤ 20 words per bullet.
-4. Return ONLY valid JSON — no markdown fences.
-
-KEYWORDS TO CONSIDER ONLY IF ALREADY EVIDENCED: ${missingKeywords}
-
-CURRENT RESUME (trimmed):
-${trimmedResume}
-
-RETURN:
-{
-  "originalBullets": ["exact bullets extracted from the resume (max 6)"],
-  "rewrittenBullets": ["rewritten versions with keywords injected naturally (max 6)"],
-  "keywordsInjected": ["list of keywords successfully injected"],
-  "coverLetterOpener": "One powerful opening sentence for a cover letter tailored to this role."
-}`;
-
-  const raw = await callOpenAI(
-    "gpt-4o",
-    [
-      {
-        role: "system",
-        content:
-          `Output only valid JSON. Never fabricate experience. ${CV_WRITER_RULES}`,
-      },
-      { role: "user", content: prompt },
-    ],
-    900,
-    HUMAN_SAMPLING,
-  );
-
-  try {
-    const parsed = parseLLMJson<ATSFixResult>(raw);
-    const rewrittenBullets = sanitizeList(parsed.rewrittenBullets);
-    if (!rewrittenBullets.length) {
-      throw new Error("empty rewrite");
-    }
-    return {
-      ...parsed,
-      rewrittenBullets,
-      coverLetterOpener: sanitizeAiText(parsed.coverLetterOpener || ""),
-    };
-  } catch {
-    throw new Error("The resume rewrite did not finish. Please try again.");
+  const live = await postLiveJson<ATSFixResult & { error?: string; success?: boolean }>("/api/generate-cv", {
+    mode: "ats-fix",
+    existingCvText: resumeText,
+    jobDescription: jdText,
+    gaps: gaps.map((gap) => gap.keyword).slice(0, 15),
+  });
+  const rewrittenBullets = sanitizeList(live.data?.rewrittenBullets);
+  if (!live.ok || !rewrittenBullets.length) {
+    throw new Error(live.error || "The resume rewrite did not finish. Please try again.");
   }
+  return {
+    originalBullets: sanitizeList(live.data?.originalBullets),
+    rewrittenBullets,
+    keywordsInjected: sanitizeList(live.data?.keywordsInjected),
+    coverLetterOpener: sanitizeAiText(live.data?.coverLetterOpener || ""),
+  };
 }
 
 // ─── Utility: score colour helpers ────────────────────────────────────────────

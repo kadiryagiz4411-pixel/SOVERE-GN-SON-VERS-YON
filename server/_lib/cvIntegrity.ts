@@ -135,8 +135,42 @@ function hasDuplicateSection(text: string): boolean {
   return false;
 }
 
+const ORG_AFTER_AT = /\b(?:at|for)\s+([A-Z][\w&.''-]+(?:\s+[A-Z][\w&.''-]+){0,4})/g;
+const INSTITUTION = /\b([A-Z][\w'.-]+(?:\s+[A-Z][\w'.-]+){0,5})\s+(University|College|Institute|School)\b/g;
+
+function sourceHas(source: string, phrase: string): boolean {
+  return compact(source).includes(compact(phrase));
+}
+
+function inventedNamedFacts(generated: string, source: string): boolean {
+  const employers = [...String(generated || '').matchAll(new RegExp(ORG_AFTER_AT.source, ORG_AFTER_AT.flags))]
+    .map((match) => match[1].trim())
+    .filter((name) => name.length >= 3 && !/^(The|This|That|Our|Your|January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(name));
+  if (employers.some((name) => !sourceHas(source, name))) return true;
+
+  const schools = [...String(generated || '').matchAll(new RegExp(INSTITUTION.source, INSTITUTION.flags))]
+    .map((match) => `${match[1]} ${match[2]}`.trim());
+  if (schools.some((name) => !sourceHas(source, name) && !sourceHas(source, name.replace(/\s+(University|College|Institute|School)$/i, '')))) {
+    return true;
+  }
+
+  const skillsBlock = String(generated || '').split(/\n(?=[A-Z][A-Z0-9 /&+-]{1,54}\s*$)/m).find((block) => /^SKILLS\b/i.test(block.trim()));
+  if (skillsBlock) {
+    const skills = skillsBlock
+      .replace(/^SKILLS\b/i, '')
+      .split(/[\n,|•]+/)
+      .map((item) => item.replace(/^\s*[-*]\s*/, '').trim())
+      .filter((item) => item.length >= 3 && item.length <= 40);
+    if (skills.some((skill) => !sourceHas(source, skill))) return true;
+  }
+  return false;
+}
+
 function factualBreak(generated: string, source: string, context = ''): string | null {
-  if (!String(source || '').trim()) return null;
+  const namedSource = context ? `${source}\n${context}` : source;
+  if (String(namedSource || '').trim() && inventedNamedFacts(generated, namedSource)) {
+    return 'The draft included an employer, school, or skill that was not in the source details. Please try again.';
+  }
   const contactSource = `${source}\n${context}`;
   if (inventedTokens(generated, source, METRIC, 'metric').length) {
     return 'The draft included a figure that was not in the source details. Please try again.';
@@ -160,6 +194,9 @@ function factualBreak(generated: string, source: string, context = ''): string |
 }
 
 export function finalizeGeneratedCv(raw: string, sourceText = ''): { ok: true; cv: string } | { ok: false; reason: string } {
+  if (!String(sourceText || '').trim()) {
+    return { ok: false, reason: 'The CV could not be checked against your background. Please try again.' };
+  }
   const repaired = dedupeBullets(repairGeneratedCv(raw));
   if (!repaired || repaired.length < 40) {
     return { ok: false, reason: 'The CV was incomplete after removing unsupported details. Please try again.' };

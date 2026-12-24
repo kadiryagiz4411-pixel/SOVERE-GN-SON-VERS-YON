@@ -58,7 +58,7 @@ function ScoreRing({ score }: { score: number }) {
       </svg>
       <div className="relative text-center">
         <p className="text-3xl font-bold text-slate-100">{score}%</p>
-        <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">ATS Score</p>
+        <p className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Document match</p>
       </div>
     </div>
   );

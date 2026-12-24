@@ -487,7 +487,6 @@ describe('7 (inventory). Regression guard over all client code', () => {
       'src/lib/ai/proposalEngine.ts',    // job evaluation, BYOK only
       'src/lib/actions/ghostActions.ts', // outreach / rejection notes, BYOK only
       'src/services/openaiService.ts',   // legacy service, no paid caller
-      'src/services/atsService.ts',      // ATS analysis, BYOK only
       'src/services/aiService.ts',       // free ATS teaser fallback + dead stage pipeline
       'src/lib/parsers/multiJobParser.ts',
       'src/lib/parsers/multiCvParser.ts',
@@ -498,6 +497,7 @@ describe('7 (inventory). Regression guard over all client code', () => {
       'src/services/batchProposalService.ts', 'src/lib/edgeFunctions.ts', 'src/lib/proposals.ts',
       'src/lib/liveGenerate.ts', 'src/lib/paidOperations.ts', 'src/pages/Dashboard.tsx',
       'src/pages/CVBuilder.tsx', 'src/components/dashboard/CVOptimizerModal.tsx', 'src/services/interviewSim.ts',
+      'src/services/atsService.ts',
     ]) {
       assert.equal(allow.has(mustBeClean), false, mustBeClean);
     }

@@ -271,12 +271,6 @@ const CVBuilder = () => {
     setAcceptanceScore(null);
     setOptimizationNotes(null);
 
-    // Safety valve: the button can never get permanently stuck.
-    const safetyTimer = setTimeout(() => {
-      setGenerating(false);
-      console.warn('[Sovereign] CV handleGenerate safety timeout. resetting generating state');
-    }, 60_000);
-
     try {
       const { data: { session } } = await supabase.auth.getSession();
       // Guests are served by the server under their one free CV; only a signed-in
@@ -356,25 +350,15 @@ const CVBuilder = () => {
       setGenerateError(msg);
       toast.error(msg);
     } finally {
-      clearTimeout(safetyTimer);
       setGenerating(false);
     }
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     if (!generatedCV) return;
     const noWatermark = canDownloadWithoutWatermark(isPro || isElite);
-    if (!isPro && !isElite && noWatermark) {
-      incrementFreePremiumDownloads();
-      const remaining = getFreePremiumDownloadsRemaining();
-      toast.info(
-        language === 'tr'
-          ? `Filigransız indirme: ${remaining} hak kaldı`
-          : `Watermark-free download: ${remaining} remaining`
-      );
-    }
     try {
-      exportCVAsPDF(generatedCV, fullName || 'cv', {
+      await exportCVAsPDF(generatedCV, fullName || 'cv', {
         fullName,
         email,
         phone,
@@ -386,13 +370,6 @@ const CVBuilder = () => {
       toast.error(cv.pdfFailed || 'PDF download failed. Please try again.');
       return;
     }
-    incrementDownloadsUsed();
-    toast.success(cv.pdfDownloaded || 'PDF downloaded!');
-  };
-
-  const handleDownloadDOCX = async () => {
-    if (!generatedCV) return;
-    const noWatermark = canDownloadWithoutWatermark(isPro || isElite);
     if (!isPro && !isElite && noWatermark) {
       incrementFreePremiumDownloads();
       const remaining = getFreePremiumDownloadsRemaining();
@@ -402,6 +379,13 @@ const CVBuilder = () => {
           : `Watermark-free download: ${remaining} remaining`
       );
     }
+    incrementDownloadsUsed();
+    toast.success(cv.pdfDownloaded || 'PDF downloaded!');
+  };
+
+  const handleDownloadDOCX = async () => {
+    if (!generatedCV) return;
+    const noWatermark = canDownloadWithoutWatermark(isPro || isElite);
     try {
       await exportCVAsDOCX(generatedCV, fullName || 'cv', {
         fullName,
@@ -414,6 +398,15 @@ const CVBuilder = () => {
     } catch {
       toast.error(cv.docxFailed || 'DOCX download failed. Please try again.');
       return;
+    }
+    if (!isPro && !isElite && noWatermark) {
+      incrementFreePremiumDownloads();
+      const remaining = getFreePremiumDownloadsRemaining();
+      toast.info(
+        language === 'tr'
+          ? `Filigransız indirme: ${remaining} hak kaldı`
+          : `Watermark-free download: ${remaining} remaining`
+      );
     }
     incrementDownloadsUsed();
     toast.success(cv.docxDownloaded || 'DOCX downloaded!');

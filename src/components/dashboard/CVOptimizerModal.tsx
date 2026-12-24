@@ -321,10 +321,12 @@ export const CVOptimizerModal = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     try {
-      exportCVAsPDF(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: true, type: 'cv' });
-    } catch { handleDownloadTxt(); }
+      await exportCVAsPDF(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: true, type: 'cv' });
+    } catch {
+      toast.error('PDF download failed. Please try again.');
+    }
   };
 
   const getScoreColor = (s: number) => s >= 80 ? 'text-green-500' : s >= 60 ? 'text-amber-500' : 'text-red-500';

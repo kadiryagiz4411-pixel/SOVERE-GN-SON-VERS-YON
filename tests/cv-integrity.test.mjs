@@ -33,7 +33,7 @@ test('placeholder education lines are removed from a generated CV', () => {
   assert.doesNotMatch(repaired, /^EDUCATION$/m);
   assert.match(repaired, /PROFESSIONAL SUMMARY/);
   assert.match(repaired, /customer tickets/);
-  const finalized = finalizeGeneratedCv(LIVE_GUEST_CV);
+  const finalized = finalizeGeneratedCv(LIVE_GUEST_CV, LIVE_GUEST_CV);
   assert.equal(finalized.ok, true);
 });
 
@@ -50,8 +50,48 @@ Let's hop on a quick call this week to discuss how I can help.
 });
 
 test('a CV that is only placeholders is rejected', () => {
-  const finalized = finalizeGeneratedCv('[Your Name]\n[Your Degree]\n[Your Institution]');
+  const finalized = finalizeGeneratedCv('[Your Name]\n[Your Degree]\n[Your Institution]', 'Alex Rivera, support specialist');
   assert.equal(finalized.ok, false);
+});
+
+test('the security-test CV fixture stays grounded in its source text', () => {
+  const finalized = finalizeGeneratedCv(
+    'Experienced engineer. Built and shipped three production systems.',
+    'Ten years building payment systems at scale.',
+  );
+  assert.equal(finalized.ok, true, finalized.ok ? '' : finalized.reason);
+});
+
+test('a generated CV is rejected when there is no source to check it against', () => {
+  const finalized = finalizeGeneratedCv('PROFESSIONAL SUMMARY\nSupport specialist who documents ticket fixes for the next shift.');
+  assert.equal(finalized.ok, false);
+});
+
+test('a generated CV cannot add an employer, school, or skill that the source does not contain', () => {
+  const source = 'Alex Rivera\nSupport Specialist, Northwind, 2021\nAnswered customer tickets.\nSkills: ticketing';
+  const employer = finalizeGeneratedCv(`${source}\nEXPERIENCE\nSupport Specialist at Google\n- Answered customer tickets.`, source);
+  assert.equal(employer.ok, false);
+  const school = finalizeGeneratedCv(`${source}\nEDUCATION\nState University`, source);
+  assert.equal(school.ok, false);
+  const skill = finalizeGeneratedCv(`${source}\nSKILLS\n- Python\n- ticketing`, source);
+  assert.equal(skill.ok, false);
+  const kept = finalizeGeneratedCv(`${source}\nEXPERIENCE\nSupport Specialist at Northwind\n- Answered customer tickets.\nSKILLS\n- ticketing`, source);
+  assert.equal(kept.ok, true);
+});
+
+test('a proposal may name the client from the job description when the profile is empty', () => {
+  const proposal = finalizeGeneratedProposal(
+    'Hi, I read the Northwind support brief and can start with the ticket handoff this week. The first step is a short review of the current queue.',
+    '',
+    'Northwind needs a support specialist for the ticket queue.',
+  );
+  assert.equal(proposal.ok, true, proposal.ok ? '' : proposal.reason);
+  const invented = finalizeGeneratedProposal(
+    'Hi, I studied at State University and can start with the ticket handoff this week. The first step is a short review of the current queue.',
+    '',
+    'Northwind needs a support specialist for the ticket queue.',
+  );
+  assert.equal(invented.ok, false);
 });
 
 test('generated CVs drop repeated bullets and reject figures that were not in the source', () => {
@@ -68,7 +108,10 @@ test('generated CVs drop repeated bullets and reject figures that were not in th
 });
 
 test('generated CVs reject a repeated section header', () => {
-  const finalized = finalizeGeneratedCv('PROFESSIONAL SUMMARY\nSupport specialist with ticket experience.\nEXPERIENCE\n- Answered tickets.\nEXPERIENCE\n- Documented fixes.');
+  const finalized = finalizeGeneratedCv(
+    'PROFESSIONAL SUMMARY\nSupport specialist with ticket experience.\nEXPERIENCE\n- Answered tickets.\nEXPERIENCE\n- Documented fixes.',
+    'Support specialist with ticket experience. Answered tickets. Documented fixes.',
+  );
   assert.equal(finalized.ok, false);
 });
 
@@ -142,6 +185,8 @@ test('ATS keyword matching uses whole-skill matching and does not suggest invent
   assert.doesNotMatch(src, /resumeText\.toLowerCase\(\)\.includes\(kw\)/);
   assert.doesNotMatch(src, /revenue by 30%/);
   assert.match(src, /Do not add figures you cannot support/);
+  assert.doesNotMatch(src, /api\.openai\.com/);
+  assert.match(src, /mode: "ats-fix"/);
 });
 
 test('sanitizer keeps real artificial-intelligence wording and does not invent a closer', () => {

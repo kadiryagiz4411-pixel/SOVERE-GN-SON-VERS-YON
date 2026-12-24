@@ -962,13 +962,6 @@ const Dashboard = () => {
     setFreelanceScore(null);
     setCompetitiveScoreResult(null);
 
-    // Safety valve: reset isGenerating after 60 s no matter what, so the button
-    // can never get permanently stuck in a loading state.
-    const safetyTimer = setTimeout(() => {
-      setIsGenerating(false);
-      console.warn('[Sovereign] handleGenerate safety timeout fired. resetting isGenerating');
-    }, 60_000);
-    
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session && !isGuest) {
@@ -1053,9 +1046,7 @@ const Dashboard = () => {
         ? balanceBefore
         : (typeof result.creditsRemaining === 'number'
           ? result.creditsRemaining
-          : (bypassesCredits || result?.creditsCharged === 0)
-            ? balanceBefore
-            : Math.max(0, balanceBefore - COST_PER_ACTION));
+          : balanceBefore);
       let freeProposalsLeft = profile?.free_proposals_left ?? freeProposals;
       // The server ledger is the only place an allowance is spent. The client only
       // mirrors what the server reported and never calls a spend function itself.
@@ -1119,7 +1110,6 @@ const Dashboard = () => {
       setGenerateError(msg);
       toast.error(msg);
     } finally {
-      clearTimeout(safetyTimer);
       setIsGenerating(false);
     }
   };
@@ -1247,17 +1237,22 @@ const Dashboard = () => {
     toast.success(txt.proposalDownloaded);
   };
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     const textToExport = getActiveProposalText();
     if (!textToExport) return;
     const paid = isPaidPlan(currentPlan);
     const noWatermark = canDownloadWithoutWatermark(paid);
+    try {
+      await exportProposalAsPDF(textToExport, 'proposal', {
+        fullName: profile?.full_name || undefined,
+        isPaid: noWatermark,
+        type: 'proposal',
+      });
+    } catch {
+      toast.error(tt('PDF download failed. Please try again.', 'PDF indirilemedi. Lütfen tekrar deneyin.'));
+      return;
+    }
     if (!paid && noWatermark) incrementFreePremiumDownloads();
-    exportProposalAsPDF(textToExport, 'proposal', {
-      fullName: profile?.full_name || undefined,
-      isPaid: noWatermark,
-      type: 'proposal',
-    });
     setDownloadsUsed(incrementDownloadsUsed());
     toast.success(tt('PDF downloaded!', 'PDF indirildi.'));
   };
@@ -1267,12 +1262,17 @@ const Dashboard = () => {
     if (!textToExport) return;
     const paid = isPaidPlan(currentPlan);
     const noWatermark = canDownloadWithoutWatermark(paid);
+    try {
+      await exportProposalAsDOCX(textToExport, 'proposal', {
+        fullName: profile?.full_name || undefined,
+        isPaid: noWatermark,
+        type: 'proposal',
+      });
+    } catch {
+      toast.error(tt('DOCX download failed. Please try again.', 'DOCX indirilemedi. Lütfen tekrar deneyin.'));
+      return;
+    }
     if (!paid && noWatermark) incrementFreePremiumDownloads();
-    await exportProposalAsDOCX(textToExport, 'proposal', {
-      fullName: profile?.full_name || undefined,
-      isPaid: noWatermark,
-      type: 'proposal',
-    });
     setDownloadsUsed(incrementDownloadsUsed());
     toast.success(tt('DOCX downloaded!', 'DOCX indirildi.'));
   };
@@ -2365,7 +2365,7 @@ const Dashboard = () => {
           if (profile) {
             const next = typeof remaining === 'number'
               ? remaining
-              : Math.max(0, resolveRemainingCredits(profile) - COST_PER_ACTION);
+              : resolveRemainingCredits(profile);
             setProfile({
               ...profile,
               remaining_credits: next,

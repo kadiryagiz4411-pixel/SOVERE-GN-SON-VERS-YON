@@ -102,6 +102,7 @@ export async function postLiveJson<T>(
     const response = await fetch(url, {
       method: 'POST',
       cache: 'no-store',
+      signal: AbortSignal.timeout(70_000),
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',

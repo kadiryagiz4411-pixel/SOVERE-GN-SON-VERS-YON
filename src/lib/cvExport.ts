@@ -1,5 +1,10 @@
-import jsPDF from 'jspdf';
+import jsPDFImport from 'jspdf';
+import type { jsPDF as JsPdfDocument } from 'jspdf';
 import { parseDocumentSections, type DocumentSection } from '@/lib/documentParse';
+
+const JsPdfCtor = (typeof jsPDFImport === 'function'
+  ? jsPDFImport
+  : (jsPDFImport as unknown as { jsPDF: new () => JsPdfDocument }).jsPDF) as new () => JsPdfDocument;
 
 interface ExportOptions {
   fileName?: string;
@@ -21,23 +26,60 @@ const BODY = { r: 226, g: 232, b: 240 };
 const MARGIN = 18;
 const INK = { r: 17, g: 17, b: 17 };
 let paperExport = false;
-const FONT_DISPLAY = 'times';
-const FONT_LABEL = 'helvetica';
+const FONT_DISPLAY = 'NotoSans';
+const FONT_LABEL = 'NotoSans';
+let fontCache: { regular: string; bold: string } | null = null;
 
-function setDisplayFont(doc: jsPDF, style: 'normal' | 'bold' | 'italic' = 'normal') {
-  doc.setFont(FONT_DISPLAY, style);
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
 }
 
-function setLabelFont(doc: jsPDF, style: 'normal' | 'bold' = 'bold') {
+async function loadUnicodeFonts(): Promise<{ regular: string; bold: string }> {
+  if (fontCache) return fontCache;
+  const [regular, bold] = await Promise.all([
+    fetch('/fonts/NotoSans-Regular.ttf').then((response) => {
+      if (!response.ok) throw new Error('PDF font unavailable');
+      return response.arrayBuffer();
+    }),
+    fetch('/fonts/NotoSans-Bold.ttf').then((response) => {
+      if (!response.ok) throw new Error('PDF font unavailable');
+      return response.arrayBuffer();
+    }),
+  ]);
+  fontCache = {
+    regular: bytesToBase64(new Uint8Array(regular)),
+    bold: bytesToBase64(new Uint8Array(bold)),
+  };
+  return fontCache;
+}
+
+async function registerUnicodeFonts(doc: JsPdfDocument): Promise<void> {
+  const fonts = await loadUnicodeFonts();
+  doc.addFileToVFS('NotoSans-Regular.ttf', fonts.regular);
+  doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal');
+  doc.addFileToVFS('NotoSans-Bold.ttf', fonts.bold);
+  doc.addFont('NotoSans-Bold.ttf', 'NotoSans', 'bold');
+}
+
+function setDisplayFont(doc: JsPdfDocument, style: 'normal' | 'bold' | 'italic' = 'normal') {
+  doc.setFont(FONT_DISPLAY, style === 'italic' ? 'normal' : style);
+}
+
+function setLabelFont(doc: JsPdfDocument, style: 'normal' | 'bold' = 'bold') {
   doc.setFont(FONT_LABEL, style);
 }
 
 // ========== PDF EXPORT ==========
 
-function drawBrandWatermark(doc: jsPDF) {
+function drawBrandWatermark(doc: JsPdfDocument) {
   const pw = doc.internal.pageSize.getWidth();
   const ph = doc.internal.pageSize.getHeight();
-  const pdf = doc as jsPDF & {
+  const pdf = doc as JsPdfDocument & {
     GState?: new (opts: { opacity: number }) => unknown;
     saveGraphicsState?: () => void;
     restoreGraphicsState?: () => void;
@@ -82,7 +124,7 @@ function drawBrandWatermark(doc: jsPDF) {
   doc.text('S', pw - 16, ph - 18);
 }
 
-function drawDarkBackground(doc: jsPDF) {
+function drawDarkBackground(doc: JsPdfDocument) {
   const pw = doc.internal.pageSize.getWidth();
   const ph = doc.internal.pageSize.getHeight();
   if (paperExport) {
@@ -100,7 +142,7 @@ function drawDarkBackground(doc: jsPDF) {
   drawBrandWatermark(doc);
 }
 
-function drawCVHeader(doc: jsPDF, opts: ExportOptions): number {
+function drawCVHeader(doc: JsPdfDocument, opts: ExportOptions): number {
   const pw = doc.internal.pageSize.getWidth();
   const headerH = 48;
 
@@ -174,7 +216,7 @@ function drawCVHeader(doc: jsPDF, opts: ExportOptions): number {
   return headerH + 6;
 }
 
-function drawPageFooter(doc: jsPDF, showWatermark: boolean, pageNum: number) {
+function drawPageFooter(doc: JsPdfDocument, showWatermark: boolean, pageNum: number) {
   const pw = doc.internal.pageSize.getWidth();
   const ph = doc.internal.pageSize.getHeight();
 
@@ -203,7 +245,7 @@ function drawPageFooter(doc: jsPDF, showWatermark: boolean, pageNum: number) {
   doc.text('S', pw - 15, ph - 8);
 }
 
-function renderSectionTitle(doc: jsPDF, title: string, y: number, margin: number): number {
+function renderSectionTitle(doc: JsPdfDocument, title: string, y: number, margin: number): number {
   setLabelFont(doc, 'bold');
   doc.setFontSize(9);
   doc.setTextColor(GOLD.r, GOLD.g, GOLD.b);
@@ -217,7 +259,7 @@ function renderSectionTitle(doc: jsPDF, title: string, y: number, margin: number
 }
 
 function renderContentLines(
-  doc: jsPDF,
+  doc: JsPdfDocument,
   lines: string[],
   startY: number,
   margin: number,
@@ -283,10 +325,11 @@ function sectionLines(section: DocumentSection): string[] {
   ];
 }
 
-export function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
-  paperExport = true;
+export async function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial<ExportOptions>) {
   const opts: ExportOptions = { ...options, fileName, type: 'cv', isPaid: true };
-  const doc = new jsPDF();
+  const doc = new JsPdfCtor();
+  await registerUnicodeFonts(doc);
+  paperExport = true;
   const sections = parseDocumentSections(cvText);
   const pw = doc.internal.pageSize.getWidth();
   const margin = MARGIN;
@@ -320,10 +363,11 @@ export function exportCVAsPDF(cvText: string, fileName = 'cv', options?: Partial
   doc.save(`${opts.fileName}-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
-export function exportProposalAsPDF(proposalText: string, fileName = 'proposal', options?: Partial<ExportOptions>) {
-  paperExport = false;
+export async function exportProposalAsPDF(proposalText: string, fileName = 'proposal', options?: Partial<ExportOptions>) {
   const opts: ExportOptions = { fileName, type: 'proposal', isPaid: false, ...options };
-  const doc = new jsPDF();
+  const doc = new JsPdfCtor();
+  await registerUnicodeFonts(doc);
+  paperExport = false;
   const sections = parseDocumentSections(proposalText);
   const pw = doc.internal.pageSize.getWidth();
   const margin = MARGIN;
