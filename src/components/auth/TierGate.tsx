@@ -47,7 +47,7 @@ export function TierLockBadge({ required }: { required: AccessTier }) {
   return (
     <span
       className={cn(
-        'ml-auto inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap',
+        'ml-auto shrink-0 inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap',
         style.badge,
       )}
     >

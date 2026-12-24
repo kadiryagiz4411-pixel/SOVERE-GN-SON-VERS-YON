@@ -119,9 +119,8 @@ async function handleRequest(req: Request): Promise<Response> {
       const reason = paddleEnvironmentProblem() || (!paddleApiKey() ? 'PADDLE_API_KEY is not set' : 'Paddle is not configured');
       console.error('[checkout] Paddle not configured:', reason);
       return json({
-        code: 'paddle_not_configured',
-        reason,
-        error: 'Checkout is not configured yet. Add the Paddle API key and price IDs, or request a manual invoice from support.',
+        code: 'checkout_pending_approval',
+        error: 'Card checkout is temporarily unavailable while payment approval is pending. You can still review plans, or email support for a manual invoice.',
         fallbackUrl: `${origin}/pricing`,
         supportEmail: SUPPORT_EMAIL,
         bankTransfer: true,

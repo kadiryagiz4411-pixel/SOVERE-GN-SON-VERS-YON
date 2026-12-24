@@ -749,12 +749,12 @@ const Dashboard = () => {
               toast.success(tt('Your pass is active. You can generate now.', 'Geçişiniz etkin. Artık üretebilirsiniz.'), { duration: 6000 });
               void fetchCreditActivity(session.user.id);
             } else {
-              toast.message(tt('Payment received. Your pass will appear in a moment. Refresh if needed.', 'Ödeme alındı. Geçişiniz birazdan görünecek. Gerekirse sayfayı yenileyin.'), { duration: 8000 });
+              toast.message(tt('Plan activation is not confirmed yet. Refresh if your plan does not appear.', 'Plan etkinleştirmesi henüz doğrulanmadı. Planınız görünmezse sayfayı yenileyin.'), { duration: 8000 });
             }
             navigate('/dashboard', { replace: true });
           }).catch(() => {
             setActivatingPass(false);
-            toast.message(tt('Payment received. Activating your pass. Refresh in a moment.', 'Ödeme alındı. Geçişiniz etkinleştiriliyor. Birazdan sayfayı yenileyin.'), { duration: 8000 });
+            toast.message(tt('Plan activation is not confirmed yet. Refresh in a moment.', 'Plan etkinleştirmesi henüz doğrulanmadı. Birazdan sayfayı yenileyin.'), { duration: 8000 });
             navigate('/dashboard', { replace: true });
           });
         }
@@ -1351,7 +1351,8 @@ const Dashboard = () => {
       : creditMeter.level === 'low'
         ? { title: dashboardUiText.creditLowTitle, description: dashboardUiText.creditLowDesc, className: 'border-primary/20 bg-primary/10' }
         : null;
-  const outOfAllowance = profileState === 'ready' && !bypassesCredits && creditMeter.kind === 'limited'
+  const guestProposalAvailable = !sessionUser && !user && guestCanAct('proposal');
+  const outOfAllowance = profileState === 'ready' && !bypassesCredits && !guestProposalAvailable && creditMeter.kind === 'limited'
     && creditMeter.actionsLeft < 1 && (freeAllowances?.proposals ?? 0) < 1;
   // Kept for the child components below that still receive a plain number.
   const creditsBalance = currentCredits;

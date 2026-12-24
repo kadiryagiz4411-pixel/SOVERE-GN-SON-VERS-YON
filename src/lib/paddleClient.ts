@@ -9,6 +9,20 @@ import { resolvePaddleClientConfig, type PaddleClientConfig } from './paddleClie
 
 let paddlePromise: Promise<Paddle | undefined> | null = null;
 let checkoutLoaded = false;
+let serverReady: Promise<boolean> | null = null;
+
+/** Server fail-closed gate. Paddle.js stays unloaded until checkout is actually ready. */
+function serverCheckoutReady(): Promise<boolean> {
+  if (!serverReady) {
+    serverReady = fetch('/api/billing/config-check', { headers: { Accept: 'application/json' } })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({})) as { checkoutReady?: unknown };
+        return res.ok && data.checkoutReady === true;
+      })
+      .catch(() => false);
+  }
+  return serverReady;
+}
 
 const TRANSACTION_ID = /^txn_[a-z0-9]{10,64}$/i;
 /** Paddle.js opens `_ptxn` itself on initialize; wait this long before opening it explicitly. */
@@ -49,19 +63,22 @@ function loadPaddle(): Promise<Paddle | undefined> | null {
   const config = paddleClientConfig();
   if (!config.ok || typeof window === 'undefined') return null;
   if (!paddlePromise) {
-    paddlePromise = initializePaddle({
-      environment: config.env,
-      token: config.token,
-      eventCallback(event) {
-        if (event?.name === 'checkout.loaded') checkoutLoaded = true;
-        if (event?.name === 'checkout.closed') checkoutLoaded = false;
-        if (event?.name === 'checkout.completed') {
-          const txn = String((event.data as { transaction_id?: string } | undefined)?.transaction_id || '');
-          const query = txn ? `&checkout_id=${encodeURIComponent(txn)}` : '';
-          // Only a completed checkout redirects: opening the overlay never does.
-          window.location.assign(`/welcome?payment=success${query}`);
-        }
-      },
+    paddlePromise = serverCheckoutReady().then((ready) => {
+      if (!ready) return undefined;
+      return initializePaddle({
+        environment: config.env,
+        token: config.token,
+        eventCallback(event) {
+          if (event?.name === 'checkout.loaded') checkoutLoaded = true;
+          if (event?.name === 'checkout.closed') checkoutLoaded = false;
+          if (event?.name === 'checkout.completed') {
+            const txn = String((event.data as { transaction_id?: string } | undefined)?.transaction_id || '');
+            const query = txn ? `&checkout_id=${encodeURIComponent(txn)}` : '';
+            // Only a completed checkout redirects: opening the overlay never does.
+            window.location.assign(`/welcome?payment=success${query}`);
+          }
+        },
+      });
     }).catch((err) => {
       paddlePromise = null;
       throw err;

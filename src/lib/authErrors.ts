@@ -29,8 +29,11 @@ export function describeAuthError(error: AuthErrorInput | null | undefined): str
   if (/redirect_uri_mismatch|redirect url|redirect_to|invalid redirect/.test(haystack)) {
     return 'This address is not an allowed sign-in return address. Open the site from its main address and try again.';
   }
+  if (/over_email_send_rate_limit|email rate limit|email.*rate limit/.test(haystack)) {
+    return 'Too many confirmation emails were requested. Please wait and try again later.';
+  }
   if (/over_request_rate_limit|rate limit|too many/.test(haystack)) {
-    return 'Too many attempts. Please wait a minute and try again.';
+    return 'Too many attempts. Please wait and try again.';
   }
   if (/failed to fetch|networkerror|load failed|placeholder\.supabase/.test(haystack)) {
     return 'Could not reach the sign-in service. Check your connection and try again.';

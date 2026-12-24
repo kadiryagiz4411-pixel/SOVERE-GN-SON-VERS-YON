@@ -241,7 +241,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
           }`}
         >
           <SafeIcon icon={item.icon} className="w-4 h-4 shrink-0" />
-          <span className="truncate">{item.label}</span>
+          <span className="min-w-0 leading-snug">{item.label}</span>
         </Link>
       );
     }
@@ -257,7 +257,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
         }`}
       >
         <SafeIcon icon={item.icon} className="w-4 h-4 shrink-0" />
-        <span className="truncate">{item.label}</span>
+        <span className="min-w-0 leading-snug">{item.label}</span>
         <TierLockBadge required={item.required} />
       </button>
     );
@@ -322,7 +322,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
 
       <div className="flex flex-1 min-h-0">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 flex-col border-r border-white/10 bg-slate-900/70 backdrop-blur-md fixed h-full z-30">
+      <aside className="hidden lg:flex w-72 flex-col border-r border-white/10 bg-slate-900/70 backdrop-blur-md fixed h-full z-30">
         {/* Brand */}
         <div className="p-5 border-b border-border">
           <Link to="/dashboard" className="flex items-center gap-3">
@@ -503,7 +503,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
       )}
 
       {/* Main content */}
-      <main className="flex-1 lg:ml-64 min-h-screen pt-14 lg:pt-0">
+      <main className="flex-1 lg:ml-72 min-h-screen pt-14 lg:pt-0">
         {/* Wrap B2B widgets in a boundary so a render error there never blocks the main UI */}
         <div className="hidden lg:flex sticky top-0 z-20 items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/90 backdrop-blur-sm">
           <ErrorBoundary fallback={null}>

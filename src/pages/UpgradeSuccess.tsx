@@ -24,7 +24,7 @@ const UpgradeSuccess = () => {
     }).then((status) => {
       if (cancelled) return;
       setReady(Boolean(status.ready));
-      setMessage(status.ready ? 'Your plan is active.' : (status.message || 'Payment received. Your plan will appear shortly.'));
+      setMessage(status.ready ? 'Your plan is active.' : (status.message || 'Plan activation is not confirmed yet. Nothing is unlocked until payment is verified.'));
       if (status.ready) void refreshCredits();
     });
     return () => { cancelled = true; };
