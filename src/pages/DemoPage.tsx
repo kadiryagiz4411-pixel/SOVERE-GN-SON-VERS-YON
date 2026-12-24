@@ -109,7 +109,7 @@ function buildSandboxProposal(jobText: string, profileText: string, result: Matc
     '',
     'If that matches how you like to work, I can start from the most urgent part of the brief.',
     '',
-    'Sandbox preview. Nothing is saved, and this run does not use account credits.',
+    'Demo preview. Nothing is saved, and this run does not use account credits.',
   ].join('\n');
 }
 
@@ -305,7 +305,7 @@ const DemoPage = () => {
           result.matchedSkills.length
             ? `Öne çıkaracağım örtüşme: ${result.matchedSkills.slice(0, 3).join(', ')}.`
             : 'İlk paragrafta genel bir özgeçmiş yerine somut bir sonuç yazarım.',
-          'Sandbox önizlemesi. Hesaba kaydedilmez ve kredi harcamaz.',
+          'Demo önizlemesi. Hesaba kaydedilmez ve kredi harcamaz.',
         ].join('\n\n')
         : buildSandboxProposal(nextJob, nextDraft || nextProfile, result);
       setProposal(full);
@@ -370,13 +370,13 @@ const DemoPage = () => {
         <div className="container mx-auto px-4 max-w-6xl">
           <section className="mb-10">
             <p className="inline-flex items-center rounded-full border border-amber-400/40 bg-amber-400/10 px-4 py-1.5 text-sm font-medium text-amber-200">
-              No login required. This page is a local sandbox, not a live generation.
+              No login required. This page is a local product walkthrough, not a live generation.
             </p>
             <h1 className="mt-5 max-w-4xl text-4xl md:text-5xl font-semibold tracking-tight text-zinc-50 leading-tight">
-              Try a local proposal sandbox. Results are illustrative and no outcome is guaranteed.
+              Try a local proposal walkthrough. Results are illustrative and no outcome is guaranteed.
             </h1>
             <p className="mt-4 max-w-3xl text-base leading-relaxed text-zinc-300">
-              Sovereign is software for job applications and document review. The sandbox below runs in this browser. Nothing is saved, and no credits are spent.
+              Sovereign is software for job applications and document review. The walkthrough below runs in this browser. Nothing is saved, and no credits are spent.
             </p>
           </section>
 
@@ -432,7 +432,7 @@ const DemoPage = () => {
               <div className="flex items-start gap-3">
                 <Sparkles className="w-5 h-5 text-amber-300 mt-1 shrink-0" />
                 <div>
-                  <h2 className="text-2xl font-semibold text-zinc-50">Interactive sandbox</h2>
+                  <h2 className="text-2xl font-semibold text-zinc-50">Interactive walkthrough</h2>
                   <p className="mt-1 text-base leading-relaxed text-zinc-300">
                     No account. Load a sample, switch blocks, and read a structured preview. Nothing is saved.
                   </p>

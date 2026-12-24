@@ -242,7 +242,8 @@ describe('marketing, legal and in-product text describe the real behavior', () =
     assert.match(read('src/pages/B2BDashboard.tsx'), /Team Document Evidence Analysis/);
     // The capacity text names a limit that exists in the upload component.
     assert.match(pricingSrc, /Bulk upload of up to 2,000 CV files per upload/);
-    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /const MAX_FILES = 2000;/);
+    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /MAX_BULK_UPLOAD_FILES/);
+    assert.match(read('src/config/b2bLimits.ts'), /export const MAX_BULK_UPLOAD_FILES = 2000;/);
     // No monthly document quota exists in code, so none may be advertised.
     for (const file of ['src/config/pricing.ts', 'src/lib/entitlements.ts', 'src/prerender/StaticPages.tsx', 'index.html']) {
       assert.doesNotMatch(read(file), /3,000 (resumes|CVs|PDF)|per month for your team/i, file);

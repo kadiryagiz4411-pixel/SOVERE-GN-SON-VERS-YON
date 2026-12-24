@@ -290,7 +290,9 @@ describe('limits shown to customers are the limits the code enforces', () => {
     assert.equal(num('MULTI_CV_REQUESTS_PER_10_MIN'), 6);
   });
   test('the bulk uploader, the server, the edge function and the rate limits agree with it', () => {
-    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /const MAX_FILES = 2000;/);
+    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /MAX_BULK_UPLOAD_FILES/);
+    assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /admitBulkFiles/);
+    assert.match(read('src/lib/bulkQueueLimit.ts'), /MAX_BULK_UPLOAD_FILES/);
     assert.match(read('server/_lib/aiPolicy.ts'), /MAX_BATCH_CANDIDATES = 50;/);
     const edge = read('supabase/functions/b2b-evaluate-cv/index.ts');
     assert.match(edge, /MAX_QUEUED_DOCUMENTS = 2000/);

@@ -337,7 +337,7 @@ const Auth = () => {
       });
       if (error) {
         const detail = (error as any).status ? ` [${(error as any).status}]` : '';
-        toast.error(`${l.resendError} (${error.message}${detail})`, { duration: 8000 });
+        toast.error(describeAuthError(error as { message?: string; code?: string; status?: number }) + detail, { duration: 8000 });
       } else {
         toast.success(l.resendSuccess, { duration: 5000 });
         // Start 60-second cooldown so Supabase rate-limit is respected.

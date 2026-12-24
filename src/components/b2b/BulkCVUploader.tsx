@@ -10,6 +10,8 @@ import {
   UploadQueueItem,
   processBulkCVs,
 } from "@/services/b2bEvaluationEngine";
+import { MAX_BULK_UPLOAD_FILES } from "@/config/b2bLimits";
+import { admitBulkFiles } from "@/lib/bulkQueueLimit";
 
 interface Props {
   jobPosting: JobPosting;
@@ -17,7 +19,7 @@ interface Props {
   onComplete?: () => void;
 }
 
-const MAX_FILES = 2000;
+const MAX_FILES = MAX_BULK_UPLOAD_FILES;
 const PROCESS_CHUNK = 25;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const ACCEPTED_TYPES = [
@@ -40,7 +42,7 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
   const addFiles = useCallback((newFiles: File[]) => {
     const typeRejected: string[] = [];
     const sizeRejected: string[] = [];
-    const valid: File[] = [];
+    const eligible: File[] = [];
 
     for (const f of newFiles) {
       const ext = f.name.toLowerCase().split('.').pop() || '';
@@ -49,16 +51,22 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
         typeRejected.push(f.name);
       } else if (f.size > MAX_FILE_BYTES) {
         sizeRejected.push(f.name);
-      } else if (valid.length + queue.length < MAX_FILES) {
-        valid.push(f);
+      } else {
+        eligible.push(f);
       }
     }
+
+    const admitted = admitBulkFiles(queue.length, eligible, MAX_FILES);
+    const valid = admitted.accepted;
 
     if (typeRejected.length > 0) {
       toast.error(`Invalid File Format — only PDF, DOCX, and TXT are accepted: ${typeRejected.slice(0, 3).join(', ')}${typeRejected.length > 3 ? ` +${typeRejected.length - 3} more` : ''}`);
     }
     if (sizeRejected.length > 0) {
       toast.error(`File Too Large — max 10 MB per file: ${sizeRejected.slice(0, 3).join(', ')}${sizeRejected.length > 3 ? ` +${sizeRejected.length - 3} more` : ''}`);
+    }
+    if (admitted.rejected > 0) {
+      toast.error(`This upload can hold ${MAX_FILES} files. ${admitted.rejected} file${admitted.rejected === 1 ? '' : 's'} were not added.`);
     }
     if (valid.length === 0) return;
 

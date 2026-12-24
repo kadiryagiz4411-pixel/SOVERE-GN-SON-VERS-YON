@@ -39,7 +39,7 @@ export const PricingSection = () => {
           <div className="mt-6 flex justify-center">
             <Link to="/demo">
               <Button variant="outline" className="text-base border-amber-400/40 text-amber-100 hover:border-amber-300">
-                Try Sandbox
+                Live Demo
               </Button>
             </Link>
           </div>

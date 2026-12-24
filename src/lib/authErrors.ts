@@ -32,6 +32,9 @@ export function describeAuthError(error: AuthErrorInput | null | undefined): str
   if (/over_email_send_rate_limit|email rate limit|email.*rate limit/.test(haystack)) {
     return 'Too many confirmation emails were requested. Please wait and try again later.';
   }
+  if (/error sending confirmation email|error sending.*email|smtp/.test(haystack)) {
+    return 'The confirmation email could not be sent. Please try again later or contact support.';
+  }
   if (/over_request_rate_limit|rate limit|too many/.test(haystack)) {
     return 'Too many attempts. Please wait and try again.';
   }
