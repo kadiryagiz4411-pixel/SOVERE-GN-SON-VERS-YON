@@ -91,3 +91,23 @@ R2, R6 and R7 are unchanged (accepted risk, preflight query, owner / legal reten
 ### 5.2 Log privacy (finding 13)
 
 `notify-new-user`, `user-sync` and `email-webhook` no longer write the customer's e-mail address (or name) to the function logs; four browser `[Auth Check]` console lines no longer print the e-mail address. `tests/log-privacy.test.mjs` scans every single-line `console` call in `src`, `server`, `api` and `supabase/functions` and fails on an interpolated or printed e-mail address.
+
+## 6. Production state checked on 2026-12-24
+
+Checked from the encrypted logical schema dump taken that day, plus anonymous Production probes that recorded only status codes and object names. No row contents, passcodes, or keys were printed. No Production SQL was run.
+
+Already in force on Production:
+
+* Public share-link, shared-proposal, client-decision, batch-candidate, and workflow-event policies are owner-scoped. The earlier public read and anonymous insert policies are absent.
+* `add_b2b_credits`, `consume_b2b_credit`, and `grant_org_admin` are granted to `service_role` only and reject an end-user caller.
+* `get_org_members`, `remove_org_member`, `redeem_org_license`, `get_candidates_ranked`, and `search_talent_pool` require the caller to match `auth.uid()` or organization membership. An anonymous `get_org_members` call returned permission denied.
+* Shared proposals are fetched through `get_shared_proposal`. A fake token returned no rows.
+
+Still open on Production, and still only in the unapplied proposals:
+
+* `get_share_portal` still returns owner id, candidate e-mail, `raw_data`, stored scores, and decisions to a caller who has the share code.
+* `submit_client_decision` and `get_share_decisions` remain executable by `anon`. The write path resolves the share and checks the passcode.
+* Share passcodes are stored and compared as entered. `passcode_hash`, expiry, and the attempt throttle are absent.
+* Storage policy `Org members can delete CVs` still lets any organization member delete files in that organization's folder.
+
+Apply nothing from this note. The proposal order in section 2 remains the required Production change, after a staging rehearsal and an explicit owner apply.

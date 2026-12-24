@@ -7,6 +7,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { asRecord, fetchPaddleTransaction } from '../_lib/paddle.js';
 import { readEntitlements } from '../_lib/billingFulfill.js';
+import { checkRateLimit, clientAddressKey } from '../_lib/rateLimit.js';
 import { safeErrorMessage } from '../_lib/safeLog.js';
 import { isInPastDueGrace, isLapsedStatus, pastDueGraceEndsAt } from '../_lib/subscriptionPolicy.js';
 
@@ -35,6 +36,19 @@ function paidStatus(status: string): boolean {
   return /paid|completed|billed|ready/i.test(status);
 }
 
+/** A signed-in caller may learn a transaction status only when checkout bound that transaction to them. */
+function transactionBelongsToCaller(
+  transaction: Record<string, unknown>,
+  user: { id: string; email: string },
+): boolean {
+  const custom = asRecord(transaction.custom_data);
+  const claimedId = String(custom.user_id || custom.userId || '').trim();
+  if (claimedId) return claimedId === user.id;
+  const claimedEmail = String(custom.email || '').trim().toLowerCase();
+  if (claimedEmail) return Boolean(user.email) && claimedEmail === user.email;
+  return false;
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflight();
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
@@ -45,6 +59,16 @@ async function handleRequest(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const checkoutId = url.searchParams.get('checkout_id') || url.searchParams.get('checkoutId') || url.searchParams.get('_ptxn') || '';
     const user = await callerUser(req);
+    const limit = checkRateLimit(`billing-status:${user?.id || clientAddressKey(req)}`, { limit: 60, windowMs: 60_000 });
+    if (!limit.allowed) {
+      return json({
+        activating: true,
+        ready: false,
+        signedIn: Boolean(user),
+        transactionStatus: null,
+        message: 'Too many payment-status checks. Please wait a moment and try again.',
+      }, 429);
+    }
 
     if (!user) {
       return json({
@@ -59,7 +83,9 @@ async function handleRequest(req: Request): Promise<Response> {
     let transactionStatus = '';
     if (checkoutId) {
       const transaction = await fetchPaddleTransaction(checkoutId);
-      transactionStatus = String(asRecord(transaction).status || '');
+      if (transaction && transactionBelongsToCaller(transaction, user)) {
+        transactionStatus = String(transaction.status || '');
+      }
     }
 
     const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/$/, '');

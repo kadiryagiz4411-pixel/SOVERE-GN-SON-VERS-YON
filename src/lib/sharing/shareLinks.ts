@@ -62,7 +62,7 @@ export async function createShareLink(opts: {
   userId: string;
   batchId: string;
   title?: string;
-  /** Hashed by the database on the way in; it is never stored or returned in plain text. */
+  /** Sent to the database. Until passcode hashing is applied, Production still stores the value as entered. */
   passcode?: string;
   /** Optional lifetime. Without it the link stays open until its owner closes it. */
   expiresInDays?: number;
