@@ -1,11 +1,8 @@
-import { useState } from "react";
-import { FileText, Building2, Hash, MapPin, ExternalLink, Loader2 } from "lucide-react";
+import { FileText, ExternalLink, Loader2 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { CUSTOMER_PORTAL_FALLBACK } from "@/hooks/useSubscription";
 
 interface InvoiceRequestModalProps {
@@ -18,10 +15,6 @@ interface InvoiceRequestModalProps {
 export function InvoiceRequestModal({
   open, onOpenChange, onOpenPortal, busy,
 }: InvoiceRequestModalProps) {
-  const [company, setCompany] = useState("");
-  const [taxId, setTaxId] = useState("");
-  const [address, setAddress] = useState("");
-
   const handleContinue = async () => {
     const url = await onOpenPortal();
     if (!url) window.open(CUSTOMER_PORTAL_FALLBACK, "_blank", "noopener,noreferrer");
@@ -37,34 +30,9 @@ export function InvoiceRequestModal({
           </DialogTitle>
           <DialogDescription>
             Official PDF invoices are issued by the payment processor. Add your company name, VAT / Tax ID,
-            and billing address in the customer portal, then download invoices instantly.
+            and billing address in the customer portal, then download invoices from there.
           </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label className="flex items-center gap-1.5 text-xs">
-              <Building2 className="w-3.5 h-3.5" /> Company Name
-            </Label>
-            <Input value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Acme Talent GmbH" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="flex items-center gap-1.5 text-xs">
-              <Hash className="w-3.5 h-3.5" /> Tax ID / VAT Number
-            </Label>
-            <Input value={taxId} onChange={(e) => setTaxId(e.target.value)} placeholder="DE123456789" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="flex items-center gap-1.5 text-xs">
-              <MapPin className="w-3.5 h-3.5" /> Business Address
-            </Label>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City, Country" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            These fields are a checklist. The payment processor stores the legal billing identity used on PDFs.
-            Click continue to open the portal and save them there.
-          </p>
-        </div>
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>

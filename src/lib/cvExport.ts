@@ -410,6 +410,9 @@ function buildDocxHeader(opts: ExportOptions): string {
   const paper = opts.type === 'cv';
   const headerFill = paper ? 'FFFFFF' : '191919';
   const nameColor = paper ? '111111' : 'F8FAFC';
+  const contactColor = paper ? '334155' : '94A3B8';
+  const brandFill = paper ? 'FFFFFF' : '191919';
+  const ruleFill = paper ? 'FFFFFF' : '0B0F17';
 
   let headerXml = '';
 
@@ -433,17 +436,17 @@ function buildDocxHeader(opts: ExportOptions): string {
   if (contactParts.length > 0) {
     headerXml += `<w:p>
       <w:pPr>
-        <w:shd w:val="clear" w:color="auto" w:fill="191919"/>
+        <w:shd w:val="clear" w:color="auto" w:fill="${headerFill}"/>
         <w:spacing w:before="0" w:after="0"/>
       </w:pPr>
-      <w:r><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/><w:color w:val="94A3B8"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${escapeXml(contactParts.join('  |  '))}</w:t></w:r>
+      <w:r><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/><w:color w:val="${contactColor}"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${escapeXml(contactParts.join('  |  '))}</w:t></w:r>
     </w:p>`;
   }
 
   // Gold brand line
   headerXml += `<w:p>
     <w:pPr>
-      <w:shd w:val="clear" w:color="auto" w:fill="191919"/>
+      <w:shd w:val="clear" w:color="auto" w:fill="${brandFill}"/>
       <w:spacing w:before="60" w:after="60"/>
     </w:pPr>
     <w:r><w:rPr><w:sz w:val="14"/><w:szCs w:val="14"/><w:color w:val="F59E0B"/><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr><w:t>${brandLabel}</w:t></w:r>
@@ -453,7 +456,7 @@ function buildDocxHeader(opts: ExportOptions): string {
   headerXml += `<w:p>
     <w:pPr>
       <w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="F59E0B"/></w:pBdr>
-      <w:shd w:val="clear" w:color="auto" w:fill="0B0F17"/>
+      <w:shd w:val="clear" w:color="auto" w:fill="${ruleFill}"/>
       <w:spacing w:before="0" w:after="200"/>
     </w:pPr>
   </w:p>`;

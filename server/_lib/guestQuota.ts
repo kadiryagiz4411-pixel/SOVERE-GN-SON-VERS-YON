@@ -133,14 +133,14 @@ function parseGuestHeader(raw: string): { id: string; usage: GuestUsage } | null
   const value = String(raw || '').trim();
   if (!value || value.length > 200) return null;
   if (!GUEST_ID_RE.test(value.split('.')[0] || '')) return null;
-  if (value.split('.').length >= 3) {
-    const parsed = verifyToken(value);
-    if (!parsed) return null;
-    // A forged or modified token keeps its id but earns nothing: usage is not
-    // lowered by it either, because the usage of every source is merged with max().
-    return { id: parsed.id, usage: parsed.signed ? parsed.usage : zeroUsage() };
-  }
-  return { id: value, usage: zeroUsage() };
+  // Unsigned ids are ignored. A caller who drops the signed cookie gets a new
+  // server-issued identity, still bounded by the per-address daily cap.
+  if (value.split('.').length < 3) return null;
+  const parsed = verifyToken(value);
+  if (!parsed) return null;
+  // A forged or modified token keeps its id but earns nothing: usage is not
+  // lowered by it either, because the usage of every source is merged with max().
+  return { id: parsed.id, usage: parsed.signed ? parsed.usage : zeroUsage() };
 }
 
 export function guestToken(id: string, usage: GuestUsage): string {

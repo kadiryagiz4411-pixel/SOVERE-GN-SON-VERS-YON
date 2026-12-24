@@ -18,7 +18,7 @@ import { OrganizationConnect } from '@/components/b2b/OrganizationConnect';
 import { fetchMyOrganization, leaveOrganization, orgMessage, saveBranding } from '@/lib/organization';
 import {
   Building2, Users, TrendingUp, Trophy, Download, Upload,
-  RefreshCw, Loader2, UserMinus, Mail, BarChart3, Copy, Check,
+  RefreshCw, Loader2, UserMinus, Mail, Copy, Check,
   Shield, Crown, ChevronDown, ChevronUp, ArrowLeft, AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -277,9 +277,6 @@ const Organization = () => {
   };
 
   // ── Derived stats ────────────────────────────────────────────────────────
-  const avgScore = members.length
-    ? Math.round(members.reduce((s, m) => s + (m.latest_score ?? 0), 0) / members.length)
-    : 0;
   const totalInterviews = members.reduce((s, m) => s + (m.interviews ?? 0), 0);
   const totalOptimizations = members.reduce((s, m) => s + (m.optimizations ?? 0), 0);
 
@@ -324,13 +321,12 @@ const Organization = () => {
   const handleExportCSV = () => {
     if (!org) return;
     const rows: string[][] = [
-      ['Name', 'Email', 'Role', 'Optimizations', 'Latest ATS Score', 'Interviews', 'Joined'],
+      ['Name', 'Email', 'Role', 'Optimizations', 'Interviews', 'Joined'],
       ...members.map(m => [
         m.full_name ?? 'Unknown',
         m.email,
         m.org_role,
         String(m.optimizations),
-        String(m.latest_score),
         String(m.interviews),
         new Date(m.joined_at).toLocaleDateString(),
       ]),
@@ -510,10 +506,10 @@ const Organization = () => {
               color: 'text-primary',
             },
             {
-              label: 'Avg ATS Score',
-              value: `${avgScore}%`,
-              sub: 'across all students',
-              icon: BarChart3,
+              label: 'Members',
+              value: String(members.length),
+              sub: 'in this organization',
+              icon: Users,
               color: 'text-green-500',
             },
             {
@@ -593,7 +589,6 @@ const Organization = () => {
                       { label: 'Email', field: 'email' },
                       { label: 'Role', field: 'org_role' },
                       { label: 'Optimizations', field: 'optimizations' },
-                      { label: 'Latest ATS', field: 'latest_score' },
                       { label: 'Interviews', field: 'interviews' },
                       { label: 'Joined', field: 'joined_at' },
                       { label: '', field: null },
@@ -628,11 +623,6 @@ const Organization = () => {
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-center font-medium text-foreground">{member.optimizations}</td>
-                      <td className="px-4 py-3">
-                        <span className={`text-xs font-bold ${member.latest_score >= 80 ? 'text-green-500' : member.latest_score >= 60 ? 'text-amber-500' : 'text-red-400'}`}>
-                          {member.latest_score > 0 ? `${member.latest_score}%` : '—'}
-                        </span>
-                      </td>
                       <td className="px-4 py-3 text-center">
                         {member.interviews > 0 ? (
                           <span className="flex items-center justify-center gap-1 text-amber-500 text-xs font-medium">

@@ -46,23 +46,20 @@ async function handleRequest(req: Request): Promise<Response> {
     const checkoutId = url.searchParams.get('checkout_id') || url.searchParams.get('checkoutId') || url.searchParams.get('_ptxn') || '';
     const user = await callerUser(req);
 
+    if (!user) {
+      return json({
+        activating: true,
+        ready: false,
+        signedIn: false,
+        transactionStatus: null,
+        message: 'Sign in to check payment status.',
+      });
+    }
+
     let transactionStatus = '';
     if (checkoutId) {
       const transaction = await fetchPaddleTransaction(checkoutId);
       transactionStatus = String(asRecord(transaction).status || '');
-    }
-
-    if (!user) {
-      const succeeded = paidStatus(transactionStatus);
-      return json({
-        activating: !succeeded,
-        ready: succeeded,
-        signedIn: false,
-        transactionStatus: transactionStatus || null,
-        message: succeeded
-          ? 'Payment received. Sign in with the same email to activate your plan.'
-          : 'Activating your plan...',
-      });
     }
 
     const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/$/, '');

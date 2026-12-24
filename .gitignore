@@ -34,3 +34,8 @@ scripts/.sov-insert/
 
 # Production-clone rehearsal output (counts and object names only, still never commit it)
 rehearsal-output/
+
+# Logical backups and encryption keys must stay outside the repository
+*.sql.aes
+backup.key
+*.backup.key

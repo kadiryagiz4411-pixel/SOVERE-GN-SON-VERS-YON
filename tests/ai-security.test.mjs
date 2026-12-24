@@ -149,14 +149,14 @@ const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), { sta
 function contentFor(be, body) {
   if (be.openaiContent !== null) return typeof be.openaiContent === 'function' ? be.openaiContent(body) : be.openaiContent;
   const sys = String(body.messages?.[0]?.content || '');
-  if (/Return JSON: \{ "proposal"/.test(sys)) return JSON.stringify({ proposal: 'Hi, I read the brief and can start with the integration this week.', painPoint: 'slow integration', title: 'Integration' });
+  if (/Return JSON: \{ "proposal"/.test(sys)) return JSON.stringify({ proposal: 'Hi, I read the brief and can start with the integration this week. The first step is a short review of the current handoff.', painPoint: 'slow integration', title: 'Integration' });
   if (/extract information from ONE document/.test(sys)) {
     return JSON.stringify({ name_stated_in_document: '', skills: [], experience: [], qualifications: [], requirements: [], ambiguities: [] });
   }
   if (/follow-up/i.test(sys)) return JSON.stringify({ followUp3: 'Checking in on the role.', followUp7: 'One more practical next step.' });
   if (/jobParsing/.test(sys)) return JSON.stringify({ jobParsing: { requiredSkills: ['react'] }, coverLetter: 'A real model cover letter.', linkedInOutreach: 'A real outreach note.', status: 'analysis_complete' });
   if (/Return ONLY JSON matching/.test(sys)) return JSON.stringify({ score: 77, strengths: ['x'], weaknesses: [], suggestions: [], summary: 's' });
-  if (/Rewrite the proposal/.test(sys)) return 'A rewritten proposal from the model.';
+  if (/Rewrite the proposal/.test(sys)) return 'A rewritten proposal from the model. It keeps the original offer and names the first practical step.';
   return 'Experienced engineer. Built and shipped three production systems.';
 }
 
@@ -748,7 +748,7 @@ describe('3. guests keep a separate, bounded quota (one CV and one proposal, ind
     const viaHeader = await guestCv({ ip, cookie: cookieFrom(first), headers: { 'x-sovereign-guest': edited } });
     assert.equal(viaHeader.status, 401, 'an edited token never lowers what the genuine cookie recorded');
     const viaHeaderAlone = await guestCv({ ip, headers: { 'x-sovereign-guest': edited } });
-    assert.equal(viaHeaderAlone.status, 200, 'an edited token is just an unsigned id: a fresh, unused identity bounded by the address cap');
+    assert.equal(viaHeaderAlone.status, 200, 'an edited token is ignored: the server issues a fresh identity bounded by the address cap');
     assert.equal(tokenBody(viaHeaderAlone), 'c1p0');
   });
 
@@ -1087,7 +1087,7 @@ describe('6. fallback output is labelled and never charged', () => {
     const real = await (await optimize({ token }, { optimizationType: 'company-rewrite' })).json();
     assert.equal(real.aiGenerated, true);
     assert.equal(real.source, 'ai');
-    assert.equal(real.result, 'A rewritten proposal from the model.');
+    assert.equal(real.result, 'A rewritten proposal from the model. It keeps the original offer and names the first practical step.');
   });
 
   test('route wins over body: /api/smart-match and /api/optimize-proposal never fall through to charged CV generation', async () => {
@@ -1139,7 +1139,7 @@ describe('7. every affected endpoint accepts a valid user and is gated', () => {
 
   test('parse-dom: fake token rejected, guest quota intact, valid user accepted', async () => {
     const body = { pageText: 'We are hiring a React developer to build and maintain a dashboard. Requirements: React, TypeScript, REST APIs.', pageTitle: 'React Developer', pageUrl: 'https://www.upwork.com/jobs/~01', skills: ['react'] };
-    be.openaiContent = JSON.stringify({ proposal: 'A model written proposal.', painPoint: 'dashboard', title: 'React Developer', hooks: ['a'] });
+    be.openaiContent = JSON.stringify({ proposal: 'A model written proposal for the dashboard brief. The first step is a short review of the current screens.', painPoint: 'dashboard', title: 'React Developer', hooks: ['a'] });
     const token = be.addUser(USER_A);
     const valid = await request(parseDomApi, '/api/extension/parse-dom', body, { token });
     assert.equal(valid.status, 200);
@@ -1394,7 +1394,7 @@ describe('Phase 1.2. operation integrity: a request body cannot relabel a paid o
     assert.equal(smart.status, 200);
     const opt = await request(cvApi, '/api/optimize-proposal', { intent: 'optimize-proposal', optimizationType: 'company-rewrite', proposal: 'Hello, I can help.', jobDescription: 'Need a dev.' }, { token });
     assert.equal(opt.status, 200);
-    assert.equal((await opt.json()).result, 'A rewritten proposal from the model.');
+    assert.equal((await opt.json()).result, 'A rewritten proposal from the model. It keeps the original offer and names the first practical step.');
     assert.equal(be.reserveCalls, 0);
     assert.equal(be.balance(USER_A), 100);
   });

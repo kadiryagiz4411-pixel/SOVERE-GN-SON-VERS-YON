@@ -107,7 +107,7 @@ function install(be) {
     if (url.startsWith('https://api.openai.com/')) {
       be.openaiCalls.push({ auth: headers.get('authorization') });
       if (be.openaiMode === 'fail') return new Response('{"error":"boom"}', { status: 500 });
-      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ proposal: 'Hi, I read the brief and can start with the integration this week.', painPoint: 'slow', title: 'Integration' }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ proposal: 'Hi, I read the brief and can start with the integration this week. The first step is a short review of the current handoff.', painPoint: 'slow', title: 'Integration' }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     throw new Error(`unexpected network call: ${url}`);
   };

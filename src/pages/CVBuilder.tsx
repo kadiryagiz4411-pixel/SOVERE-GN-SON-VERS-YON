@@ -16,7 +16,7 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
 import { CV_EXTRA_PRICE } from '@/lib/cvCredits';
-import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
+import { INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
 import { readDocumentText } from '@/lib/documentText';
@@ -343,8 +343,6 @@ const CVBuilder = () => {
         setFreeCvsLeft(Math.max(0, freeCvsLeft - 1));
       } else if (typeof result.creditsRemaining === 'number') {
         setCreditsBalance(result.creditsRemaining);
-      } else if (!usingFreeCv) {
-        setCreditsBalance(prev => Math.max(0, prev - COST_PER_ACTION));
       }
       toast.success(cv.successMsg || 'CV generated successfully!');
     } catch (err: any) {
@@ -375,15 +373,20 @@ const CVBuilder = () => {
           : `Watermark-free download: ${remaining} remaining`
       );
     }
+    try {
+      exportCVAsPDF(generatedCV, fullName || 'cv', {
+        fullName,
+        email,
+        phone,
+        location,
+        isPaid: noWatermark,
+        type: 'cv',
+      });
+    } catch {
+      toast.error(cv.pdfFailed || 'PDF download failed. Please try again.');
+      return;
+    }
     incrementDownloadsUsed();
-    exportCVAsPDF(generatedCV, fullName || 'cv', {
-      fullName,
-      email,
-      phone,
-      location,
-      isPaid: noWatermark,
-      type: 'cv',
-    });
     toast.success(cv.pdfDownloaded || 'PDF downloaded!');
   };
 
@@ -399,15 +402,20 @@ const CVBuilder = () => {
           : `Watermark-free download: ${remaining} remaining`
       );
     }
+    try {
+      await exportCVAsDOCX(generatedCV, fullName || 'cv', {
+        fullName,
+        email,
+        phone,
+        location,
+        isPaid: noWatermark,
+        type: 'cv',
+      });
+    } catch {
+      toast.error(cv.docxFailed || 'DOCX download failed. Please try again.');
+      return;
+    }
     incrementDownloadsUsed();
-    await exportCVAsDOCX(generatedCV, fullName || 'cv', {
-      fullName,
-      email,
-      phone,
-      location,
-      isPaid: noWatermark,
-      type: 'cv',
-    });
     toast.success(cv.docxDownloaded || 'DOCX downloaded!');
   };
 

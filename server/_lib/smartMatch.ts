@@ -164,7 +164,7 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
   );
   const skills = asList(body.skills, 16);
   const extras = {
-    experience: textOf(body.experience, 40),
+    experience: textOf(body.experience, 4000),
     hourlyRate: Number(body.hourlyRate) || undefined,
     budget: textOf(body.budget, 160),
     listedSkills: asList(body.requiredSkills ?? body.listedSkills, 16),

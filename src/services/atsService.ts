@@ -302,18 +302,17 @@ RETURN:
 
   try {
     const parsed = parseLLMJson<ATSFixResult>(raw);
+    const rewrittenBullets = sanitizeList(parsed.rewrittenBullets);
+    if (!rewrittenBullets.length) {
+      throw new Error("empty rewrite");
+    }
     return {
       ...parsed,
-      rewrittenBullets: sanitizeList(parsed.rewrittenBullets),
+      rewrittenBullets,
       coverLetterOpener: sanitizeAiText(parsed.coverLetterOpener || ""),
     };
   } catch {
-    return {
-      originalBullets: [],
-      rewrittenBullets: [],
-      keywordsInjected: [],
-      coverLetterOpener: "",
-    };
+    throw new Error("The resume rewrite did not finish. Please try again.");
   }
 }
 

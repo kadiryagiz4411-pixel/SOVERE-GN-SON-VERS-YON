@@ -154,7 +154,11 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
     try {
       const f = await generateATSFix(resumeText, jdText, result.hardSkillGaps);
       setFix(f);
-      toast.success(`Injected ${f.keywordsInjected.length} keywords into your bullet points.`);
+      if (!f.rewrittenBullets.length) {
+        toast.error("ATS Fix failed. Please try again.");
+        return;
+      }
+      toast.success(`Rewrote ${f.rewrittenBullets.length} bullet points.`);
     } catch (err) {
       toast.error("ATS Fix failed. Please try again.");
       console.error(err);

@@ -9,7 +9,7 @@ import { sanitizeAiText, sanitizeDeep } from './sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './tone.js';
 import { extractRequiredSkills, scoreOpportunity } from './matchScore.js';
 import { languageLock, resolveOutputLanguage } from './outputLanguage.js';
-import { orderProposalDraft } from './cvIntegrity.js';
+import { finalizeGeneratedProposal } from './cvIntegrity.js';
 import { safeErrorMessage } from './safeLog.js';
 
 export type OptimizationType =
@@ -181,9 +181,9 @@ ${lock}`,
         maxTokens: 1100,
       });
       if (generated.finishReason === 'length') return fallbackResponse('ai_empty_output');
-      const text = orderProposalDraft(sanitizeAiText(generated.text));
-      if (!text) return fallbackResponse('ai_empty_output');
-      return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: text });
+      const finalized = finalizeGeneratedProposal(sanitizeAiText(generated.text), proposal, jobDescription);
+      if (finalized.ok === false) return fallbackResponse('ai_empty_output');
+      return jsonNoStore({ success: true, ...AI_RESULT_META, type: optimizationType, result: finalized.proposal });
     }
 
     const schemaHint = optimizationType === 'acceptance-score'

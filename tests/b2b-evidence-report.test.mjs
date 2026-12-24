@@ -242,6 +242,7 @@ describe('marketing, legal and in-product text describe the real behavior', () =
     assert.match(read('src/pages/B2BDashboard.tsx'), /Team Document Evidence Analysis/);
     // The capacity text names a limit that exists in the upload component.
     assert.match(pricingSrc, /Bulk upload of up to 2,000 CV files per upload/);
+    assert.match(pricingSrc, /not a verified full-batch processing result/);
     assert.match(read('src/components/b2b/BulkCVUploader.tsx'), /MAX_BULK_UPLOAD_FILES/);
     assert.match(read('src/config/b2bLimits.ts'), /export const MAX_BULK_UPLOAD_FILES = 2000;/);
     // No monthly document quota exists in code, so none may be advertised.
@@ -281,6 +282,7 @@ describe('billing, prices and entitlements are unchanged', () => {
 
   test('the Agency capacity line states the verified per-upload limit and is still highlighted', () => {
     assert.match(read('src/lib/entitlements.ts'), /Bulk upload of up to 2,000 CV files per upload/);
+    assert.match(read('src/lib/entitlements.ts'), /not a verified full-batch processing result/);
     assert.match(pricingSrc, /\/bulk upload of up to\/i\.test\(text\)/);
   });
   test('entitlement keys, permission keys, operation names and routes keep their identifiers', () => {

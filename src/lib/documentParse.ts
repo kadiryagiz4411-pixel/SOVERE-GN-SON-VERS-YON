@@ -49,6 +49,7 @@ function isSectionHeader(line: string): boolean {
   if (KNOWN_HEADERS.test(trimmed)) return true;
   const letters = trimmed.replace(/[^A-Za-z]/g, '');
   if (letters.length < 3) return false;
+  if (trimmed.includes(',')) return false;
   const upper = trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed);
   return upper;
 }
@@ -97,7 +98,11 @@ export function parseDocumentSections(raw: string): DocumentSection[] {
   }
   pushCurrent();
 
-  return sections.filter((section) => section.paragraphs.length > 0 || section.bullets.length > 0);
+  return sections.flatMap((section) => {
+    if (section.paragraphs.length > 0 || section.bullets.length > 0) return [section];
+    if (section.title) return [{ title: '', paragraphs: [section.title], bullets: [] }];
+    return [];
+  });
 }
 
 export function documentPlainText(sections: DocumentSection[]): string {

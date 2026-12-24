@@ -258,7 +258,7 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGate> = {
     featureKey:  'BULK_CV_PARSER',
     minTier:     'enterprise',
     title:       'Bulk CV Parser',
-    description: 'Bulk upload of up to 2,000 CV files per upload for your team, with a document report for each file.',
+    description: 'Bulk upload of up to 2,000 CV files per upload for your team, with a document report for each file. The 2,000 figure is an upload queue limit, not a verified full-batch processing result.',
     upgradeHint: upgradeHint('enterprise'),
   },
   MULTI_SEAT_ACCESS: {

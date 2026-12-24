@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { finalizeGeneratedCv, orderProposalDraft, repairGeneratedCv } = await import('../server/_lib/cvIntegrity.ts');
+const { finalizeGeneratedCv, finalizeGeneratedProposal, orderProposalDraft, repairGeneratedCv } = await import('../server/_lib/cvIntegrity.ts');
 const { sanitizeAiText } = await import('../server/_lib/sanitize.ts');
 const { armorResume } = await import('../src/services/resumeArmor.ts');
 const { parseDocumentSections } = await import('../src/lib/documentParse.ts');
@@ -54,16 +54,84 @@ test('a CV that is only placeholders is rejected', () => {
   assert.equal(finalized.ok, false);
 });
 
+test('generated CVs drop repeated bullets and reject figures that were not in the source', () => {
+  const source = 'Alex Rivera\nSupport Specialist, Northwind, 2021\nAnswered customer tickets.';
+  const repeated = finalizeGeneratedCv(`${source}\nEXPERIENCE\n- Answered customer tickets.\n- Answered customer tickets.\n- Documented the fix for the next shift.`, source);
+  assert.equal(repeated.ok, true);
+  if (repeated.ok) assert.equal(repeated.cv.match(/^- Answered customer tickets\.$/gm)?.length, 1);
+
+  const invented = finalizeGeneratedCv(`${source}\nEXPERIENCE\n- Cut ticket backlog by 40%.\n- Answered customer tickets.`, source);
+  assert.equal(invented.ok, false);
+
+  const kept = finalizeGeneratedCv('Alex Rivera\nSupport Specialist\nCut ticket backlog by 40% while documenting fixes for the next shift.', 'Cut ticket backlog by 40%');
+  assert.equal(kept.ok, true);
+});
+
+test('generated CVs reject a repeated section header', () => {
+  const finalized = finalizeGeneratedCv('PROFESSIONAL SUMMARY\nSupport specialist with ticket experience.\nEXPERIENCE\n- Answered tickets.\nEXPERIENCE\n- Documented fixes.');
+  assert.equal(finalized.ok, false);
+});
+
+test('proposals reject guarantees, invented links, and repeated sentences', () => {
+  const source = 'I document customer tickets and write clear status updates. The client needs a support writer. https://example.com/brief';
+  const good = finalizeGeneratedProposal(
+    'Your ticket queue needs a writer who already documents fixes. I write clear status updates and keep the next shift able to continue the work. The first milestone is a documented backlog review.',
+    source,
+  );
+  assert.equal(good.ok, true);
+
+  const guaranteed = finalizeGeneratedProposal(
+    'Your ticket queue needs a writer who already documents fixes. I guarantee you will be hired for this support role after the first review.',
+    source,
+  );
+  assert.equal(guaranteed.ok, false);
+
+  const inventedLink = finalizeGeneratedProposal(
+    'Your ticket queue needs a writer who already documents fixes. See the portfolio at https://invented.example/work for the same ticket writing.',
+    source,
+  );
+  assert.equal(inventedLink.ok, false);
+
+  const repeated = finalizeGeneratedProposal(
+    'Your ticket queue needs a writer who already documents fixes for the next shift. Your ticket queue needs a writer who already documents fixes for the next shift.',
+    source,
+  );
+  assert.equal(repeated.ok, false);
+});
+
+test('an all-caps skills line stays in the exported document', () => {
+  const sections = parseDocumentSections('SKILLS\nJAVASCRIPT, REACT, NODE.JS\nEXPERIENCE\n- Answered tickets.');
+  const text = sections.flatMap((section) => [section.title, ...section.paragraphs, ...section.bullets]).join('\n');
+  assert.match(text, /JAVASCRIPT, REACT, NODE\.JS|Javascript, React, Node\.Js/i);
+});
+
+test('a proposal cannot borrow a metric that appears only in the job post', () => {
+  const proposal = finalizeGeneratedProposal(
+    'I cut churn by 23% for the last support team and can start with a documented ticket review this week.',
+    'Support writer who documents ticket fixes.',
+    'The role needs someone who cut churn by 23%.',
+  );
+  assert.equal(proposal.ok, false);
+});
+
 test('document view hides placeholder-only education lines', () => {
   const sections = parseDocumentSections(LIVE_GUEST_CV);
   assert.equal(sections.some((section) => section.title === 'Education'), false);
   assert.equal(sections.some((section) => section.paragraphs.some((line) => line.includes('[Your'))), false);
 });
 
+test('CV DOCX contact lines follow the paper header instead of a dark bar', () => {
+  const src = fs.readFileSync(path.join(root, 'src/lib/cvExport.ts'), 'utf8');
+  assert.match(src, /const contactColor = paper \? '334155' : '94A3B8'/);
+  assert.match(src, /w:fill="\$\{headerFill\}"/);
+  assert.doesNotMatch(src, /contactParts[\s\S]{0,280}w:fill="191919"/);
+});
+
 test('CV generation refuses leftover placeholders and omits missing sections', () => {
   const route = fs.readFileSync(path.join(root, 'server/generate-cv.ts'), 'utf8');
   const tone = fs.readFileSync(path.join(root, 'server/_lib/tone.ts'), 'utf8');
-  assert.match(route, /finalizeGeneratedCv/);
+  assert.match(route, /finalizeGeneratedCv\(sanitized, candidateSource\)/);
+  assert.match(fs.readFileSync(path.join(root, 'server/proposal.ts'), 'utf8'), /finalizeGeneratedProposal/);
   assert.match(tone, /Never fill a missing section with a placeholder/);
   assert.match(tone, /\[Your Degree\]/);
 });

@@ -189,7 +189,20 @@ ${CV_SECTION_FORMAT}`;
       return jsonNoStore({ success: false, error: 'The CV was cut off before it finished. Please try again.' }, 502);
     }
     const sanitized = sanitizeAiText(generated.text);
-    const finalized = finalizeGeneratedCv(sanitized);
+    const candidateSource = mode === 'generate' && (formData.fullName || formData.experience || formData.skills)
+      ? [
+        formData.fullName,
+        formData.email,
+        formData.phone,
+        formData.location,
+        formData.summary,
+        formData.experience,
+        formData.education,
+        formData.skills,
+        formData.certifications,
+      ].filter(Boolean).join('\n')
+      : existingCvText;
+    const finalized = finalizeGeneratedCv(sanitized, candidateSource);
     if (finalized.ok === false) {
       return jsonNoStore({ success: false, error: finalized.reason }, 502);
     }
@@ -199,8 +212,8 @@ ${CV_SECTION_FORMAT}`;
     }
     const required = extractRequiredSkills(jobDescription || '');
     const optimizationNotes = {
-      satisfied: required.filter((skill) => textContainsSkill(existingCvText, skill)).slice(0, 8),
-      missing: required.filter((skill) => !textContainsSkill(existingCvText, skill)).slice(0, 8),
+      satisfied: required.filter((skill) => textContainsSkill(candidateSource, skill)).slice(0, 8),
+      missing: required.filter((skill) => !textContainsSkill(candidateSource, skill)).slice(0, 8),
       guidance: 'Emphasize only requirements your real background already supports. Missing requirements stay missing unless you add truthful evidence.',
     };
 

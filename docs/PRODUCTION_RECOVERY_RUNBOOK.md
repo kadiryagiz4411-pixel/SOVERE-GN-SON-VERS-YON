@@ -16,9 +16,9 @@ This runbook does not authorize a Production restore, a plan upgrade, a DNS chan
 | Backup actually present | No platform backup. `supabase backups list --project-ref tgexkepjmxydhmahhcnd` returned `backups: []` and an empty physical-backup payload. |
 | PITR | `pitr_enabled=false`. PITR is not included on the Free plan. |
 | Logical backup | Taken on 2026-12-24 with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. Public schema, auth schema, storage schema, and data were dumped. |
-| Logical backup location | Encrypted files under the operator workstation backup directory for this project. Plaintext dumps are not stored in the repository. |
+| Logical backup location | Encrypted files under the operator workstation backup directory for this project. The encryption key is stored in a separate restricted directory and is not kept beside the encrypted dump. Plaintext dumps are not stored in the repository. |
 | Backup restorable | Yes, for the logical dump, on an isolated local Postgres container. This is not a platform restore point. |
-| Restore procedure tested | Yes. Isolated restore on 2026-12-24. Production was not restored. |
+| Restore procedure tested | Yes. Isolated restore repeated on 2026-12-24 after the key was moved. Production was not restored. |
 | Latest verified recovery point | Logical dump from 2026-12-24. Platform daily backup: none. |
 | RPO / RTO | Platform RPO/RTO remain unsubstantiated. The logical dump is a point-in-time export, not continuous recovery. |
 
@@ -34,7 +34,7 @@ Dump contents verified without printing row data:
 | Auth schema | dumped separately |
 | Storage schema | dumped separately; Storage object files are not inside the SQL dump |
 | Data | 89 `COPY` tables, including `auth.users` = 2, `public.profiles` = 2, `public.credit_transactions` = 3 |
-| Encryption | AES-encrypted copies kept with a local key that is not stored in git |
+| Encryption | AES-256-CBC. Each `.aes` file starts with a 16-byte IV, followed by the ciphertext. The 32-byte key is stored separately from the dump directory, readable only by the operator account, and is not stored in git. |
 
 Isolated restore destination: local Docker container `public.ecr.aws/supabase/postgres:17.12.0.009`. Restore order that worked: drop `public`, `auth`, and `storage` as `supabase_admin`; restore auth schema, storage schema, then public schema; restore data; re-apply auth and storage schema so triggers and policies that depend on `public` functions can be created.
 
@@ -53,13 +53,17 @@ The first CLI dump attempt can fail with pooler `EAUTHQUERY` / invalid secret fo
 
 ## Isolated restore procedure
 
-1. Start an isolated Postgres container. Do not point this procedure at Production or at the sandbox project.
-2. Connect as a superuser such as `supabase_admin`.
-3. Drop and recreate `public`, `auth`, and `storage` only on the isolated destination.
-4. Restore auth schema, storage schema, public schema, then data.
-5. Re-apply auth schema and storage schema after the public schema exists.
-6. Compare table counts, `auth.users` to `public.profiles`, credit ledger row count, RLS, and `credit_transactions_no_rewrite`.
-7. Destroy the isolated container after the comparison. Do not keep restored customer rows on a workstation longer than the verification.
+1. Confirm the encrypted dump directory does not contain the encryption key, and confirm the key directory does not contain the encrypted dump.
+2. Decrypt each `.aes` file with the separately stored key into a temporary directory outside the repository. Do not print the key or the dump contents.
+3. Start an isolated Postgres 17 container and wait until it accepts queries. The Supabase Postgres image can report ready and then restart during first boot. Do not point this procedure at Production or at the sandbox project.
+4. Connect as a superuser such as `supabase_admin`.
+5. Drop and recreate `public`, `auth`, and `storage` only on the isolated destination.
+6. Restore auth schema, storage schema, public schema, then data.
+7. Re-apply auth schema and storage schema after the public schema exists. The first auth apply is expected to miss `public.handle_new_user`, `public.check_pending_upgrades`, and `public.notify_new_user_signup` until the public schema exists. The first storage apply is expected to miss policies that depend on `public.profiles`.
+8. Compare table counts, `auth.users` to `public.profiles`, credit ledger row count, RLS, and `credit_transactions_no_rewrite`.
+9. Destroy the isolated container and delete the temporary plaintext files. Do not keep restored customer rows on a workstation longer than the verification.
+
+A logical SQL backup does not contain Storage object files. Restoring the dump restores bucket rows and storage policies, not the uploaded files themselves. Free-plan platform backups and PITR remain unavailable unless the owner later approves a paid plan.
 
 ## Code rollback
 

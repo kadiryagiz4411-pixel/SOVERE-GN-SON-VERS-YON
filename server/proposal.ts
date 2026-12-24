@@ -8,7 +8,7 @@ import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { completeChatDetailed, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
-import { orderProposalDraft } from './_lib/cvIntegrity.js';
+import { finalizeGeneratedProposal } from './_lib/cvIntegrity.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { runWithGate } from './_lib/aiGate.js';
@@ -92,7 +92,7 @@ async function handleRequest(req: Request, route: ProposalRouteOptions = ORDINAR
     const skills = Array.isArray(body.userProfile?.skills)
       ? body.userProfile.skills.map((item) => String(item)).filter(Boolean).slice(0, 16)
       : [];
-    const experience = textOf(body.userProfile?.experience, 800);
+    const experience = textOf(body.userProfile?.experience, 4000);
     const profession = textOf(body.customProfession || body.selectedProfession, 120);
     const resolvedLanguage = resolveOutputLanguage(body.outputLanguage, jobDescription);
     const langName = resolvedLanguage.name;
@@ -126,12 +126,19 @@ ${jobDescription}`,
     const parsed = parseJsonObject(raw);
     // A reply that looks like JSON but did not parse (truncated or malformed) must never be shown as the proposal.
     const unparsedJson = Object.keys(parsed).length === 0 && /^\s*[{[]/.test(raw);
-    const proposal = unparsedJson
+    const proposalField = parsed.proposal || parsed.coverLetter || parsed.text;
+    const parsedWithoutProposal = Object.keys(parsed).length > 0 && typeof proposalField !== 'string';
+    const drafted = unparsedJson || parsedWithoutProposal
       ? ''
-      : orderProposalDraft(sanitizeAiText(String(parsed.proposal || parsed.coverLetter || parsed.text || raw)));
-    if (!proposal) {
-      return jsonNoStore({ success: false, error: AI_BUSY_MESSAGE }, 500);
+      : sanitizeAiText(String(typeof proposalField === 'string' ? proposalField : raw));
+    const candidateSource = [skills.join('\n'), experience, profession].filter(Boolean).join('\n');
+    const finalized = drafted
+      ? finalizeGeneratedProposal(drafted, candidateSource, `${jobDescription}\n${textOf(body.pageUrl, 500)}`)
+      : { ok: false as const, reason: AI_BUSY_MESSAGE };
+    if (finalized.ok === false) {
+      return jsonNoStore({ success: false, error: finalized.reason || AI_BUSY_MESSAGE }, drafted ? 502 : 500);
     }
+    const proposal = finalized.proposal;
 
     return jsonNoStore({
       success: true,

@@ -200,7 +200,7 @@ export const PRICING_TIERS: PricingTier[] = [
     features: [
       "Includes all features from the Elite plan",
       `${formatCredits(PLAN_MONTHLY_CREDITS.enterprise)} credits per month (${CREDITS_PER_ACTION} credits per generation) for the generation tools; document analysis does not use credits`,
-      "Bulk upload of up to 2,000 CV files per upload, one evidence report per document",
+      "Bulk upload of up to 2,000 CV files per upload, one evidence report per document. The 2,000 figure is an upload queue limit, not a verified full-batch processing result",
       "One file containing several CVs (up to 50 documents per file), one evidence report per document",
       "Command Center with activity history and a memory bank of notes you write",
       "Live client sharing link for read-only document reports",
