@@ -245,7 +245,7 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
             className="gap-2"
           >
             {isAnalysing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Target className="w-4 h-4" />}
-            Analyse ATS Score
+            Check document match
           </Button>
           {isPaidPlan && (
             <Button
@@ -255,7 +255,7 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
               className="gap-2"
             >
               {isAnalysing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              Analyse with AI
+              Explain gaps with AI
             </Button>
           )}
           {!isPaidPlan && (
@@ -420,7 +420,7 @@ export function ATSAnalyzer({ prefillResume = "", prefillJD = "", plan = "free",
                       1-Click ATS Fix
                     </h3>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Rewrites your bullet points to naturally include {Math.min(15, result.hardSkillGaps.length)} missing keywords — without fabricating experience.
+                      Rewrites your bullet points to naturally include {Math.min(15, result.hardSkillGaps.length)} missing keywords, without fabricating experience. This uses your free CV, or 20 credits after that.
                     </p>
                   </div>
                   <Button

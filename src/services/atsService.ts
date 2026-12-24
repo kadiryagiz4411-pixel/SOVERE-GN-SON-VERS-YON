@@ -180,8 +180,7 @@ export async function analyzeATSMatch(
 
   if (useAI && hardSkillGaps.length > 0) {
     try {
-      const live = await postLiveJson<{ narrative?: string; aiNarrative?: string; error?: string }>("/api/generate-cv", {
-        mode: "ats-narrative",
+      const live = await postLiveJson<{ narrative?: string; aiNarrative?: string; error?: string }>("/api/ats-narrative", {
         existingCvText: resumeText,
         jobDescription: jdText,
       });

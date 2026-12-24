@@ -2389,7 +2389,7 @@ const Dashboard = () => {
               </div>
               <div className="text-left">
                 <p className="text-sm font-semibold text-foreground">ATS Gap Analyzer & 1-Click CV Fix</p>
-                <p className="text-xs text-muted-foreground">Compare your resume vs any JD. Score, gaps, and rewritten bullets.</p>
+                <p className="text-xs text-muted-foreground">Compare your resume with a job description. Document match, gaps, and rewritten bullets.</p>
               </div>
             </div>
             <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />

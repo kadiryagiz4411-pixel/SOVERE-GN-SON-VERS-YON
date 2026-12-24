@@ -270,7 +270,7 @@ describe('proposed Paddle descriptions are consistent with the product', () => {
     assert.match(policy, /SERVER_COST_PER_ACTION = 20/);
     assert.match(policy, /operation: 'proposal', credits: SERVER_COST_PER_ACTION/);
     assert.match(policy, /operation: 'cv', credits: SERVER_COST_PER_ACTION/);
-    for (const free of ['optimize_proposal', 'smart_match', 'followup', 'parse_dom', 'batch_evaluate']) {
+    for (const free of ['optimize_proposal', 'smart_match', 'ats_narrative', 'followup', 'parse_dom', 'batch_evaluate']) {
       assert.match(policy, new RegExp(`operation: '${free}', credits: 0`), `${free} must stay uncharged for the description to be true`);
     }
     assert.match(read('server/_lib/aiGate.ts'), /outcome: genuine \? 'commit' : 'refund'/);

@@ -39,6 +39,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/generate-cv': generateCv,
   '/api/smart-match': generateCv,
   '/api/optimize-proposal': generateCv,
+  '/api/ats-narrative': generateCv,
   '/api/generate-followup': generateFollowup,
   '/api/opportunities': opportunities,
   '/api/proposal': proposal,

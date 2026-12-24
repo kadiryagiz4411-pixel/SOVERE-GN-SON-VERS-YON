@@ -50,6 +50,7 @@ function textOf(value: unknown, max = 10000): string {
  *   /api/generate-cv       -> cv (generation AND optimisation, 20 credits)
  *   /api/smart-match       -> smart_match
  *   /api/optimize-proposal -> optimize_proposal
+ *   /api/ats-narrative     -> ats_narrative (document-gap explanation, no credits)
  * A body field can never select or change it. A body that names a different
  * or unknown operation is rejected with 400 before anything is charged.
  */
@@ -68,7 +69,9 @@ async function handleRequest(req: Request): Promise<Response> {
       ? 'optimize-proposal'
       : hint.includes('smart-match')
         ? 'smart-match'
-        : 'generate-cv';
+        : hint.includes('ats-narrative')
+          ? 'ats-narrative'
+          : 'generate-cv';
     return jsonNoStore({
       ok: true,
       success: true,
@@ -108,6 +111,14 @@ async function handleRequest(req: Request): Promise<Response> {
   if (ctx.policy.operation === 'smart_match') {
     return handleSmartMatchPost(body);
   }
+  if (ctx.policy.operation === 'ats_narrative') {
+    const narrativeKey = resolveRequestApiKey(body);
+    if (!narrativeKey) {
+      console.error('CRITICAL ERROR: OPENAI_API_KEY is missing in Vercel environment!');
+      return aiNotConfiguredResponse();
+    }
+    return handleAtsAssist(narrativeKey, body, 'ats-narrative');
+  }
   // Everything below generates or optimises a CV and is only ever reached under
   // the paid `cv` policy. Any other operation reaching here is a routing bug.
   if (ctx.policy.operation !== 'cv') {
@@ -122,8 +133,14 @@ async function handleRequest(req: Request): Promise<Response> {
 
   try {
     const mode = String(body.mode || 'generate-from-text');
-    if (mode === 'ats-fix' || mode === 'ats-narrative') {
-      return handleAtsAssist(apiKey, body);
+    if (mode === 'ats-narrative') {
+      return jsonNoStore({ success: false, error: 'ATS analysis does not run on the CV generation route.' }, 400);
+    }
+    if (mode === 'ats-fix') {
+      if (ctx.principal !== 'user') {
+        return jsonNoStore({ success: false, error: 'Sign in to rewrite resume bullets.' }, 401);
+      }
+      return handleAtsAssist(apiKey, body, 'ats-fix');
     }
     const targetRole = textOf(body.targetRole, 200);
     const targetCompany = textOf(body.targetCompany, 200);

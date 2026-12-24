@@ -186,7 +186,9 @@ test('ATS keyword matching uses whole-skill matching and does not suggest invent
   assert.doesNotMatch(src, /revenue by 30%/);
   assert.match(src, /Do not add figures you cannot support/);
   assert.doesNotMatch(src, /api\.openai\.com/);
+  assert.match(src, /\/api\/ats-narrative/);
   assert.match(src, /mode: "ats-fix"/);
+  assert.doesNotMatch(src, /mode: "ats-narrative"/);
 });
 
 test('sanitizer keeps real artificial-intelligence wording and does not invent a closer', () => {

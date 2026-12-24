@@ -420,7 +420,7 @@ export const CVOptimizerModal = ({
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-semibold text-foreground flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-primary" />
-                  ATS Match Score
+                  Document match
                 </span>
                 <span className={`text-3xl font-black ${getScoreColor(teaserResult.ats_score)}`}>
                   {teaserResult.ats_score}%

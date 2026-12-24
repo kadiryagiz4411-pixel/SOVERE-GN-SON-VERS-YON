@@ -59,7 +59,7 @@ describe('credit rules name only what really costs credits', () => {
 
   test('the charged operations are exactly proposal and cv; analysis and refinement stay at 0', () => {
     const policy = read('server/_lib/aiPolicy.ts');
-    for (const op of ['optimize_proposal', 'smart_match', 'followup', 'parse_dom', 'batch_evaluate']) {
+    for (const op of ['optimize_proposal', 'smart_match', 'ats_narrative', 'followup', 'parse_dom', 'batch_evaluate']) {
       assert.match(policy, new RegExp(`${op}: \\{\\s*operation: '${op}', credits: 0`), op);
     }
     assert.match(policy, /proposal: \{\s*operation: 'proposal', credits: SERVER_COST_PER_ACTION/);

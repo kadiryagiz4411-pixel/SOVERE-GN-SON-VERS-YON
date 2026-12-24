@@ -1584,3 +1584,55 @@ describe('Smart Match: Pro+ authorization and bounded free trial', () => {
     assert.equal((await smart({ ip })).status, 429);
   });
 });
+
+describe('ATS analysis stays uncharged and the rewrite stays a paid CV action', () => {
+  const resume = 'Alex Rivera is a support specialist who answered customer tickets and documented each fix for the next shift.';
+  const job = 'Northwind needs a support specialist to answer customer tickets and document fixes for the next shift.';
+
+  test('a signed-in narrative does not spend credits or the free CV', async () => {
+    const token = be.addUser(USER_A, { profile: { remaining_credits: 100, free_cvs_left: 1 } });
+    be.openaiContent = 'The resume already shows ticket handling. The job also asks for queue reporting, which the resume does not mention.';
+    const res = await request(cvApi, '/api/ats-narrative', { existingCvText: resume, jobDescription: job }, { token });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.ok(String(json.narrative || '').length >= 40);
+    assert.equal(be.balance(USER_A), 100);
+    assert.equal(be.profiles.get(USER_A).free_cvs_left, 1);
+  });
+
+  test('a guest cannot run the narrative, and posting it to generate-cv is refused before a charge', async () => {
+    const guest = await request(cvApi, '/api/ats-narrative', { existingCvText: resume, jobDescription: job }, { ip: '203.0.113.88' });
+    assert.equal(guest.status, 401);
+    const token = be.addUser(USER_A, { profile: { remaining_credits: 100, free_cvs_left: 1 } });
+    const chargedRoute = await request(cvApi, '/api/generate-cv', { mode: 'ats-narrative', existingCvText: resume, jobDescription: job }, { token });
+    assert.equal(chargedRoute.status, 400);
+    assert.equal(be.balance(USER_A), 100);
+    assert.equal(be.profiles.get(USER_A).free_cvs_left, 1);
+  });
+
+  test('a signed-in rewrite uses the free CV first, and a guest rewrite is refused', async () => {
+    const token = be.addUser(USER_A, { profile: { remaining_credits: 100, free_cvs_left: 1, plan_type: 'standard' } });
+    be.openaiContent = JSON.stringify({
+      originalBullets: ['Answered customer tickets'],
+      rewrittenBullets: ['Answered customer tickets and documented each fix'],
+      keywordsInjected: ['tickets'],
+      coverLetterOpener: 'I already handle customer tickets and document the fix.',
+    });
+    const res = await request(cvApi, '/api/generate-cv', {
+      mode: 'ats-fix',
+      existingCvText: resume,
+      jobDescription: job,
+      gaps: ['tickets'],
+    }, { token });
+    assert.equal(res.status, 200);
+    assert.equal(be.profiles.get(USER_A).free_cvs_left, 0);
+    assert.equal(be.balance(USER_A), 100);
+    const guest = await request(cvApi, '/api/generate-cv', {
+      mode: 'ats-fix',
+      existingCvText: resume,
+      jobDescription: job,
+    }, { ip: '203.0.113.89' });
+    assert.equal(guest.status, 401);
+  });
+});

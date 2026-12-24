@@ -1,6 +1,7 @@
 /**
- * Paid ATS rewrite and narrative. Called only from /api/generate-cv after the
- * credit gate, so the browser never calls the model provider.
+ * ATS rewrite and narrative. The browser never calls the model provider.
+ * Narrative runs on the uncharged /api/ats-narrative route. Rewrite runs on
+ * the paid CV route after the credit gate.
  */
 import { jsonNoStore } from './cors.js';
 import { completeChatDetailed, parseJsonObject } from './complete.js';
@@ -27,8 +28,8 @@ function resumeSupports(resume: string, bullet: string): boolean {
 export async function handleAtsAssist(
   apiKey: string,
   body: Record<string, unknown>,
+  mode: 'ats-fix' | 'ats-narrative',
 ): Promise<Response> {
-  const mode = String(body.mode || '');
   const resume = textOf(body.existingCvText || body.resumeText, 8000);
   const jobDescription = textOf(body.jobDescription, 5000);
   if (resume.length < 50 || jobDescription.length < 50) {

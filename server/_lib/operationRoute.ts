@@ -24,6 +24,7 @@ export const ROUTE_OPERATIONS: Readonly<Record<string, AiOperation>> = {
   'generate-cv': 'cv',
   'smart-match': 'smart_match',
   'optimize-proposal': 'optimize_proposal',
+  'ats-narrative': 'ats_narrative',
 };
 
 /** Body fields that name an operation. */
@@ -35,6 +36,7 @@ const OPERATION_ALIASES: Readonly<Record<string, AiOperation>> = {
   'generate-cv': 'cv',
   'smart-match': 'smart_match',
   'optimize-proposal': 'optimize_proposal',
+  'ats-narrative': 'ats_narrative',
 };
 
 export type OperationRejectionCode = 'operation_conflict' | 'unknown_operation';

@@ -198,7 +198,7 @@ export const CVDiffViewer = ({
       {/* ── Metrics bar ───────────────────────────────────────────────────── */}
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-border bg-muted/30 p-3 text-center">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">ATS Score</p>
+          <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Document match</p>
           <div className="flex items-center justify-center gap-1.5">
             <span className="text-base font-bold text-red-400">{originalScore}%</span>
             <TrendingUp className="w-3.5 h-3.5 text-green-500 shrink-0" />

@@ -11,10 +11,12 @@ import type { GuestKind } from './guestQuota.js';
  *  - one proposal or CV generation costs 20 credits (Terms section 5: writing a
  *    proposal or cover letter, generating a CV and optimizing a CV each use 20
  *    credits), after the account's one free proposal / one free CV;
- *  - smart-match, proposal optimisation, follow-up/interview prep and the
- *    extension page parser are not charged today. They stay uncharged, but they
- *    now need a verified identity (follow-up) or the guest quota, and are rate
- *    limited. To start charging one of them, change its `credits` below.
+ *  - smart-match, ATS document-gap narrative, proposal optimisation,
+ *    follow-up/interview prep and the extension page parser are not charged
+ *    today. They stay uncharged, but they now need a verified identity
+ *    (follow-up, ATS narrative) or the guest quota, and are rate limited.
+ *    To start charging one of them, change its `credits` below.
+ *  - ATS bullet rewrite is a CV optimisation and stays on the paid `cv` route.
  *  - Agency / batch document analysis (`batch_evaluate`) is not metered:
  *    `credits: 0`, it does not touch the personal credit balance, and nothing
  *    deducts from the organisation's B2B credit ledger either (that ledger is
@@ -28,6 +30,7 @@ export type AiOperation =
   | 'cv'
   | 'optimize_proposal'
   | 'smart_match'
+  | 'ats_narrative'
   | 'followup'
   | 'parse_dom'
   | 'batch_evaluate';
@@ -86,6 +89,11 @@ export const AI_POLICIES: Record<AiOperation, AiPolicy> = {
     maxBodyBytes: 64 * 1024, userRate: { limit: 30, windowMs: MINUTE },
     guestFreeDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
     nonProPlusDaily: { limit: 3, windowMs: 24 * 60 * MINUTE },
+  },
+  ats_narrative: {
+    operation: 'ats_narrative', credits: 0, freeAllowanceKind: null,
+    guestAllowed: false, guestKind: null, requiresB2B: false,
+    maxBodyBytes: 64 * 1024, userRate: { limit: 20, windowMs: MINUTE },
   },
   followup: {
     operation: 'followup', credits: 0, freeAllowanceKind: null,
