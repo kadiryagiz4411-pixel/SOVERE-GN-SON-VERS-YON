@@ -49,6 +49,7 @@ test('checkout unavailable copy is professional and does not promise a date or m
     assert.doesNotMatch(source, /manual invoice|bank transfer/i);
   }
   assert.match(checkout, /checkout_pending_approval/);
+  assert.match(checkout, /liveSellerCheckoutApproved/);
   assert.match(checkout, /CHECKOUT_UNAVAILABLE_MESSAGE/);
   assert.doesNotMatch(checkout, /manual invoice|bankTransfer:\s*true|bank transfer/i);
   assert.match(checkout, /validateCheckoutRequest\(body\)/);

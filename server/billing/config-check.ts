@@ -6,18 +6,34 @@
 import { jsonNoStore, preflightNoStore } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { buildBillingConfigReport } from '../_lib/billingConfigReport.js';
+import { CHECKOUT_APPROVAL_PROBLEM, liveSellerCheckoutApproved } from '../_lib/paddleApproval.js';
 
-export const config = { runtime: 'nodejs', maxDuration: 10 };
+export const config = { runtime: 'nodejs', maxDuration: 15 };
 
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflightNoStore();
   if (req.method !== 'GET' && req.method !== 'HEAD') return jsonNoStore({ error: 'Method not allowed' }, 405);
   const report = buildBillingConfigReport();
+  const problems = report.items.filter((item) => item.required && item.status !== 'ok');
+  let checkoutReady = report.checkoutReady;
+  if (checkoutReady && report.paddleEnvironment === 'production') {
+    const approved = await liveSellerCheckoutApproved();
+    if (!approved) {
+      checkoutReady = false;
+      problems.push({
+        name: 'Paddle seller and checkout domain approval',
+        required: true,
+        present: true,
+        status: 'invalid',
+        note: CHECKOUT_APPROVAL_PROBLEM,
+      });
+    }
+  }
   return jsonNoStore({
-    checkoutReady: report.checkoutReady,
+    checkoutReady,
     deployment: report.deployment,
     paddleEnvironment: report.paddleEnvironment,
-    problems: report.items.filter((item) => item.required && item.status !== 'ok'),
+    problems,
     plans: report.plans,
   });
 }

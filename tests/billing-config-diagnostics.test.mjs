@@ -152,6 +152,27 @@ describe('billing configuration report', () => {
     assert.ok(body.problems.some((p) => p.name === 'PADDLE_PRICE_PRO_ANNUAL'));
   });
 
+  test('live checkout stays closed until seller and domain approval are both approved', async () => {
+    liveEnv();
+    globalThis.fetch = async (url) => {
+      const href = String(url);
+      if (href.includes('/checkout-domains')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (href.includes('/verifications')) {
+        return new Response(JSON.stringify({
+          data: [{ verification_type: 'onboarding', status: 'pending', updated_at: '2026-12-20T02:27:23.409Z' }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: 'unmocked' }), { status: 404 });
+    };
+    const res = await configCheck.fetch(new Request('https://sovereignapp.pro/api/billing/config-check'));
+    const body = await res.json();
+    assert.equal(body.checkoutReady, false);
+    const approval = body.problems.find((p) => p.name === 'Paddle seller and checkout domain approval');
+    assert.equal(approval?.note, 'seller onboarding or checkout domain is not approved');
+  });
+
   test('the route is registered and POST is refused', async () => {
     assert.match(read('api/index.ts'), /'\/api\/billing\/config-check': billingConfigCheck/);
     const res = await configCheck.fetch(new Request('https://x/api/billing/config-check', { method: 'POST' }));

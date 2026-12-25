@@ -9,6 +9,7 @@ import { exposeApi } from '../_lib/http.js';
 import { firstEnv } from '../_lib/env.js';
 import { createPaddleCheckout, paddleApiKey, paddleConfigured, paddlePriceId } from '../_lib/paddle.js';
 import { paddleEnvironmentProblem } from '../_lib/paddleEnv.js';
+import { liveSellerCheckoutApproved } from '../_lib/paddleApproval.js';
 import { SINGLE_PASS_USD, planAmountCents } from '../_lib/money.js';
 import { validateCheckoutRequest } from '../_lib/checkoutRequest.js';
 import { safeErrorMessage } from '../_lib/safeLog.js';
@@ -139,6 +140,14 @@ async function handleRequest(req: Request): Promise<Response> {
     if (!priceId) {
       return json({
         error: 'This plan is not available for card checkout yet. You can continue reviewing plans.',
+        fallbackUrl: `${origin}/pricing`,
+        supportPath: SUPPORT_CONTACT_PATH,
+      }, 503);
+    }
+    if (!(await liveSellerCheckoutApproved())) {
+      return json({
+        code: 'checkout_pending_approval',
+        error: CHECKOUT_UNAVAILABLE_MESSAGE,
         fallbackUrl: `${origin}/pricing`,
         supportPath: SUPPORT_CONTACT_PATH,
       }, 503);
