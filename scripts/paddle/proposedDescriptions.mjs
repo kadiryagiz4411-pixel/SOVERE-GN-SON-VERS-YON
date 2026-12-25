@@ -80,7 +80,7 @@ const SUBSCRIPTION_FOOTER = [CREDIT_USE, CREDIT_ALLOCATION, CANCEL_AND_PAUSE, PO
 
 export const PROPOSED_DESCRIPTIONS = {
   single_pass:
-    'One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back guarantee. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.',
+    'One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.',
 
   standard: [
     'Standard plan for job seekers.',

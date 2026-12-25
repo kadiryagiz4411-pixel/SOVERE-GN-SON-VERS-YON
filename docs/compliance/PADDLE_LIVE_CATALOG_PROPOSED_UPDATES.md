@@ -8,7 +8,7 @@
 Scope: only the **description** field of five existing products. No price, price id, amount, tax category, product name,
 status, customer, subscription or account setting changes. No product or price is created, archived or deleted.
 
-**Revision 6 (2026-12-25, local proposal only).** The Single Pass text no longer promises a 14-day refund for an unused pass. Refunds follow the current Refund Policy, which does not offer a voluntary worldwide money-back guarantee. Nothing here has been written to Paddle Live or Sandbox.
+**Revision 6 (2026-12-25, local proposal only).** The Single Pass text no longer promises a 14-day refund for an unused pass. Refunds follow the current Refund Policy. Nothing here has been written to Paddle Live or Sandbox.
 
 **Revision 5 (2026-12-23, local proposal only).** The Elite line now says the multi-job workspace compares job postings with the applicant's own profile. It does not say the postings are ranked. The Enterprise line no longer states a fixed seat count: invitations stop at the organization's stored `max_seats`. The schema default is 10, and a local unapplied draft uses 6, so a fixed public seat count would not be reliable. Bulk upload remains "up to 2,000 CV files per upload". Nothing here has been written to Paddle Live or Sandbox. The domain approval status remains **Failed**.
 
@@ -201,10 +201,10 @@ Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 Try once, get hired. Get one complete, job-specific application without committing to a subscription. Optimize your resume for a specific job, receive a personalized job match and compatibility report, and instantly export your optimized resume as a PDF. One tailored application, one simple payment, no subscription.
 ```
 
-* After (proposed, revision 6), sha256 `6756b832b7ff0f837a391a9882d30a51fb19fdbd9dddc19f93eba26c245a1295` (573 characters):
+* After (proposed, revision 6), sha256 `d6c8da002e7123dd7833c5369b5c6194425600d571b7cc19c85c3e8777404f71` (571 characters):
 
 ```text
-One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back guarantee. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.
+One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.
 ```
 
 * Sandbox currently holds a different text with sha256 `7c932b5f1952022b3d4496240a6579cf5a8923e7cd49d50f385d919961318506` (317 characters); the same correction applies there.
