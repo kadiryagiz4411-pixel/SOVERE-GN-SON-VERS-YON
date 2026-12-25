@@ -43,6 +43,10 @@ function missingRelation(error: PostgrestError | null): boolean {
   return message.includes('profiles_safe') || message.includes('schema cache') || error?.code === 'PGRST205' || error?.code === '42P01';
 }
 
+function missingByokColumn(error: PostgrestError | null): boolean {
+  return String(error?.message || '').toLowerCase().includes('has_byok_key');
+}
+
 export async function fetchProfileByAuthId<Row extends Record<string, unknown> = Record<string, unknown>>(
   userId: string | undefined | null,
   select: string = PROFILE_SELECT_WITH_TIER,
@@ -65,12 +69,12 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
     return { data: null as Row | null, error: byUserId.error ?? byId.error };
   };
 
-  const lookupLive = async () => {
-    const byId = await supabase.from('profiles').select(cols).eq('id', userId).maybeSingle();
+  const lookupLive = async (columns: string) => {
+    const byId = await supabase.from('profiles').select(columns).eq('id', userId).maybeSingle();
     if (byId.data && !byId.error) {
       return { data: stripKeyColumns(byId.data as unknown as Row), error: null as PostgrestError | null };
     }
-    const byUserId = await supabase.from('profiles').select(cols).eq('user_id', userId).maybeSingle();
+    const byUserId = await supabase.from('profiles').select(columns).eq('user_id', userId).maybeSingle();
     if (byUserId.data && !byUserId.error) {
       return { data: stripKeyColumns(byUserId.data as unknown as Row), error: null as PostgrestError | null };
     }
@@ -80,8 +84,15 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
   try {
     const first = await withTimeout((async () => {
       const safe = await lookupSafe();
-      if (safe.data || !missingRelation(safe.error)) return safe;
-      return lookupLive();
+      if (safe.data) return safe;
+      // Production may not have profiles_safe or has_byok_key yet. A named select
+      // of that flag must not fail the credit and BYOK reads. Fall back to the
+      // live row, strip the key columns, and derive has_byok_key from the stored key.
+      if (safe.error && !missingRelation(safe.error) && !missingByokColumn(safe.error)) return safe;
+      if (!safe.error) return safe;
+      const live = await lookupLive(cols);
+      if (live.data || cols === '*' || !missingByokColumn(live.error)) return live;
+      return lookupLive('*');
     })(), STARTUP_TIMEOUT_MS, { data: null, error: null });
     if (first.data) return first;
     if (first.error) {

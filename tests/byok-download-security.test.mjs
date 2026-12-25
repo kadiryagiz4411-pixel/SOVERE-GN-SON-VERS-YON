@@ -85,6 +85,8 @@ describe('BYOK key stays on the server', () => {
       assert.doesNotMatch(src, /select\([^)]*custom_openai_key/);
     }
     assert.match(read('src/lib/profileQuery.ts'), /profiles_safe/);
+    assert.match(read('src/lib/profileQuery.ts'), /missingByokColumn/);
+    assert.match(read('src/lib/profileQuery.ts'), /lookupLive\('\*'\)/);
     assert.match(read('src/contexts/SessionContext.tsx'), /has_byok_key/);
     assert.doesNotMatch(read('src/lib/downloads.ts'), /sovereign_free_premium_downloads/);
   });
