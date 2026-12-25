@@ -43,26 +43,31 @@ Deno.serve(async (req) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+    if (!user.email_confirmed_at && !user.confirmed_at) {
+      return new Response(
+        JSON.stringify({ error: "Confirm your email before using job recommendations." }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("subscription_plan, subscription_expires_at, skills, experience, full_name, profession_cluster, platform_type")
+      .select("subscription_plan, plan_type, subscription_tier, subscription_expires_at, skills, experience, full_name, profession_cluster, platform_type")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    let plan = profile?.subscription_plan || "free";
-    if ((plan === "pro" || plan === "elite") && profile?.subscription_expires_at) {
-      if (new Date() > new Date(profile.subscription_expires_at)) plan = "free";
-    }
-
-    if (plan !== "pro" && plan !== "elite") {
+    const plans = [profile?.subscription_plan, profile?.plan_type, profile?.subscription_tier]
+      .map((value) => String(value || "").toLowerCase());
+    const expired = Boolean(profile?.subscription_expires_at && new Date() > new Date(profile.subscription_expires_at));
+    const allowed = !expired && plans.some((plan) => plan === "pro" || plan === "elite" || plan.includes("enterprise") || plan.includes("b2b"));
+    if (!allowed) {
       return new Response(
         JSON.stringify({ error: "This feature requires Pro or Elite plan" }),
         { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const isElite = plan === "elite";
+    const isElite = plans.some((plan) => plan === "elite" || plan.includes("enterprise") || plan.includes("b2b"));
     const listingCount = isElite ? 15 : 6;
 
     // Plan-included feature (Pro / Elite). Not charged per use, so it is capped per account.
@@ -240,7 +245,7 @@ CRITICAL: Return ONLY valid JSON. No markdown.`;
       JSON.stringify({
         recommendations,
         analysisReport,
-        plan,
+        plan: isElite ? "elite" : "pro",
         generatedAt: new Date().toISOString(),
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }

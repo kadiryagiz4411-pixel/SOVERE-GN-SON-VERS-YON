@@ -318,7 +318,7 @@ describe('C1 /api/multi-job-proposal: the server decides, before any credit or m
     const fake = be.addUser({ email: 'owner@sovereign-fixture.test', confirmed: false, profile: { plan_type: 'standard' } });
     const res = await multi({ token: fake.token });
     assert.equal(res.status, 403);
-    assert.equal((await res.json()).error, 'elite_required');
+    assert.equal((await res.json()).error, 'email_unconfirmed');
   });
 
   test('the plan comes from the database row, not from anything the client sends', async () => {
@@ -401,7 +401,7 @@ describe('C1 wiring (static)', () => {
     assert.ok(gate.indexOf('const owner = isVerifiedOwner') < plan, 'owner test comes first');
     assert.ok(plan < gate.indexOf('const customKeyPresent'), 'before BYOK');
     assert.ok(plan < gate.indexOf('await reserveAiAction('), 'before the reservation');
-    assert.match(gate, /if \(!policy\.guestAllowed \|\| options\.requiredPlan\)/);
+    assert.match(gate, /if \(!policy\.guestAllowed \|\| options\.requiredPlan \|\| operation === 'optimize_proposal'\)/);
     assert.match(gate, /error: 'entitlement_unavailable'/);
     assert.match(gate, /error: 'elite_required'/);
   });

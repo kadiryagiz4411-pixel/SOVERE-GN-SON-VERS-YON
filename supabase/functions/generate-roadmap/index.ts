@@ -34,16 +34,24 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (!user.email_confirmed_at && !user.confirmed_at) {
+      return new Response(JSON.stringify({ error: "Confirm your email before using the career roadmap." }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Check plan
     const { data: profile } = await supabase
       .from("profiles")
-      .select("subscription_plan")
+      .select("subscription_plan, plan_type, subscription_tier")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    const plan = profile?.subscription_plan || "basic";
-    if (plan !== "pro" && plan !== "elite") {
+    const plans = [profile?.subscription_plan, profile?.plan_type, profile?.subscription_tier]
+      .map((value) => String(value || "").toLowerCase());
+    const allowed = plans.some((plan) => plan === "pro" || plan === "elite" || plan.includes("enterprise") || plan.includes("b2b"));
+    if (!allowed) {
       return new Response(JSON.stringify({ error: "Upgrade to Pro or Elite for career roadmap" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -137,18 +137,32 @@ function hasDuplicateSection(text: string): boolean {
 
 const ORG_AFTER_AT = /\b(?:at|for)\s+([A-Z][\w&.''-]+(?:\s+[A-Z][\w&.''-]+){0,4})/g;
 const INSTITUTION = /\b([A-Z][\w'.-]+(?:\s+[A-Z][\w'.-]+){0,5})\s+(University|College|Institute|School)\b/g;
+const HISTORY_CLAIM = /\b(?:worked|employed|employment|experience|previously|former|graduated|studied|degree|hired|role|position)\b/i;
 
 function sourceHas(source: string, phrase: string): boolean {
   return compact(source).includes(compact(phrase));
 }
 
-function inventedNamedFacts(generated: string, source: string): boolean {
-  const employers = [...String(generated || '').matchAll(new RegExp(ORG_AFTER_AT.source, ORG_AFTER_AT.flags))]
-    .map((match) => match[1].trim())
-    .filter((name) => name.length >= 3 && !/^(The|This|That|Our|Your|January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(name));
-  if (employers.some((name) => !sourceHas(source, name))) return true;
+function sentenceAround(text: string, index: number): string {
+  const start = Math.max(0, text.lastIndexOf('.', index - 1) + 1, text.lastIndexOf('\n', index - 1) + 1);
+  const endCandidates = [text.indexOf('.', index), text.indexOf('\n', index)].filter((item) => item >= 0);
+  const end = endCandidates.length ? Math.min(...endCandidates) : text.length;
+  return text.slice(start, end);
+}
 
-  const schools = [...String(generated || '').matchAll(new RegExp(INSTITUTION.source, INSTITUTION.flags))]
+function inventedNamedFacts(generated: string, source: string, context = ''): boolean {
+  const text = String(generated || '');
+  const clientSource = context ? `${source}\n${context}` : source;
+  const employers = [...text.matchAll(new RegExp(ORG_AFTER_AT.source, ORG_AFTER_AT.flags))]
+    .map((match) => ({ name: match[1].trim(), index: match.index ?? 0 }))
+    .filter((item) => item.name.length >= 3 && !/^(The|This|That|Our|Your|January|February|March|April|May|June|July|August|September|October|November|December)$/i.test(item.name));
+  if (employers.some((item) => {
+    // A job post may name the buyer. It is not evidence of the candidate's own employment.
+    const pool = HISTORY_CLAIM.test(sentenceAround(text, item.index)) ? source : clientSource;
+    return !sourceHas(pool, item.name);
+  })) return true;
+
+  const schools = [...text.matchAll(new RegExp(INSTITUTION.source, INSTITUTION.flags))]
     .map((match) => `${match[1]} ${match[2]}`.trim());
   if (schools.some((name) => !sourceHas(source, name) && !sourceHas(source, name.replace(/\s+(University|College|Institute|School)$/i, '')))) {
     return true;
@@ -168,7 +182,7 @@ function inventedNamedFacts(generated: string, source: string): boolean {
 
 function factualBreak(generated: string, source: string, context = ''): string | null {
   const namedSource = context ? `${source}\n${context}` : source;
-  if (String(namedSource || '').trim() && inventedNamedFacts(generated, namedSource)) {
+  if (String(namedSource || '').trim() && inventedNamedFacts(generated, source, context)) {
     return 'The draft included an employer, school, or skill that was not in the source details. Please try again.';
   }
   const contactSource = `${source}\n${context}`;

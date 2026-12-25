@@ -37,6 +37,8 @@ export const OWNER_PRIVILEGES = {
 
 type AuthLike = {
   email?: string | null;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
   user_metadata?: Record<string, unknown> | null;
   app_metadata?: Record<string, unknown> | null;
 } | null | undefined;
@@ -56,7 +58,8 @@ function flagTrue(value: unknown): boolean {
 }
 
 export function isSuperAdminUser(user: AuthLike): boolean {
-  if (isOwnerEmail(user?.email)) return true;
+  const confirmed = Boolean(user?.email_confirmed_at || user?.confirmed_at);
+  if (confirmed && isOwnerEmail(user?.email)) return true;
   // app_metadata is service-role only. user_metadata is user-writable and must never grant admin.
   const app = user?.app_metadata ?? {};
   const roles = String(app.role ?? '').toLowerCase().split(/[\s,|]+/).filter(Boolean);
@@ -69,7 +72,6 @@ export function isSuperAdminUser(user: AuthLike): boolean {
  */
 export function isAuthenticatedUnlock(email?: string | null): boolean {
   if (!email) return false;
-  if (isOwnerEmail(email)) return true;
   try {
     // Development convenience only; a production build can never unlock every signed-in user.
     return Boolean(import.meta.env.DEV) && String(import.meta.env.VITE_UNLOCK_AUTHENTICATED ?? '') === 'true';

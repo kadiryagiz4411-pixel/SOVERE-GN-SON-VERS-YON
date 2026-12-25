@@ -44,32 +44,34 @@ function isSinglePass(planId?: string): boolean {
   return /single.?pass|one.?pass|one.?time/.test(String(planId || '').toLowerCase());
 }
 
-async function callerIdentity(req: Request): Promise<{ userId?: string; email?: string }> {
+async function callerIdentity(req: Request): Promise<{ userId?: string; email?: string; rejected?: 'invalid' | 'unconfirmed' | 'unavailable' }> {
   const auth = req.headers.get('authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL');
   const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
-  if (token && supabaseUrl && anon) {
-    try {
-      const res = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
-        headers: { Authorization: `Bearer ${token}`, apikey: anon },
-      });
-      if (res.ok) {
-        const user = await res.json() as { id?: string; email?: string };
-        if (user.id) {
-          return {
-            userId: user.id,
-            email: (user.email || '').trim().toLowerCase() || undefined,
-          };
-        }
-      }
-    } catch (err) {
-      console.error('[checkout] auth lookup failed', safeErrorMessage(err));
-    }
+  if (!token) {
+    // Guest checkout: ignore client-supplied user ids and emails. Paddle collects
+    // the buyer email; the webhook reads custom_data or the Paddle customer record.
+    return {};
   }
-  // Guest checkout: ignore client-supplied user ids and emails. Paddle collects
-  // the buyer email; the webhook reads custom_data or the Paddle customer record.
-  return {};
+  if (!supabaseUrl || !anon) return { rejected: 'unavailable' };
+  try {
+    const res = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: anon },
+    });
+    if (res.status >= 500 || res.status === 429) return { rejected: 'unavailable' };
+    if (!res.ok) return { rejected: 'invalid' };
+    const user = await res.json() as { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
+    if (!user.id) return { rejected: 'invalid' };
+    if (!user.email_confirmed_at && !user.confirmed_at) return { rejected: 'unconfirmed' };
+    return {
+      userId: user.id,
+      email: (user.email || '').trim().toLowerCase() || undefined,
+    };
+  } catch (err) {
+    console.error('[checkout] auth lookup failed', safeErrorMessage(err));
+    return { rejected: 'unavailable' };
+  }
 }
 
 async function handleRequest(req: Request): Promise<Response> {
@@ -104,6 +106,15 @@ async function handleRequest(req: Request): Promise<Response> {
     const { planId, billingCycle, consentCustomData } = validated.value;
 
     const identity = await callerIdentity(req);
+    if (identity.rejected === 'invalid') {
+      return json({ error: 'Your session is not valid. Please sign in again.' }, 401);
+    }
+    if (identity.rejected === 'unconfirmed') {
+      return json({ error: 'Confirm your email before checkout.' }, 403);
+    }
+    if (identity.rejected === 'unavailable') {
+      return json({ error: 'Sign-in could not be verified. Please try again.' }, 503);
+    }
     const origin = originFrom(req);
     if (!liveCheckoutHostAllowed(req)) {
       return json({

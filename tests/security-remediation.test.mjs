@@ -267,7 +267,9 @@ describe('privilege escalation attempts against /api/extension/me', () => {
   test('claiming an owner address without confirming it grants nothing; confirming it does', async () => {
     process.env.OWNER_EMAILS = 'boss@example.test';
     stub({ user: { id: base.id, email: 'boss@example.test', email_confirmed_at: null, confirmed_at: null } });
-    assert.equal((await ask()).isAdmin, false);
+    const unconfirmed = await me.GET(new Request('https://app.example.test/api/extension/me', { headers: { Authorization: 'Bearer abc.def.ghi' } }));
+    assert.equal(unconfirmed.status, 403);
+    assert.equal((await unconfirmed.json()).isAdmin, undefined);
     stub({ user: { id: base.id, email: 'Boss@Example.test', email_confirmed_at: '2026-01-01T00:00:00Z' } });
     assert.equal((await ask()).isAdmin, true);
   });

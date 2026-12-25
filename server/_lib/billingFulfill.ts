@@ -94,7 +94,13 @@ export async function recordBillingEvent(opts: {
 
 // ─── Account resolution ───────────────────────────────────────────────────────
 
-export async function adminUser(userId: string): Promise<{ id: string; email: string } | null> {
+type AuthUserRow = { id?: string; email?: string; email_confirmed_at?: unknown; confirmed_at?: unknown };
+
+function emailConfirmed(user: AuthUserRow | null | undefined): boolean {
+  return Boolean(user?.email_confirmed_at || user?.confirmed_at);
+}
+
+export async function adminUser(userId: string): Promise<{ id: string; email: string; emailConfirmed: boolean } | null> {
   const id = uuidOrNull(userId);
   if (!id) return null;
   const res = await rest(`/auth/v1/admin/users/${id}`, {
@@ -102,18 +108,18 @@ export async function adminUser(userId: string): Promise<{ id: string; email: st
     headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` },
   });
   if (res.ok) {
-    const user = (res.json || {}) as { id?: string; email?: string };
-    return user.id ? { id: user.id, email: cleanEmail(user.email) } : null;
+    const user = (res.json || {}) as AuthUserRow;
+    return user.id ? { id: user.id, email: cleanEmail(user.email), emailConfirmed: emailConfirmed(user) } : null;
   }
   if (res.status >= 400 && res.status < 500 && res.status !== 429) return null;
   throw new BillingWriteError('auth user lookup failed', res.status);
 }
 
-function authUsers(json: unknown): Array<{ id?: string; email?: string }> {
-  return ((json || {}) as { users?: Array<{ id?: string; email?: string }> }).users || [];
+function authUsers(json: unknown): AuthUserRow[] {
+  return ((json || {}) as { users?: AuthUserRow[] }).users || [];
 }
 
-function exactAuthUserIds(users: Array<{ id?: string; email?: string }>, needle: string): string[] {
+function exactAuthUserIds(users: AuthUserRow[], needle: string): string[] {
   const ids = new Set<string>();
   for (const user of users) {
     if (cleanEmail(user.email) === needle && user.id) ids.add(user.id);
@@ -126,7 +132,7 @@ function uniqueAuthUserId(ids: string[]): string | null {
   return ids[0] || null;
 }
 
-async function listAuthUsers(query: URLSearchParams): Promise<{ ok: boolean; status: number; users: Array<{ id?: string; email?: string }> }> {
+async function listAuthUsers(query: URLSearchParams): Promise<{ ok: boolean; status: number; users: AuthUserRow[] }> {
   const auth = await rest(`/auth/v1/admin/users?${query.toString()}`, {
     method: 'GET',
     headers: { apikey: serviceKey(), Authorization: `Bearer ${serviceKey()}` },

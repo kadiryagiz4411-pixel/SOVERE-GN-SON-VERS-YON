@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 const SUPABASE = 'https://sandbox.supabase.test';
-const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test' };
+const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const OTHER = { id: '22222222-2222-4222-8222-222222222222', email: 'other@example.test' };
 
 process.env.SUPABASE_URL = SUPABASE;

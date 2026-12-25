@@ -6,7 +6,8 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { WorkspaceModeSwitcher } from '@/components/ExtensionPopup';
 import { fetchProfileByAuthId } from '@/lib/profileQuery';
-import { saveEncryptedOpenAiKey, setAccountPaused } from '@/lib/ai-engine';
+import { saveEncryptedOpenAiKey } from '@/lib/ai-engine';
+import { invokeEdgeJson } from '@/lib/edgeFunctions';
 import { toast } from 'sonner';
 import { useSession } from '@/contexts/SessionContext';
 import { CheckoutButton } from '@/components/checkout/CheckoutButton';
@@ -142,7 +143,15 @@ export function AccountEnginePanel({ userId }: { userId: string }) {
           checked={paused}
           onCheckedChange={async (next) => {
             setPaused(next);
-            await setAccountPaused(userId, next);
+            const result = await invokeEdgeJson<{ error?: string }>('manage-subscription', {
+              action: next ? 'pause' : 'unpause',
+              reason: next ? 'Paused from account settings' : undefined,
+            });
+            if (result.error) {
+              setPaused(!next);
+              toast.error(result.error);
+              return;
+            }
             toast.success(next ? 'Account paused' : 'Account unpaused');
           }}
         />

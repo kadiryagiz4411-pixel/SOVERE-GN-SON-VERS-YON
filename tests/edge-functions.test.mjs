@@ -49,7 +49,7 @@ async function loadHandler(rel) {
 let world;
 function newWorld(overrides = {}) {
   return {
-    user: { id: 'user-1' },
+    user: { id: 'user-1', email_confirmed_at: '2026-01-01T00:00:00Z' },
     profile: { user_id: 'user-1', org_id: 'org-1', plan_type: 'enterprise' },
     clients: [],                  // every createClient call: { key }
     ops: [],                      // every table operation, in order
@@ -265,6 +265,15 @@ describe('b2b-evaluate-cv', () => {
     assert.equal((await handler(post(BODY))).status, 401);
     assert.equal(touchedModel(), 0);
     assert.equal(world.ops.length, 0);
+  }));
+
+  test('an unconfirmed B2B session is 403 and never reaches the model', silence(async () => {
+    world.user = { id: 'user-1', email_confirmed_at: null, confirmed_at: null };
+    const res = await handler(post(BODY));
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'email_unconfirmed');
+    assert.equal(touchedModel(), 0);
+    assert.equal(claimOps().length, 0);
   }));
 
   test('a signed-in user without a B2B entitlement is 403, with no claim and no model call', silence(async () => {
@@ -604,7 +613,8 @@ describe('public lead endpoints and abuse limits', () => {
     const ok = await h(ipPost({ event: 'lead_created', email: 'Guest@Example.com', tag: 'acceptance-score' }, '10.0.0.1'));
     assert.equal(ok.status, 200);
     const payload = await ok.json();
-    assert.equal(payload.success, true);
+    assert.equal(payload.success, false);
+    assert.equal(payload.sent, false);
     assert.equal(payload.email, undefined);
     for (const body of [{ event: 'lead_created', email: 'not-an-email' }, { event: 'lead_created' }, { email: 'a@b.co' }, [], 'x']) {
       const res = await h(ipPost(body, '10.0.0.2'));
@@ -632,7 +642,7 @@ describe('public lead endpoints and abuse limits', () => {
     assert.equal((await h(ipPost({ event: 'signed_in', email: 'victim@example.com' }, '10.2.0.1', null))).status, 401);
     world.user = null;
     assert.equal((await h(ipPost({ event: 'signed_in' }, '10.2.0.1', 'Bearer bad'))).status, 401);
-    world.user = { id: 'sync-user-1', email: 'Me@Example.com' };
+    world.user = { id: 'sync-user-1', email: 'Me@Example.com', email_confirmed_at: '2026-01-01T00:00:00Z' };
     const sent = [];
     ENV.CONVERTKIT_API_KEY = 'ck'; ENV.CONVERTKIT_FORM_ID = 'form';
     globalThis.fetch = async (input, init = {}) => { sent.push({ url: String(input), body: String(init.body || '') }); return new Response('{}', { status: 200 }); };

@@ -35,6 +35,11 @@ async function readDocx(file: File): Promise<string> {
   const text = xml
     .replace(/<w:p[^>]*>/g, '\n')
     .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -54,8 +59,11 @@ async function readPdf(file: File): Promise<string> {
   }
   const data = new Uint8Array(await file.arrayBuffer());
   const doc = await pdfjs.getDocument({ data }).promise;
+  if (doc.numPages > 20) {
+    throw new Error('This PDF has more than 20 pages. Split the file or paste the text so nothing is left out.');
+  }
   const pages: string[] = [];
-  const limit = Math.min(doc.numPages, 20);
+  const limit = doc.numPages;
   for (let i = 1; i <= limit; i += 1) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();

@@ -166,7 +166,11 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
   const skills = asList(body.skills, 16);
   const extras = {
     experience: textOf(body.experience, 4000),
-    hourlyRate: Number(body.hourlyRate) || undefined,
+    hourlyRate: (() => {
+      const raw = body.hourlyRate;
+      const parsed = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, ''));
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+    })(),
     budget: textOf(body.budget, 160),
     listedSkills: asList(body.requiredSkills ?? body.listedSkills, 16),
     depth: body.matchDepth === 'deep' || body.deepMatch ? 'deep' as const : 'basic' as const,
@@ -215,7 +219,7 @@ jobParsing, matchScore, matchBreakdown, platformAcceptance, gapAnalysis, coverLe
 status must be analysis_complete. ${HUMAN_WRITING_RULES}
 ${languageLock(lang, resolvedLanguage.code)} No markdown. If the brief is UI chrome, return empty arrays and scores of 0.
 Use only the candidate facts in this request. If a fact is missing, omit it. Never invent employers, projects, or metrics.`,
-      user: `JOB:\n${jobDescription}\n\nCANDIDATE SKILLS:\n${skills.join(', ') || 'not listed'}\n\nCANDIDATE EXPERIENCE:\n${extras.experience || 'not listed'}`,
+      user: `JOB:\n${jobDescription}\n\nCANDIDATE SKILLS:\n${skills.join(', ') || 'not listed'}\n\nCANDIDATE EXPERIENCE:\n${extras.experience || 'not listed'}${extras.hourlyRate ? `\n\nCANDIDATE RATE:\n$${extras.hourlyRate}/hr` : ''}\nDo not copy budgets, percentages, or other figures from the job post.`,
       json: true,
       temperature: HUMAN_JSON_SAMPLING.temperature,
       top_p: HUMAN_JSON_SAMPLING.top_p,

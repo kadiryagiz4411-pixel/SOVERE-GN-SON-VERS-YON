@@ -46,9 +46,23 @@ async function persistIngestedJobs(
       headers: { Authorization: `Bearer ${token}`, apikey: anon },
     });
     if (!userRes.ok) return 0;
-    const user = await userRes.json().catch(() => ({})) as { id?: string };
+    const user = await userRes.json().catch(() => ({})) as { id?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
     const userId = String(user.id || '');
     if (!userId) return 0;
+    if (!user.email_confirmed_at && !user.confirmed_at) return 0;
+
+    const profileRes = await fetch(
+      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access,is_superadmin&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+      { headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' } },
+    );
+    const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];
+    const row = profiles[0] || {};
+    const plan = `${row.plan_type || ''} ${row.subscription_plan || ''} ${row.subscription_tier || ''}`.toLowerCase();
+    const entitled = row.apply_queue_access === true
+      || row.b2b_access === true
+      || row.is_superadmin === true
+      || /(^|[^a-z])(pro|elite|enterprise|agency|b2b)/.test(plan);
+    if (!entitled) return 0;
 
     let existingRes = await fetch(
       `${supabaseUrl}/rest/v1/apply_queue?select=job_url&user_id=eq.${encodeURIComponent(userId)}&order=match_score.desc&limit=120`,

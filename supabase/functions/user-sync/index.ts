@@ -27,6 +27,12 @@ Deno.serve(async (req) => {
     const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: { user }, error: userError } = await auth.auth.getUser(token);
     if (userError || !user?.email) return unauthorized();
+    if (!user.email_confirmed_at && !user.confirmed_at) {
+      return new Response(JSON.stringify({ error: "email_unconfirmed" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    }
     if (rateLimited(`user-sync:${user.id}`, 5, 60 * 60_000)) return tooManyRequests();
 
     const raw = await req.json().catch(() => null) as Record<string, unknown> | null;

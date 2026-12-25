@@ -280,7 +280,7 @@ describe('billing, signup and entitlements are unaffected', () => {
   test('normal email signup is intact: signUp still sends the name and the confirmation redirect, and still routes to onboarding', () => {
     const auth = stripComments(read('src/pages/Auth.tsx'));
     assert.match(auth, /supabase\.auth\.signUp\(\{[\s\S]*email: formData\.email[\s\S]*password: formData\.password[\s\S]*emailRedirectTo: `\$\{window\.location\.origin\}\/dashboard`[\s\S]*full_name: formData\.fullName/);
-    assert.match(auth, /navigate\(postAuthPath\(\) \|\| '\/onboarding'\)/);
+    assert.match(auth, /postAuthPath\(\) \|\| '\/onboarding'/);
     assert.match(auth, /setShowEmailConfirmation\(true\)/);
     assert.match(auth, /signInWithOAuth|lovable\.auth|signInWithPassword/);
   });

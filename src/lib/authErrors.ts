@@ -123,6 +123,6 @@ export function stripAuthCallbackError(url: URL): string {
 }
 
 /** True when a signup created a session for an account that still has to confirm its email. */
-export function signupSessionNeedsConfirmation(user: { email_confirmed_at?: string | null } | null | undefined, hasSession: boolean): boolean {
-  return Boolean(hasSession && user && !user.email_confirmed_at);
+export function signupSessionNeedsConfirmation(user: { email_confirmed_at?: string | null; confirmed_at?: string | null } | null | undefined, hasSession: boolean): boolean {
+  return Boolean(hasSession && user && !user.email_confirmed_at && !user.confirmed_at);
 }

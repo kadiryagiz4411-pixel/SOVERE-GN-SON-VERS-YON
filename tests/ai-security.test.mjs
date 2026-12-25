@@ -542,8 +542,8 @@ describe('2. server-side credit enforcement', () => {
     assert.equal(be.reserveCalls, 0);
 
     const spoof = be.addUser(USER_A, { email: 'owner@sovereign-fixture.test', confirmed: false });
-    assert.equal((await proposal({ token: spoof })).status, 200);
-    assert.equal(be.balance(USER_A), 80, 'an unconfirmed address is charged like anyone else');
+    assert.equal((await proposal({ token: spoof })).status, 403);
+    assert.equal(be.balance(USER_A), 100, 'an unconfirmed address cannot spend credits');
 
     const other = be.addUser(USER_B);
     await proposal({ token: other }, { ...PROPOSAL, email: 'owner@sovereign-fixture.test', userEmail: 'owner@sovereign-fixture.test' });
@@ -672,13 +672,12 @@ describe('3. guests keep a separate, bounded quota (one CV and one proposal, ind
     assert.equal((await guestCv({ ip, cookie: cookieFrom(failed) })).status, 200);
   }));
 
-  test('refining a proposal creates neither a CV nor a proposal, so it spends neither allowance', async () => {
+  test('refining a proposal requires a signed-in Pro account and spends neither guest allowance', async () => {
     const ip = '192.0.2.28';
     const refine = await request(cvApi, '/api/optimize-proposal', { optimizationType: 'acceptance-score', proposal: 'Hi there, I can help.', jobDescription: 'Need a dev.' }, { ip });
-    assert.equal(refine.status, 200);
-    const cookie = cookieFrom(refine);
-    assert.equal((await guestCv({ ip, cookie })).status, 200);
-    assert.equal((await proposal({ ip, cookie })).status, 200);
+    assert.equal(refine.status, 401);
+    assert.equal((await guestCv({ ip })).status, 200);
+    assert.equal((await proposal({ ip })).status, 200);
   });
 
   test('two parallel requests cannot spend the same guest allowance twice', async () => {
@@ -1065,7 +1064,7 @@ describe('6. fallback output is labelled and never charged', () => {
   });
 
   test('optimize-proposal: template and estimate fallbacks carry explicit markers', silence(async () => {
-    const token = be.addUser(USER_A);
+    const token = be.addUser(USER_A, { profile: { plan_type: 'elite' } });
     be.openaiMode = 'fail';
     const est = await (await optimize({ token })).json();
     assert.equal(est.fallback, true);
@@ -1078,7 +1077,7 @@ describe('6. fallback output is labelled and never charged', () => {
   }));
 
   test('optimize-proposal: an empty rewrite is a labelled fallback, a real one is AI', async () => {
-    const token = be.addUser(USER_A);
+    const token = be.addUser(USER_A, { profile: { plan_type: 'pro' } });
     be.openaiMode = 'empty';
     const empty = await (await optimize({ token }, { optimizationType: 'company-rewrite' })).json();
     assert.equal(empty.fallback, true);
@@ -1091,7 +1090,7 @@ describe('6. fallback output is labelled and never charged', () => {
   });
 
   test('route wins over body: /api/smart-match and /api/optimize-proposal never fall through to charged CV generation', async () => {
-    const token = be.addUser(USER_A);
+    const token = be.addUser(USER_A, { profile: { plan_type: 'pro' } });
     await smart({ token }, { mode: 'generate', formData: { fullName: 'X', experience: 'y' } });
     await optimize({ token }, { mode: 'generate' });
     assert.equal(be.balance(USER_A), 100);
@@ -1147,8 +1146,9 @@ describe('7. every affected endpoint accepts a valid user and is gated', () => {
     be.openaiContent = JSON.stringify({ painPoint: 'dashboard' });
     const canned = await request(parseDomApi, '/api/extension/parse-dom', body, { token });
     const cj = await canned.json();
-    assert.equal(cj.source, 'template');
-    assert.equal(cj.aiGenerated, false);
+    assert.equal(canned.status, 502);
+    assert.equal(cj.success, false);
+    assert.equal(cj.proposalText, undefined);
   });
 
   test('every AI route file is wired through the gate and none reads the raw body itself', () => {
@@ -1389,7 +1389,7 @@ describe('Phase 1.2. operation integrity: a request body cannot relabel a paid o
   }));
 
   test('standalone smart-match and proposal optimisation keep working on their own routes, unchanged and uncharged', async () => {
-    const token = be.addUser(USER_A);
+    const token = be.addUser(USER_A, { profile: { plan_type: 'pro' } });
     const smart = await request(cvApi, '/api/smart-match', { jobDescription: 'React developer needed to build a dashboard with charts.', skills: ['react'], intent: 'smart-match' }, { token });
     assert.equal(smart.status, 200);
     const opt = await request(cvApi, '/api/optimize-proposal', { intent: 'optimize-proposal', optimizationType: 'company-rewrite', proposal: 'Hello, I can help.', jobDescription: 'Need a dev.' }, { token });

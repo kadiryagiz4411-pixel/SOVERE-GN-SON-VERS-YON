@@ -96,12 +96,15 @@ async function handleRequest(req: Request, route: ProposalRouteOptions = ORDINAR
     const profession = textOf(body.customProfession || body.selectedProfession, 120);
     const resolvedLanguage = resolveOutputLanguage(body.outputLanguage, jobDescription);
     const langName = resolvedLanguage.name;
-    const rate = body.userProfile?.hourly_rate;
+    const rateValue = body.userProfile?.hourly_rate;
+    const parsedRate = typeof rateValue === 'number' ? rateValue : Number(String(rateValue ?? '').replace(',', '.').replace(/[^0-9.]/g, ''));
+    const rate = Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : null;
 
     const generated = await completeChatDetailed(apiKey, {
       system: `${PROPOSAL_CLOSER_RULES}
 ${HUMAN_WRITING_RULES}
 ${languageLock(langName, resolvedLanguage.code)}
+Do not copy budgets, percentages, or other figures from the job post. A rate may appear only when the candidate rate is given in this request.
 Return JSON: { "proposal": "full proposal text", "painPoint": "one sentence", "title": "short title" }.`,
       user: `URL: ${textOf(body.pageUrl, 500)}
 Profession: ${profession || 'not specified'}
@@ -131,9 +134,7 @@ ${jobDescription}`,
     const drafted = unparsedJson || parsedWithoutProposal
       ? ''
       : sanitizeAiText(String(typeof proposalField === 'string' ? proposalField : raw));
-    const rateText = typeof rate === 'number' && Number.isFinite(rate) && rate > 0
-      ? `$${rate}/hr\n${rate}`
-      : '';
+    const rateText = rate ? `$${rate}/hr\n${rate}` : '';
     const candidateSource = [skills.join('\n'), experience, profession, rateText].filter(Boolean).join('\n');
     const finalized = drafted
       ? finalizeGeneratedProposal(drafted, candidateSource, `${jobDescription}\n${textOf(body.pageUrl, 500)}`)

@@ -18,8 +18,8 @@ import { beforeEach, describe, test } from 'node:test';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SUPABASE = 'https://sandbox.supabase.test';
-const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test' };
-const OTHER = { id: '22222222-2222-4222-8222-222222222222', email: 'other@example.test' };
+const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
+const OTHER = { id: '22222222-2222-4222-8222-222222222222', email: 'other@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const SECRET = 'pdl_ntfset_current_secret';
 const API_KEY = 'paddle-test-key-must-never-leak';
 const PRICES = {
@@ -195,7 +195,7 @@ async function mockFetch(input, init = {}) {
   if (url.origin === SUPABASE && url.pathname === '/auth/v1/user') {
     const token = (new Headers(init.headers).get('authorization') || '').replace(/^Bearer\s+/i, '');
     const user = { tok_user: USER, tok_other: OTHER }[token];
-    return user ? json({ id: user.id, email: user.email }) : json({ msg: 'invalid' }, 401);
+    return user ? json({ id: user.id, email: user.email, email_confirmed_at: user.email_confirmed_at }) : json({ msg: 'invalid' }, 401);
   }
   throw new Error(`unmocked fetch ${method} ${url.href}`);
 }
@@ -499,6 +499,20 @@ describe('authenticated customer portal', () => {
     assert.equal(res.status, 401);
     assert.deepEqual(paddleCalls(), []);
     assert.deepEqual(profileCalls(), []);
+  });
+
+  test('an unconfirmed session cannot open the billing portal', async () => {
+    const saved = USER.email_confirmed_at;
+    USER.email_confirmed_at = null;
+    try {
+      const res = await callPortal({ Authorization: 'Bearer tok_user' });
+      assert.equal(res.status, 403);
+      assert.equal((await res.json()).code, 'email_unconfirmed');
+      assert.deepEqual(paddleCalls(), []);
+      assert.deepEqual(profileCalls(), []);
+    } finally {
+      USER.email_confirmed_at = saved;
+    }
   });
 
   test('the session is verified before server configuration beyond what verification needs is inspected', async () => {

@@ -21,6 +21,7 @@ for (const key of Object.keys(process.env)) {
 
 const { configureVerifiedUserEnv, withVerifiedUser, FIXTURE_TOKEN } = await import('./verified-user.mjs');
 configureVerifiedUserEnv();
+process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'service-fixture-key';
 
 const followupModule = await import('../server/generate-followup.ts');
 const followup = followupModule.default;
@@ -31,6 +32,22 @@ const money = await import('../src/config/money.ts');
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 
+function withByokProfile(next) {
+  return async (input, init) => {
+    const url = String(input && input.url ? input.url : input);
+    if (url.includes('/rest/v1/profiles')) {
+      return new Response(JSON.stringify([{
+        id: '00000000-0000-4000-8000-0000000000aa',
+        user_id: '00000000-0000-4000-8000-0000000000aa',
+        plan_type: 'elite',
+        byok_unlocked: true,
+        subscription_status: 'active',
+      }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return next(input, init);
+  };
+}
+
 const FAKE_KEY = 'test-key-not-real-0123456789';
 
 let postCounter = 0;
@@ -38,7 +55,7 @@ function post(body) {
   // The route now requires a verified account: sign in as the fixture user and
   // make sure the Supabase Auth call is answered even when no AI mock is set.
   if (globalThis.fetch === realFetch) {
-    globalThis.fetch = withVerifiedUser(async (input) => { throw new Error(`unexpected network call to ${String(input)}`); });
+    globalThis.fetch = withVerifiedUser(withByokProfile(async (input) => { throw new Error(`unexpected network call to ${String(input)}`); }));
   }
   postCounter += 1;
   return followup.POST(new Request('https://preview.example.test/api/generate-followup', {
@@ -54,12 +71,12 @@ function post(body) {
 
 function mockOpenAI(handler) {
   const calls = [];
-  globalThis.fetch = withVerifiedUser(async (input, init) => {
+  globalThis.fetch = withVerifiedUser(withByokProfile(async (input, init) => {
     const url = String(input && input.url ? input.url : input);
     assert.equal(new URL(url).hostname, 'api.openai.com', `unexpected network call to ${url}`);
     calls.push(url);
     return handler(JSON.parse(String(init && init.body ? init.body : '{}')));
-  });
+  }));
   return calls;
 }
 

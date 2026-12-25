@@ -90,24 +90,31 @@ async function resolveBuyer(opts: {
     if (user) {
       // custom_data is written by checkout after session validation. If a buyer
       // email is also present and belongs to someone else, ignore the claimed id.
-      if (!email || !user.email || email === user.email) {
+      // An unconfirmed account is not granted; the purchase stays queued until confirmation.
+      if ((!email || !user.email || email === user.email) && user.emailConfirmed) {
         const profile = await findProfileByUserId(user.id);
         return { userId: profile?.userId || user.id, email: email || user.email };
       }
+      if (!email) email = user.email;
     }
   }
 
   const linkedId = await findUserIdByPaddleIds(opts.subscriptionId, opts.customerId);
   if (linkedId) {
-    if (!email) email = (await adminUser(linkedId))?.email || '';
-    const profile = await findProfileByUserId(linkedId);
-    return { userId: profile?.userId || linkedId, email };
+    const linked = await adminUser(linkedId);
+    if (!email) email = linked?.email || '';
+    if (linked?.emailConfirmed) {
+      const profile = await findProfileByUserId(linkedId);
+      return { userId: profile?.userId || linkedId, email };
+    }
   }
 
   if (!email && opts.customerId) email = await fetchPaddleCustomerEmail(opts.customerId);
   if (!email) throw new FulfillmentError('buyer could not be resolved');
   const userId = await findUserIdByEmail(email);
   if (!userId) return { userId: null, email };
+  const matched = await adminUser(userId);
+  if (!matched?.emailConfirmed) return { userId: null, email };
   const profile = await findProfileByUserId(userId);
   return { userId: profile?.userId || userId, email };
 }

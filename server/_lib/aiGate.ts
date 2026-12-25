@@ -162,7 +162,7 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
 
   // 5a. Anonymous caller.
   if (auth.kind === 'none') {
-    if (!policy.guestAllowed || options.requiredPlan) {
+    if (!policy.guestAllowed || options.requiredPlan || operation === 'optimize_proposal') {
       return { ok: false, response: jsonNoStore({ error: 'auth_required', message: 'Please sign in to use this feature.' }, 401) };
     }
     const quota = inspectGuestQuota(req, false);
@@ -208,8 +208,10 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
       }
     }
     const charge = { reserved: false, exempt: false, creditsCharged: 0, usedFreeAllowance: false, remaining: null };
+    const guestBody = { ...body };
+    delete guestBody.customApiKey;
     return {
-      ok: true, body, policy, principal: 'guest', userId: null, email: '', quota, requestId, charge,
+      ok: true, body: guestBody, policy, principal: 'guest', userId: null, email: '', quota, requestId, charge,
       finish: async (res) => {
         try {
           if (!manageGuest) return res;
@@ -227,6 +229,9 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
 
   // 5b. Verified user.
   const { userId, email, emailConfirmed } = auth;
+  if (!emailConfirmed) {
+    return { ok: false, response: jsonNoStore({ error: 'email_unconfirmed', message: 'Confirm your email before using this feature.' }, 403) };
+  }
   const rate = checkRateLimit(`user-op:${operation}:${userId}`, policy.userRate);
   if (!rate.allowed) return { ok: false, response: deny(rate) };
 
@@ -240,6 +245,22 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
     }
     if (!isEliteEntitled(loadedPlan.row, email, emailConfirmed)) {
       return { ok: false, response: jsonNoStore({ error: 'elite_required', message: 'The Multi-job proposal workspace is part of the Elite plan and above. Single proposals are available on the Proposal screen.' }, 403) };
+    }
+  }
+  if (operation === 'optimize_proposal' && !owner) {
+    const type = String(body.optimizationType || body.type || '').toLowerCase();
+    const eliteType = type === 'decision-maker' || type === 'outreach-messages' || type === 'full-strategy';
+    const loadedPlan = await loadProfile(userId);
+    if (loadedPlan.ok === false) {
+      return { ok: false, response: loadedPlan.reason === 'no_profile'
+        ? jsonNoStore({ error: 'profile_not_found', message: 'Your account profile could not be found.' }, 403)
+        : jsonNoStore({ error: 'entitlement_unavailable', message: 'Your plan could not be verified right now. Please try again.' }, 503) };
+    }
+    if (eliteType && !isEliteEntitled(loadedPlan.row, email, emailConfirmed)) {
+      return { ok: false, response: jsonNoStore({ error: 'elite_required', message: 'This tool is part of the Elite plan and above.' }, 403) };
+    }
+    if (!eliteType && !isProPlusEntitled(loadedPlan.row, email, emailConfirmed)) {
+      return { ok: false, response: jsonNoStore({ error: 'pro_plus_required', message: 'This tool is part of the Pro plan and above.' }, 403) };
     }
   }
   if (policy.nonProPlusDaily && !owner) {
@@ -271,6 +292,11 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   }
 
   const charge: GateContext['charge'] = { reserved: false, exempt: false, creditsCharged: 0, usedFreeAllowance: false, remaining: null };
+
+  if (customKeyPresent && !owner && policy.credits === 0) {
+    const loaded = await loadProfile(userId);
+    if (!(loaded.ok === true && isByokEligible(loaded.row))) delete sanitized.customApiKey;
+  }
 
   if (policy.credits > 0) {
     if (owner) {

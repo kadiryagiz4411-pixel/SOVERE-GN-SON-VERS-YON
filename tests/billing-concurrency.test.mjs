@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
 const SUPABASE = 'https://sandbox.supabase.test';
-const USER_A = { id: '11111111-1111-4111-8111-111111111111', email: 'a@example.test' };
-const USER_B = { id: '22222222-2222-4222-8222-222222222222', email: 'b@example.test' };
+const USER_A = { id: '11111111-1111-4111-8111-111111111111', email: 'a@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
+const USER_B = { id: '22222222-2222-4222-8222-222222222222', email: 'b@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const PRICE_ID = 'pri_singlepass01';
 const WEBHOOK_SECRET = 'whsec_test_concurrency';
 

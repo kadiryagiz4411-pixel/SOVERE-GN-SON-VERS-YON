@@ -8,7 +8,7 @@ import { resolveRequestApiKey, AI_BUSY_MESSAGE } from './_lib/openai.js';
 import { completeChatDetailed } from './_lib/complete.js';
 import { finalizeGeneratedCv } from './_lib/cvIntegrity.js';
 import { handleAtsAssist } from './_lib/atsAssist.js';
-import { extractRequiredSkills, textContainsSkill } from './_lib/matchScore.js';
+import { extractRequiredSkills, parseHourlyRate, textContainsSkill } from './_lib/matchScore.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from './_lib/aiFailure.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { CV_SECTION_FORMAT, CV_WRITER_RULES, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
@@ -222,7 +222,7 @@ ${CV_SECTION_FORMAT}`;
         formData.skills,
         formData.certifications,
       ].filter(Boolean).join('\n')
-      : existingCvText;
+      : String(existingCvText || '');
     const finalized = finalizeGeneratedCv(sanitized, candidateSource);
     if (finalized.ok === false) {
       return jsonNoStore({ success: false, error: finalized.reason }, 502);
@@ -245,7 +245,7 @@ ${CV_SECTION_FORMAT}`;
       {
         skills: skillList,
         experience: textOf(body.experience || formData.experience, 4000),
-        hourlyRate: Number(body.hourlyRate) || undefined,
+        hourlyRate: parseHourlyRate(body.hourlyRate) ?? undefined,
       },
       targetRole,
       jobDescription,

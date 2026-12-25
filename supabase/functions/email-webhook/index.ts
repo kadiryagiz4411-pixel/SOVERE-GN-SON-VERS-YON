@@ -54,6 +54,7 @@ Deno.serve(async (req) => {
     const CONVERTKIT_API_KEY = Deno.env.get("CONVERTKIT_API_KEY");
     const CONVERTKIT_FORM_ID = Deno.env.get("CONVERTKIT_FORM_ID");
 
+    let sent = false;
     if (CONVERTKIT_API_KEY && CONVERTKIT_FORM_ID) {
       try {
         // Subscribe to form
@@ -73,6 +74,8 @@ Deno.serve(async (req) => {
         if (!ckResponse.ok) {
           const errText = await ckResponse.text();
           console.error(`[email-webhook] Provider error: ${ckResponse.status} ${errText.slice(0, 180)}`);
+        } else {
+          sent = true;
         }
       } catch (providerErr) {
         console.error(`[email-webhook] Provider call failed:`, providerErr);
@@ -82,7 +85,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true, event }),
+      JSON.stringify({ success: sent, sent, event }),
       {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

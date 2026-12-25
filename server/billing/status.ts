@@ -29,6 +29,7 @@ async function callerUser(req: Request): Promise<{ id: string; email: string } |
   const user = asRecord(await res.json());
   const id = String(user.id || '');
   if (!id) return null;
+  if (!user.email_confirmed_at && !user.confirmed_at) return null;
   return { id, email: String(user.email || '').trim().toLowerCase() };
 }
 

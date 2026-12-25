@@ -14,6 +14,7 @@ const SUPABASE = 'https://sandbox.supabase.test';
 const AUTH_USER = {
   id: '11111111-1111-4111-8111-111111111111',
   email: 'buyer@example.test',
+  email_confirmed_at: '2026-01-01T00:00:00Z',
 };
 const WEBHOOK_SECRET = 'whsec_test_billing';
 const PRICES = {

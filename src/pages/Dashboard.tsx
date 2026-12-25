@@ -14,7 +14,7 @@ import { usePlan } from '@/contexts/PlanContext';
 import { OWNER_EMAIL, SUPERADMIN_PLAN_LABEL, SUPERADMIN_PLAN_TYPE, hasFullWorkspaceAccess } from '@/lib/superadmin';
 import { TierBadge } from '@/components/ui/TierBadge';
 import { saveProposal, getRecentProposals } from '@/lib/proposals';
-import { getDailyLimit, isPaidPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
+import { getDailyLimit, isPaidPlan, isProPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
 import { COST_PER_ACTION, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolvePlanStatus, type ProfileLoadState } from '@/lib/dashboardEntitlements';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
@@ -23,7 +23,6 @@ import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
 import { exportProposalAsPDF, exportProposalAsDOCX } from '@/lib/cvExport';
 import { ProposalDocumentView } from '@/components/documents/DocumentViews';
 import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads } from '@/lib/downloads';
-import { getProposalViewsUsed, incrementProposalViews, canViewProposal, getProposalViewsRemaining, FREE_VIEW_LIMIT } from '@/lib/proposalViews';
 import { FeatureUpgradeModal } from '@/components/FeatureUpgradeModal';
 import { InsufficientCreditsModal } from '@/components/credits/InsufficientCreditsModal';
 import { PaywallModal } from '@/components/modals/PaywallModal';
@@ -157,7 +156,6 @@ const Dashboard = () => {
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [paywallKind, setPaywallKind] = useState<Exclude<PaywallKind, 'none'> | null>(null);
   const [downloadsUsed, setDownloadsUsed] = useState(() => getDownloadsUsedToday());
-  const [proposalViewsUsed, setProposalViewsUsed] = useState(() => getProposalViewsUsed());
   const [upgradeFeature, setUpgradeFeature] = useState<string>('');
   const [selectedTone, setSelectedTone] = useState<string>('professional');
   const { isAdmin } = useAdmin(user);
@@ -700,6 +698,7 @@ const Dashboard = () => {
           const draft = readGuestDraft();
           if (draft?.jobDescription) setJobDescription(draft.jobDescription);
           if (draft?.generatedProposal) setGeneratedProposal(draft.generatedProposal);
+          if (searchParams.get('rewrite') === '1') setShowCVOptimizer(true);
           setLoading(false);
           return;
         }
@@ -766,6 +765,9 @@ const Dashboard = () => {
         // The referral program was discontinued: a leftover ?ref= is only cleaned from the URL.
         if (searchParams.get('ref')) {
           navigate('/dashboard', { replace: true });
+        }
+        if (searchParams.get('rewrite') === '1') {
+          setShowCVOptimizer(true);
         }
 
         try {
@@ -836,7 +838,7 @@ const Dashboard = () => {
       toast.error(tt('Paste a job description first (min 20 characters)', 'Önce bir iş ilanı yapıştırın (en az 20 karakter).'));
       return;
     }
-    if (!isPaidPlan(currentPlan)) {
+    if (!isProPlan(currentPlan)) {
       setUpgradeFeature('Auto-Fill');
       setShowUpgradeModal(true);
       return;
@@ -971,7 +973,7 @@ const Dashboard = () => {
 
       const proposalPayload = {
         jobDescription,
-        tone: isPaidPlan(currentPlan) ? selectedTone : undefined,
+        tone: canAccessFeature(currentPlan, 'hasToneOptimization') ? selectedTone : undefined,
         userProfile: profile ? {
           skills: profile?.skills,
           experience: profile?.experience,
@@ -1027,12 +1029,6 @@ const Dashboard = () => {
       if (isGuest) {
         recordGuestAction('proposal');
         stashGuestDraft({ kind: 'proposal', path: '/dashboard', jobDescription, generatedProposal: proposalText });
-      }
-
-      // For free users: track view count
-      if (isFreePlan) {
-        const newCount = incrementProposalViews();
-        setProposalViewsUsed(newCount);
       }
 
       const serverUsedFree = result?.usedFreeAllowance === true;
@@ -1162,7 +1158,11 @@ const Dashboard = () => {
   };
 
   const handleShareLink = async () => {
-    if (!user || !generatedProposal) return;
+    if (!generatedProposal) return;
+    if (!user) {
+      toast.error(tt('Sign in to create a share link.', 'Paylaşım bağlantısı için giriş yapın.'));
+      return;
+    }
     try {
       // Generate a unique token
       const token = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
@@ -1852,7 +1852,7 @@ const Dashboard = () => {
 
               <label className="text-sm font-medium text-foreground mb-3 flex items-center justify-between">
                 <span>{isFreelancer ? txt.clientBrief : txt.inputLabel}</span>
-                {isPaidPlan(currentPlan) && (
+                {isProPlan(currentPlan) && (
                   <button
                     onClick={handleAutoFill}
                     disabled={isAutoFilling || !jobDescription.trim()}
@@ -1873,7 +1873,7 @@ const Dashboard = () => {
                     )}
                   </button>
                 )}
-                {!isPaidPlan(currentPlan) && (
+                {!isProPlan(currentPlan) && (
                   <button
                     onClick={() => { setUpgradeFeature('Auto-Fill'); setShowUpgradeModal(true); }}
                     className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:text-foreground transition-all"
@@ -1918,7 +1918,7 @@ const Dashboard = () => {
               </div>
 
               {/* Tone Selector - Pro/Elite only */}
-              {isPaidPlan(currentPlan) && (
+              {canAccessFeature(currentPlan, 'hasToneOptimization') && (
                 <ToneSelector
                   selectedTone={selectedTone}
                   onToneChange={setSelectedTone}
@@ -2041,56 +2041,7 @@ const Dashboard = () => {
                     </Tabs>
                   ) : (
                     <>
-                      {/* Free view limit badge */}
-                      {isFreePlan && (
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs text-muted-foreground">
-                            {proposalViewsUsed >= FREE_VIEW_LIMIT
-                              ? txt.freeViewsUsed
-                              : `📄 ${txt.freeViews}: ${proposalViewsUsed}/${FREE_VIEW_LIMIT}`}
-                          </span>
-                          {proposalViewsUsed >= FREE_VIEW_LIMIT && (
-                            <button
-                              onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Proposal Views'); }}
-                              className="text-xs text-primary underline underline-offset-2"
-                            >
-                              {txt.upgradeUnlimited}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Proposal output */}
-                      {isFreePlan && proposalViewsUsed > FREE_VIEW_LIMIT ? (
-                        <div className="relative flex-1 overflow-hidden mb-4 rounded-lg">
-                          <ProposalDocumentView
-                            text={generatedProposal}
-                            className="max-h-[200px] overflow-hidden"
-                            maxHeightClass="max-h-[200px]"
-                            blurred
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-card/80 to-card" />
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="bg-card border border-border rounded-xl px-6 py-5 text-center shadow-xl max-w-xs mx-4">
-                              <div className="text-2xl mb-2">🔒</div>
-                              <p className="text-sm font-semibold text-foreground mb-1">
-                                {txt.dailyFreeViewsUsed}
-                              </p>
-                              <p className="text-xs text-muted-foreground mb-3">
-                                {txt.dailyFreeViewsMsg}
-                              </p>
-                              <button
-                                onClick={() => { setShowUpgradeModal(true); setUpgradeFeature('Monthly Credits'); }}
-                                className="w-full px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
-                              >
-                                {txt.unlockUnlimited}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <ProposalDocumentView text={generatedProposal} className="mb-4 flex-1" />
-                      )}
+                      <ProposalDocumentView text={generatedProposal} className="mb-4 flex-1" />
                     </>
                   )}
                   <div className="pt-3 border-t border-border flex flex-wrap gap-2">
@@ -2325,7 +2276,7 @@ const Dashboard = () => {
         )}
 
         {/* Career Roadmap - Pro/Elite only */}
-        {isPaidPlan(currentPlan) && user && profile && (
+        {isProPlan(currentPlan) && user && profile && (
           <div className="max-w-5xl mx-auto mt-8">
             <CareerRoadmap
               userId={user.id}

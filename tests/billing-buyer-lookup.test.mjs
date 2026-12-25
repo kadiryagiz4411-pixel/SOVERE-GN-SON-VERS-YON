@@ -14,10 +14,12 @@ const SUPABASE = 'https://sandbox.supabase.test';
 const AUTH_USER = {
   id: '11111111-1111-4111-8111-111111111111',
   email: 'buyer@example.test',
+  email_confirmed_at: '2026-01-01T00:00:00Z',
 };
 const OTHER_USER = {
   id: '22222222-2222-4222-8222-222222222222',
   email: 'other@example.test',
+  email_confirmed_at: '2026-01-01T00:00:00Z',
 };
 const GUEST_EMAIL = 'guest@example.test';
 const PRICE_ID = 'pri_singlepass01';
@@ -351,14 +353,13 @@ describe('checkout identity', () => {
     assert.equal(store.paddleCheckout.custom_data.plan_id, 'single_pass');
   });
 
-  test('ignores a forged user id when the session token is invalid', async () => {
+  test('rejects an invalid session token instead of falling through to guest checkout', async () => {
     const result = await postCheckout({
       token: 'forged-session',
       body: { planId: 'single_pass', userId: AUTH_USER.id, guestId: 'guest_forged' },
     });
-    assert.equal(result.status, 200);
-    assert.equal(store.paddleCheckout.custom_data.user_id, undefined);
-    assert.equal(store.paddleCheckout.custom_data.guest_id, 'guest_forged');
+    assert.equal(result.status, 401);
+    assert.equal(store.paddleCheckout, null);
   });
 });
 

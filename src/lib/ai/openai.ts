@@ -41,14 +41,18 @@ function cleanKey(value: string): string {
 }
 
 export function getOpenAIApiKey(): string {
+  // Browser bundles must never read a platform key. Server callers still use OPENAI_API_KEY.
+  const browser = typeof window !== 'undefined';
   const key = cleanKey(
-    readEnvValue('OPENAI_API_KEY') ||
-    readEnvValue('NEXT_PUBLIC_OPENAI_API_KEY') ||
-    readEnvValue('VITE_OPENAI_API_KEY') ||
-    readEnvValue('OPEN_AI_KEY') ||
-    readEnvValue('OPEN_AI_API_KEY') ||
-    readEnvValue('OPENAI_SECRET_KEY') ||
-    '',
+    browser
+      ? ''
+      : (
+        readEnvValue('OPENAI_API_KEY') ||
+        readEnvValue('OPEN_AI_KEY') ||
+        readEnvValue('OPEN_AI_API_KEY') ||
+        readEnvValue('OPENAI_SECRET_KEY') ||
+        ''
+      ),
   );
 
   if (!key && !missingKeyLogged) {

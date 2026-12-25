@@ -202,6 +202,14 @@ const Auth = () => {
    */
   const getResetRedirectUrl = (): string => `${window.location.origin}/reset-password`;
 
+  const sessionEmailConfirmed = (session: { user?: { email_confirmed_at?: string | null; confirmed_at?: string | null } } | null) =>
+    Boolean(session?.user?.email_confirmed_at || session?.user?.confirmed_at);
+
+  const afterAuthPath = () => {
+    if (new URLSearchParams(window.location.search).get('intent') === 'rewrite') return '/dashboard?rewrite=1';
+    return consumeOauthNext() || postAuthPath() || '/dashboard';
+  };
+
   const postAuthPath = () => {
     const raw = new URLSearchParams(window.location.search).get('redirect');
     if (!raw) return null;
@@ -263,8 +271,10 @@ const Auth = () => {
       }
 
       const { data: { session } } = await supabase.auth.getSession();
-      if (session && mode !== 'forgot-password') {
-        navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
+      if (session && sessionEmailConfirmed(session) && mode !== 'forgot-password') {
+        navigate(afterAuthPath(), { replace: true });
+      } else if (session && !sessionEmailConfirmed(session)) {
+        setShowEmailConfirmation(true);
       }
     };
 
@@ -277,7 +287,11 @@ const Auth = () => {
       }
 
       if (event === 'SIGNED_IN' && session && mode !== 'signup' && mode !== 'forgot-password') {
-        navigate(consumeOauthNext() || postAuthPath() || '/dashboard', { replace: true });
+        if (!sessionEmailConfirmed(session)) {
+          setShowEmailConfirmation(true);
+          return;
+        }
+        navigate(afterAuthPath(), { replace: true });
       }
     });
 
@@ -410,8 +424,13 @@ const Auth = () => {
           return;
         }
         const welcomeMsgs: Record<string, string> = { en: 'Welcome back!', tr: 'Hoş geldiniz!', de: 'Willkommen zurück!', fr: 'Bon retour !' };
+        const { data: signedIn } = await supabase.auth.getSession();
+        if (!sessionEmailConfirmed(signedIn.session)) {
+          setShowEmailConfirmation(true);
+          return;
+        }
         toast.success(welcomeMsgs[language] || welcomeMsgs.en);
-        navigate(postAuthPath() || '/dashboard');
+        navigate(afterAuthPath());
       } else {
         // signup. The referral / affiliate program was discontinued: no referral code is read or attached.
         try { localStorage.removeItem('affiliate_ref'); } catch { /* private mode */ }
@@ -441,7 +460,7 @@ const Auth = () => {
           toast.success(createMsgs[language] || createMsgs.en);
           void trackGrowthEvent('registration_completed');
           void attributeRememberedInvite();
-          navigate(postAuthPath() || '/onboarding');
+          navigate(new URLSearchParams(window.location.search).get('intent') === 'rewrite' ? '/dashboard?rewrite=1' : (postAuthPath() || '/onboarding'));
         } else {
           setShowEmailConfirmation(true);
         }

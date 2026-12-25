@@ -84,6 +84,7 @@ export const CVOptimizerModal = ({
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [optimizationNotes, setOptimizationNotes] = useState<{ satisfied: string[]; missing: string[]; guidance: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [rewriteDelivered, setRewriteDelivered] = useState(false);
   const [showCreditsModal, setShowCreditsModal] = useState(false);
   const [paywallKind, setPaywallKind] = useState<Exclude<PaywallKind, 'none'> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -156,6 +157,7 @@ export const CVOptimizerModal = ({
     setIsAnalyzing(true);
     setAnalyzeError(null);
     setTeaserResult(null);
+    setRewriteDelivered(false);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
@@ -241,6 +243,8 @@ export const CVOptimizerModal = ({
           return;
         }
         setOptimizedCV(text);
+        setScore(null);
+        setRewriteDelivered(true);
         setStep('diff');
         recordGuestAction('cv');
         toast.success('CV optimized.');
@@ -312,6 +316,7 @@ export const CVOptimizerModal = ({
       } : null);
       // The score shown here is a document comparison, not an ATS guarantee.
       setScore(null);
+      setRewriteDelivered(true);
       setImprovements([]);
       setInjectedKeywords([]);
       setQuantifiedBullets(0);
@@ -584,11 +589,11 @@ export const CVOptimizerModal = ({
             <CVDiffViewer
               originalCV={cvText}
               optimizedCV={optimizedCV}
-              originalScore={teaserResult?.ats_score ?? 0}
-              optimizedScore={score ?? 0}
+              originalScore={teaserResult?.ats_score ?? null}
+              optimizedScore={score}
               injectedKeywords={injectedKeywords}
               quantifiedBullets={quantifiedBullets}
-              isPaid={canUnlock}
+              isPaid={canUnlock || rewriteDelivered}
               onUnlock={() => { window.location.href = '/pricing'; }}
             />
 

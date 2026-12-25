@@ -43,6 +43,9 @@ Deno.serve(async (req) => {
     if (userErr || !userData.user) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
+    if (!userData.user.email_confirmed_at && !userData.user.confirmed_at) {
+      return jsonResponse({ error: "Confirm your email before managing the account." }, 403);
+    }
     const userId = userData.user.id;
 
     const body = await req.json().catch(() => ({}));

@@ -4,6 +4,11 @@
  */
 importScripts('config.js', 'scraper.js');
 
+function parseHourlyRate(value) {
+  const parsed = Number(String(value ?? '').trim().replace(',', '.').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 let lastAnalyzedHash = '';
 let analyzeSeq = 0;
 // Set to true while forceViewportScan() is running so autoAnalyzeViewport()
@@ -269,7 +274,7 @@ async function forceViewportScan() {
       salary: data.structuredJob?.salary || '',
       skills,
       experience: setts.experience,
-      hourlyRate: Number(setts.hourlyRate) || undefined,
+      hourlyRate: parseHourlyRate(setts.hourlyRate),
       matchDepth: deep ? 'deep' : 'basic',
       deepMatch: deep,
       scoreOnly: true,
@@ -387,7 +392,7 @@ async function autoAnalyzeViewport(data, force) {
       salary: data.structuredJob?.salary || '',
       skills,
       experience: settings.experience,
-      hourlyRate: Number(settings.hourlyRate) || undefined,
+      hourlyRate: parseHourlyRate(settings.hourlyRate),
       matchDepth: deep ? 'deep' : 'basic',
       deepMatch: deep,
       scoreOnly: true,

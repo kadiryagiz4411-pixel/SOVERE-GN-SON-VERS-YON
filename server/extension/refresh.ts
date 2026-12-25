@@ -36,6 +36,13 @@ async function handleRequest(req: Request): Promise<Response> {
     if (!res.ok || !data.access_token) {
       return jsonNoStore({ error: 'Sign in on Sovereign to continue.' }, 401);
     }
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${data.access_token}`, apikey: anon },
+    });
+    const user = await userRes.json().catch(() => ({})) as { email_confirmed_at?: string | null; confirmed_at?: string | null };
+    if (!userRes.ok || (!user.email_confirmed_at && !user.confirmed_at)) {
+      return jsonNoStore({ error: 'email_unconfirmed', message: 'Confirm your email before using this feature.' }, 403);
+    }
     return jsonNoStore({
       success: true,
       accessToken: data.access_token,

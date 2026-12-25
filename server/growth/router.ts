@@ -62,6 +62,7 @@ async function requireUser(req: Request): Promise<Extract<AuthResult, { kind: 'u
   const auth = await authFn(req);
   if (auth.kind === 'none' || auth.kind === 'invalid') return json({ error: 'auth_required' }, 401);
   if (auth.kind === 'unavailable') return json({ error: 'auth_unavailable' }, 503);
+  if (!auth.emailConfirmed) return json({ error: 'email_unconfirmed' }, 403);
   return auth;
 }
 
@@ -137,6 +138,9 @@ async function handleEvents(req: Request): Promise<Response> {
   const checked = validateGrowthEvent(body);
   if (checked.ok === false) return json({ error: checked.error }, 400);
   const auth = await authFn(req);
+  if (auth.kind === 'invalid') return json({ error: 'auth_required' }, 401);
+  if (auth.kind === 'unavailable') return json({ error: 'auth_unavailable' }, 503);
+  if (auth.kind === 'user' && !auth.emailConfirmed) return json({ error: 'email_unconfirmed' }, 403);
   const userId = auth.kind === 'user' ? auth.userId : null;
   try {
     const saved = await saveEvent(checked.event, userId);

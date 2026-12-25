@@ -12,6 +12,7 @@ import { sanitizeAiText } from './_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, HUMAN_WRITING_RULES } from './_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { safeErrorMessage } from './_lib/safeLog.js';
+import { generatedDraftFactsOk } from './_lib/cvIntegrity.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 45 };
 
@@ -225,6 +226,13 @@ ${lock} No markdown.`,
     const followUp3 = sanitizeAiText(textOf(parsed.followUp3 || parsed.follow_up_3, 800));
     const followUp7 = sanitizeAiText(textOf(parsed.followUp7 || parsed.follow_up_7, 800));
     if (!followUp3 || !followUp7) {
+      return jsonNoStore({
+        ...templateFallbackMeta('ai_empty_output'),
+        ...fallbackFollowUps(jobDescription, proposal, clientName),
+      });
+    }
+    const factSource = [proposal, skills, experience].filter(Boolean).join('\n');
+    if (!generatedDraftFactsOk(followUp3, factSource, jobDescription) || !generatedDraftFactsOk(followUp7, factSource, jobDescription)) {
       return jsonNoStore({
         ...templateFallbackMeta('ai_empty_output'),
         ...fallbackFollowUps(jobDescription, proposal, clientName),

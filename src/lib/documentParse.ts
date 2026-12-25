@@ -4,7 +4,7 @@ export interface DocumentSection {
   bullets: string[];
 }
 
-const KNOWN_HEADERS = /^(professional summary|summary|profile|experience|work experience|professional experience|education|skills|core skills|technical skills|certifications|achievements|projects|languages|proposal|cover letter|hook|value|approach|next step|cta|outreach)$/i;
+const KNOWN_HEADERS = /^(professional summary|summary|profile|experience|work experience|professional experience|education|skills|core skills|technical skills|certifications|achievements|projects|languages|proposal|cover letter|hook|value|approach|next step|cta|outreach|özet|profesyonel özet|deneyim|iş deneyimi|eğitim|beceriler|yetenekler|sertifikalar|projeler|diller)$/i;
 
 function stripInlineMarkdown(line: string): string {
   return String(line || '')
@@ -47,10 +47,10 @@ function isSectionHeader(line: string): boolean {
   if (!trimmed || trimmed.length < 2 || trimmed.length > 56) return false;
   if (isBullet(line) || isRule(line)) return false;
   if (KNOWN_HEADERS.test(trimmed)) return true;
-  const letters = trimmed.replace(/[^A-Za-z]/g, '');
+  const letters = trimmed.replace(/[^\p{L}]/gu, '');
   if (letters.length < 3) return false;
   if (trimmed.includes(',')) return false;
-  const upper = trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed);
+  const upper = trimmed === trimmed.toLocaleUpperCase('tr-TR') && /\p{L}/u.test(trimmed);
   return upper;
 }
 

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SUPABASE = 'https://sandbox.supabase.test';
-const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test' };
+const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'buyer@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const GUEST_EMAIL = 'guest@example.test';
 const SECRET = 'pdl_ntfset_current_secret';
 const OLD_SECRET = 'pdl_ntfset_previous_secret';

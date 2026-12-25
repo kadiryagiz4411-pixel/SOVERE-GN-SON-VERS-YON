@@ -358,7 +358,7 @@ export async function exportCVAsPDF(cvText: string, fileName = 'cv', options?: P
     y += 5;
   }
 
-  drawPageFooter(doc, false, pageNum.value);
+  drawPageFooter(doc, showWatermark, pageNum.value);
   paperExport = false;
   doc.save(`${opts.fileName}-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
@@ -536,8 +536,7 @@ async function generateDOCX(content: string, opts: ExportOptions) {
   const sections = parseDocumentSections(content);
   const headerXml = buildDocxHeader({ ...opts, type: opts.type });
   const bodyXml = buildDocxParagraphs(sections, true);
-  const cvPaper = opts.type === 'cv';
-  const footerXml = buildDocxFooter(cvPaper ? false : !opts.isPaid);
+  const footerXml = buildDocxFooter(!opts.isPaid);
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">

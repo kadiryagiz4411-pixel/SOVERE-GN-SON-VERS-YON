@@ -9,7 +9,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-// Lightweight ATS teaser: returns score + first 2 flaws visible, rest locked.
+// Lightweight ATS teaser: returns the score and every flaw the analysis found.
 // No credits consumed — this is the freemium hook.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -47,6 +47,12 @@ Deno.serve(async (req) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+    if (!user.email_confirmed_at && !user.confirmed_at) {
+      return new Response(
+        JSON.stringify({ error: "Confirm your email before using this analysis." }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // The teaser is the free ATS preview (no credits, by design). When it runs on the platform
     // key it is capped per account so it cannot be used as an open-ended proxy. A caller's own
@@ -60,7 +66,7 @@ Deno.serve(async (req) => {
 
     const lang = outputLanguage || "English";
     const jdSection = jobDescription?.trim()
-      ? `\n\nTARGET JOB DESCRIPTION:\n${jobDescription.trim().slice(0, 2000)}`
+      ? `\n\nTARGET JOB DESCRIPTION:\n${jobDescription.trim().slice(0, 8000)}`
       : "";
 
     const systemPrompt = `You are an ATS (Applicant Tracking System) expert. Analyze the CV against the job description (if provided) and respond ONLY with valid JSON.
@@ -87,7 +93,7 @@ Rules:
 - Write in ${lang}
 - Return ONLY the JSON object, no markdown fences`;
 
-    const userPrompt = `CV/RESUME:\n${cvText.trim().slice(0, 6000)}${jdSection}`;
+    const userPrompt = `CV/RESUME:\n${cvText.trim().slice(0, 20000)}${jdSection}`;
 
     const aiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -146,15 +152,11 @@ Rules:
     const allFlaws: string[] = Array.isArray(parsed.flaws) ? parsed.flaws.slice(0, 8) : [];
     const totalFlaws = allFlaws.length;
 
-    // Free tier sees only the first 2 flaws; rest are locked
-    const visibleFlaws = allFlaws.slice(0, 2);
-    const hiddenCount = Math.max(0, totalFlaws - 2);
-
     return new Response(
       JSON.stringify({
         ats_score: score,
-        visible_flaws: visibleFlaws,
-        hidden_flaws_count: hiddenCount,
+        visible_flaws: allFlaws,
+        hidden_flaws_count: 0,
         total_flaws: totalFlaws,
         top_strength: parsed.top_strength ?? "",
       }),

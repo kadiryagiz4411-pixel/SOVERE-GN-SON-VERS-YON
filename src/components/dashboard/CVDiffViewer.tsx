@@ -9,8 +9,8 @@ interface Token { text: string; kind: TokenKind }
 export interface CVDiffViewerProps {
   originalCV: string;
   optimizedCV: string;
-  originalScore: number;
-  optimizedScore: number;
+  originalScore: number | null;
+  optimizedScore: number | null;
   injectedKeywords: string[];
   quantifiedBullets: number;
   isPaid: boolean;
@@ -91,7 +91,7 @@ const SectionPane = ({
   sections: string[];
   tokens: Token[];
   isLeft: boolean;
-  score: number;
+  score: number | null;
   locked: boolean;
   visibleCount: number;
 }) => {
@@ -131,7 +131,7 @@ const SectionPane = ({
       <div className={`px-3 py-2 border-b ${headerClass} flex items-center gap-2 shrink-0`}>
         <span className={`w-2 h-2 rounded-full ${dotClass}`} />
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <span className={`ml-auto text-xs font-semibold ${scoreClass}`}>{score}% ATS</span>
+        {score !== null && <span className={`ml-auto text-xs font-semibold ${scoreClass}`}>{score}% document match</span>}
       </div>
 
       <div className="p-3 text-xs font-mono leading-relaxed max-h-72 overflow-y-auto whitespace-pre-wrap flex-1">
@@ -178,7 +178,8 @@ export const CVDiffViewer = ({
   const maxSections = Math.max(origSections.length, newSections.length);
   const isLocked = !isPaid && maxSections > FREE_VISIBLE;
   const visibleCount = isPaid ? maxSections : FREE_VISIBLE;
-  const scoreDelta = optimizedScore - originalScore;
+  const showScores = originalScore !== null && optimizedScore !== null;
+  const scoreDelta = showScores ? optimizedScore - originalScore : 0;
 
   const visibleKw = showAllKw ? injectedKeywords : injectedKeywords.slice(0, 6);
 
@@ -196,7 +197,8 @@ export const CVDiffViewer = ({
   return (
     <div className="space-y-4">
       {/* ── Metrics bar ───────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${showScores ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        {showScores && (
         <div className="rounded-xl border border-border bg-muted/30 p-3 text-center">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Document match</p>
           <div className="flex items-center justify-center gap-1.5">
@@ -206,6 +208,7 @@ export const CVDiffViewer = ({
           </div>
           <p className="text-[10px] text-green-500 mt-1 font-medium">+{scoreDelta} pts</p>
         </div>
+        )}
 
         <div className="rounded-xl border border-border bg-muted/30 p-3 text-center">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">Keywords</p>

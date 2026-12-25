@@ -11,7 +11,7 @@ import { safeErrorMessage } from '../_lib/safeLog.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
-async function caller(req: Request): Promise<{ id: string } | null> {
+async function caller(req: Request): Promise<{ id: string } | 'unconfirmed' | null> {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/$/, '');
   const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
@@ -20,8 +20,10 @@ async function caller(req: Request): Promise<{ id: string } | null> {
     headers: { Authorization: `Bearer ${token}`, apikey: anon },
   });
   if (!res.ok) return null;
-  const user = await res.json().catch(() => ({})) as { id?: string };
-  return user.id ? { id: user.id } : null;
+  const user = await res.json().catch(() => ({})) as { id?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
+  if (!user.id) return null;
+  if (!user.email_confirmed_at && !user.confirmed_at) return 'unconfirmed';
+  return { id: user.id };
 }
 
 async function profileBillingIds(userId: string): Promise<{ customerId: string; subscriptionId: string }> {
@@ -80,6 +82,7 @@ function notConfigured(missing: string[]): Response {
 async function openPortal(req: Request): Promise<Response> {
   // 1. Who is asking: the Supabase session in the Authorization header. Nothing in the body or query is read.
   const user = await caller(req);
+  if (user === 'unconfirmed') return json({ error: 'Confirm your email before managing billing.', code: 'email_unconfirmed' }, 403);
   if (!user) return json({ error: 'Sign in to manage billing.' }, 401);
   const missing = missingPortalConfig();
   if (missing.length > 0) return notConfigured(missing);

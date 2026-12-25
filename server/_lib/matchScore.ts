@@ -5,6 +5,13 @@ export interface MatchProfile {
   hourlyRate?: number | null;
 }
 
+/** Accept 45, 45.5 and 45,5. Other punctuation is ignored. */
+export function parseHourlyRate(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
+  const parsed = Number(String(value ?? '').trim().replace(',', '.').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export type MatchDepth = 'basic' | 'deep';
 
 export interface MatchResult {
@@ -132,7 +139,7 @@ export function distinctiveDocumentTerms(text: string): string[] {
   const catalog = extractRequiredSkills(text);
   const tokens = String(text || '')
     .toLowerCase()
-    .replace(/[^a-z0-9+#.\s-]/g, ' ')
+    .replace(/[^\p{L}\p{N}+#.\s-]/gu, ' ')
     .split(/\s+/)
     .map((token) => token.replace(/^-+|-+$/g, '').replace(/\.+$/g, ''))
     .filter((token) => token.length >= 4 && !DOCUMENT_STOP.has(token) && !/^\d+$/.test(token));
@@ -286,7 +293,7 @@ export function scoreOpportunity(
   matchScore = Math.max(0, Math.min(99, matchScore));
 
   let acceptanceScore = matchScore;
-  const userRate = Number(profile?.hourlyRate);
+  const userRate = parseHourlyRate(profile?.hourlyRate);
   const jobPay = Number((budget.match(/(\d+(?:\.\d+)?)/) || [])[1] || 0);
   if (Number.isFinite(userRate) && userRate > 0 && jobPay > 0 && jobPay < userRate * 0.7) {
     acceptanceScore -= 12;

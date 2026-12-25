@@ -1,9 +1,8 @@
 /**
  * AI Servis Başlatıcı — tek kaynak OpenAI anahtar çözümlemesi.
  *
- * 1) Kullanıcı BYOK
- * 2) Env aliases (OPENAI_API_KEY, VITE_OPENAI_API_KEY, NEXT_PUBLIC_OPENAI_API_KEY)
- * 3) Yoksa throw yok — boş string + uyarı (UI toast çağıran tarafta)
+ * The browser may use only a user-supplied BYOK key. Platform OpenAI keys stay
+ * on the server and are never read from VITE_ / NEXT_PUBLIC_ aliases.
  */
 
 export const BYOK_STORAGE_KEY = 'sovereign_byok_key';
@@ -40,38 +39,9 @@ function readStoredByok(): string {
   }
 }
 
-function readEnvAlias(key: string): string {
-  try {
-    const meta = (import.meta.env as Record<string, string | undefined>)[key];
-    if (isUsableKey(meta)) return String(meta).trim();
-  } catch { /* ignore */ }
-  try {
-    const node = typeof process !== 'undefined' ? process.env?.[key] : undefined;
-    if (isUsableKey(node)) return String(node).trim();
-  } catch { /* ignore */ }
-  return '';
-}
-
-function readViteSystemKey(): string {
-  return (
-    readEnvAlias('OPENAI_API_KEY') ||
-    readEnvAlias('NEXT_PUBLIC_OPENAI_API_KEY') ||
-    readEnvAlias('VITE_OPENAI_API_KEY') ||
-    readEnvAlias('OPEN_AI_KEY') ||
-    readEnvAlias('OPEN_AI_API_KEY') ||
-    readEnvAlias('OPENAI_SECRET_KEY') ||
-    ''
-  );
-}
-
 export const getActiveApiKey = (userCustomKey?: string | null): string => {
   if (isUsableKey(userCustomKey)) return userCustomKey.trim();
-  const storedByok = readStoredByok();
-  if (storedByok) return storedByok;
-  const envKey = readViteSystemKey();
-  if (envKey) return envKey;
-  console.warn('No active OpenAI API key found in BYOK or VITE_OPENAI_API_KEY');
-  return '';
+  return readStoredByok();
 };
 
 /** @deprecated Use getActiveApiKey — never throws. */

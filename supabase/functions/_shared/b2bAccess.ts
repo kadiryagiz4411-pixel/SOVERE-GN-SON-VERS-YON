@@ -60,6 +60,9 @@ export async function requireB2BCaller(
   if (userError || !user) {
     return { ok: false, response: jsonError(401, "invalid_token", "Your session is not valid. Please sign in again.") };
   }
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return { ok: false, response: jsonError(403, "email_unconfirmed", "Confirm your email before using this feature.") };
+  }
 
   const { data: row, error: profileError } = await supabase
     .from("profiles")

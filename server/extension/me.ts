@@ -137,6 +137,9 @@ async function handleRequest(req: Request): Promise<Response> {
     const user = asRecord(await userRes.json());
     const userId = String(user.id || '');
     const email = String(user.email || '').trim().toLowerCase();
+    if (!user.email_confirmed_at && !user.confirmed_at) {
+      return jsonNoStore({ success: false, signedIn: false, error: 'Confirm your email before using this feature.' }, 403);
+    }
 
     if (userId) {
       await refreshCreditsIfDue(supabaseUrl, anon, token, userId);

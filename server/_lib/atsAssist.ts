@@ -8,6 +8,7 @@ import { completeChatDetailed, parseJsonObject } from './complete.js';
 import { sanitizeAiText } from './sanitize.js';
 import { CV_WRITER_RULES, HUMAN_SAMPLING } from './tone.js';
 import { AI_BUSY_MESSAGE } from './openai.js';
+import { generatedDraftFactsOk } from './cvIntegrity.js';
 
 function textOf(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -20,9 +21,9 @@ function stringList(value: unknown, max: number): string[] {
 
 function resumeSupports(resume: string, bullet: string): boolean {
   const source = resume.toLowerCase();
-  const words = bullet.toLowerCase().match(/[a-z][a-z0-9+#.]{3,}/g) || [];
+  const words = bullet.toLowerCase().match(/\p{L}[\p{L}\p{N}+#.]{3,}/gu) || [];
   const invented = words.filter((word) => !source.includes(word) && !/^(with|from|that|this|have|were|been|their|about|into|over|under|after|before)$/.test(word));
-  return invented.length <= Math.max(2, Math.floor(words.length * 0.35));
+  return invented.length === 0;
 }
 
 export async function handleAtsAssist(
@@ -39,7 +40,7 @@ export async function handleAtsAssist(
   if (mode === 'ats-narrative') {
     const generated = await completeChatDetailed(apiKey, {
       system: 'Explain document gaps only. Do not invent experience, employers, skills, or metrics. Two or three sentences. No bullet points.',
-      user: `RESUME:\n${resume.slice(0, 4000)}\n\nJOB DESCRIPTION:\n${jobDescription.slice(0, 3000)}`,
+      user: `RESUME:\n${resume}\n\nJOB DESCRIPTION:\n${jobDescription}`,
       temperature: HUMAN_SAMPLING.temperature,
       top_p: HUMAN_SAMPLING.top_p,
       maxTokens: 220,
@@ -64,10 +65,10 @@ Return JSON: { "originalBullets": [], "rewrittenBullets": [], "keywordsInjected"
 KEYWORDS TO CONSIDER ONLY IF ALREADY EVIDENCED: ${gaps.join(', ') || 'none'}
 
 RESUME:
-${resume.slice(0, 4000)}
+${resume}
 
 JOB DESCRIPTION:
-${jobDescription.slice(0, 3000)}`,
+${jobDescription}`,
     json: true,
     temperature: HUMAN_SAMPLING.temperature,
     top_p: HUMAN_SAMPLING.top_p,
@@ -81,11 +82,12 @@ ${jobDescription.slice(0, 3000)}`,
   if (!rewrittenBullets.length || rewrittenBullets.some((bullet) => !resumeSupports(resume, bullet))) {
     return jsonNoStore({ success: false, error: 'The resume rewrite did not finish. Please try again.' }, 502);
   }
+  const opener = sanitizeAiText(String(parsed.coverLetterOpener || ''));
   return jsonNoStore({
     success: true,
     originalBullets: stringList(parsed.originalBullets, 6),
     rewrittenBullets,
     keywordsInjected: stringList(parsed.keywordsInjected, 15).filter((keyword) => resume.toLowerCase().includes(keyword.toLowerCase())),
-    coverLetterOpener: sanitizeAiText(String(parsed.coverLetterOpener || '')),
+    coverLetterOpener: opener && generatedDraftFactsOk(opener, resume, jobDescription) ? opener : '',
   });
 }

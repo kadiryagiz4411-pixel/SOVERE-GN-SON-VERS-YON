@@ -32,11 +32,14 @@ beforeEach(() => {
   __resetRateLimits();
   delete process.env.RESEND_API_KEY;
   delete process.env.INVITE_EMAIL_FROM;
-  state = { invites: [{ id: 'inv-1', email: 'new.hire@example.test', role: 'recruiter' }], adminOk: true, sentAt: null, resend: 'ok', calls: [], patches: [], emails: [] };
+  state = { invites: [{ id: 'inv-1', email: 'new.hire@example.test', role: 'recruiter' }], adminOk: true, confirmed: true, sentAt: null, resend: 'ok', calls: [], patches: [], emails: [] };
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
     const method = String(init.method || 'GET').toUpperCase();
     state.calls.push(`${method} ${url.hostname}${url.pathname}`);
+    if (url.pathname === '/auth/v1/user') {
+      return json({ id: 'admin-1', email: 'admin@example.test', email_confirmed_at: state.confirmed ? '2026-01-01T00:00:00Z' : null });
+    }
     if (url.hostname === 'api.resend.com') {
       state.emails.push({ headers: init.headers, body: JSON.parse(String(init.body)) });
       return state.resend === 'ok' ? json({ id: 'em_1' }) : json({ message: 'bad' }, 422);
@@ -55,6 +58,15 @@ describe('POST /api/org/invite-email', () => {
     const res = await call({ email: 'new.hire@example.test' }, '');
     assert.equal(res.status, 401);
     assert.equal(state.calls.length, 0);
+  });
+
+  test('an unconfirmed administrator cannot send an invitation e-mail', async () => {
+    process.env.RESEND_API_KEY = 're_test'; process.env.INVITE_EMAIL_FROM = 'Sovereign <hello@sovereignapp.pro>';
+    state.confirmed = false;
+    const res = await call({ email: 'new.hire@example.test' });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'email_unconfirmed');
+    assert.equal(state.emails.length, 0);
   });
 
   test('a caller who is not an organization administrator gets 403 and nothing is sent', async () => {

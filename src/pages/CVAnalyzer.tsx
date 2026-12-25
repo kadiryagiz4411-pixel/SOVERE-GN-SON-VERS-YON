@@ -3,7 +3,6 @@ import { ScanSearch, FileSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
-import { FeatureGuard } from '@/components/auth/FeatureGuard';
 import EvidenceReportView from '@/components/b2b/EvidenceReportView';
 import { buildTextMatchReport, parseRequirements } from '@/lib/b2b/evidenceReport';
 
@@ -28,11 +27,10 @@ export default function CVAnalyzer() {
 
   return (
     <GatedAppPage
-      required="enterprise"
+      required="elite"
       featureName="CV Document Analyzer"
-      description="Document analysis of one CV is part of Enterprise B2B."
+      description="Document analysis of one CV is available on Elite."
     >
-      <FeatureGuard feature="fraud_detector">
         <div className="p-6 max-w-4xl mx-auto space-y-5">
           <div>
             <p className="text-xs uppercase tracking-widest text-amber-400 font-semibold">Elite</p>
@@ -68,7 +66,6 @@ export default function CVAnalyzer() {
             </div>
           )}
         </div>
-      </FeatureGuard>
     </GatedAppPage>
   );
 }

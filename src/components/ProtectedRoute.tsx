@@ -60,6 +60,10 @@ export const ProtectedRoute = ({ children, allowGuest = false }: ProtectedRouteP
     return <Navigate to="/auth" replace />;
   }
 
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    return <Navigate to="/auth" replace />;
+  }
+
   const alreadyDone = lsOnboardingDone() || onboardingCompleted;
   const onOnboardingPage = location.pathname === '/onboarding';
 

@@ -447,24 +447,15 @@ const CVBuilder = () => {
       return;
     }
 
-    // DOCX files - XML extraction via JSZip
+    // DOCX files use the same decoder as the other document tools, including XML entities.
     if (file.name.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
       try {
-        const JSZip = (await import('jszip')).default;
-        const zip = await JSZip.loadAsync(file);
-        const docXml = await zip.file('word/document.xml')?.async('string');
-        if (docXml) {
-          const text = docXml
-            .replace(/<w:p[^>]*>/g, '\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim();
-          if (text.length > 50) {
-            setUploadedText(text);
-            toast.success(language === 'tr' ? 'DOCX yüklendi!' : 'DOCX loaded!');
-          } else {
-            toast.error(language === 'tr' ? 'DOCX\'den metin çıkarılamadı.' : 'Could not extract text from DOCX.');
-          }
+        const text = await readDocumentText(file);
+        if (text.length > 50) {
+          setUploadedText(text);
+          toast.success(language === 'tr' ? 'DOCX yüklendi!' : 'DOCX loaded!');
+        } else {
+          toast.error(language === 'tr' ? 'DOCX\'den metin çıkarılamadı.' : 'Could not extract text from DOCX.');
         }
       } catch {
         toast.error(language === 'tr' ? 'DOCX okunamadı.' : 'Could not read DOCX.');

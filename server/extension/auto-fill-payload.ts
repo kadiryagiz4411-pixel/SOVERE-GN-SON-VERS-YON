@@ -33,6 +33,9 @@ async function handleRequest(req: Request): Promise<Response> {
   if (auth.kind === 'unavailable') {
     return json({ error: 'Authentication is temporarily unavailable' }, 503);
   }
+  if (!auth.emailConfirmed) {
+    return json({ error: 'Confirm your email before using this feature.' }, 403);
+  }
 
   try {
     const body = await readJsonBody<{

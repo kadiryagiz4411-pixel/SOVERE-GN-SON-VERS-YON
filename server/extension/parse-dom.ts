@@ -5,7 +5,8 @@ import { AI_RESULT_META, templateFallbackMeta } from '../_lib/fallbackMeta.js';
 import { exposeApi } from '../_lib/http.js';
 import { getOpenAIApiKey, AI_BUSY_MESSAGE } from '../_lib/openai.js';
 import { aiFailureResponse, aiNotConfiguredResponse } from '../_lib/aiFailure.js';
-import { matchBand, scoreOpportunity } from '../_lib/matchScore.js';
+import { matchBand, parseHourlyRate, scoreOpportunity } from '../_lib/matchScore.js';
+import { finalizeGeneratedProposal } from '../_lib/cvIntegrity.js';
 import { sanitizeAiText } from '../_lib/sanitize.js';
 import { HUMAN_JSON_SAMPLING, HUMAN_SAMPLING, SCREEN_ANALYST_RULES, PROPOSAL_CLOSER_RULES } from '../_lib/tone.js';
 import { languageLock, resolveOutputLanguage } from '../_lib/outputLanguage.js';
@@ -316,7 +317,7 @@ async function handleRequest(req: Request): Promise<Response> {
         skills: Array.isArray(body.skills) ? body.skills : [],
         experience: body.experience,
         profession: body.profession,
-        hourlyRate: body.hourlyRate,
+        hourlyRate: parseHourlyRate(body.hourlyRate) ?? undefined,
       },
       pageTitle,
       pageText,
@@ -398,10 +399,22 @@ async function handleRequest(req: Request): Promise<Response> {
       ].join('\n');
       const parsed = await completeJson(apiKey, proposalSystemPrompt, context, HUMAN_SAMPLING);
       const modelProposal = String(parsed.proposal || parsed.coverLetter || '');
-      const proposalText = sanitizeAiText(
-        modelProposal
-        || `I can take this on. ${pageTitle || 'This brief'} is a clear execution job. I'll start with the core requirement and send a first working pass quickly.`,
-      );
+      const candidateSource = [
+        (Array.isArray(body.skills) ? body.skills : []).join('\n'),
+        String(body.pastWins || body.experience || ''),
+        String(body.profession || ''),
+        parseHourlyRate(body.hourlyRate) ? `${parseHourlyRate(body.hourlyRate)}` : '',
+      ].filter(Boolean).join('\n');
+      const finalized = modelProposal.trim()
+        ? finalizeGeneratedProposal(sanitizeAiText(modelProposal), candidateSource, pageText)
+        : { ok: false as const, reason: 'empty' };
+      if (finalized.ok === false) {
+        return jsonNoStore({
+          success: false,
+          error: 'The proposal could not be checked against the saved profile. Please try again.',
+        }, 502, guestHeaders);
+      }
+      const proposalText = finalized.proposal;
       const painPoint = sanitizeAiText(String(parsed.painPoint || 'Technical implementation required'));
       const title = sanitizeAiText(String(parsed.title || pageTitle || 'Job posting'));
       return jsonNoStore({
@@ -425,7 +438,7 @@ async function handleRequest(req: Request): Promise<Response> {
         ...matchPayload,
         ...guestFields,
         // Canned text must never be presented as a model result.
-        ...(modelProposal.trim() ? AI_RESULT_META : templateFallbackMeta('ai_empty_output')),
+        ...AI_RESULT_META,
       }, 200, guestHeaders);
     }
 

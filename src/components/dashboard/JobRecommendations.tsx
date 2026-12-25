@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { resolveUpworkJobUrl, upworkSearchUrl } from '@/lib/upwork';
+import { isElitePlan, isProPlan } from '@/lib/plans';
 import {
   ExternalLink, Briefcase, Clock, TrendingUp,
   Loader2, RefreshCw, Star, Zap, Crown, ChevronDown, ChevronUp,
@@ -61,8 +62,8 @@ export const JobRecommendations = ({
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const isElite = plan === 'elite';
-  const isPro = plan === 'pro';
+  const isElite = isElitePlan(plan);
+  const isPro = isProPlan(plan);
 
   const fetchRecommendations = async () => {
     setLoading(true);

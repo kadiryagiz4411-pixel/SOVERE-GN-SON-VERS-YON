@@ -32,6 +32,25 @@ function bearerToken(req: Request): string {
   return (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
 }
 
+async function verifiedCaller(token: string): Promise<true | 'unconfirmed' | null> {
+  const base = supabaseBase();
+  const anon = anonKey();
+  if (!base || !anon) return null;
+  try {
+    const res = await fetch(`${base}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: anon },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const user = await res.json().catch(() => ({})) as { id?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
+    if (!user.id) return null;
+    if (!user.email_confirmed_at && !user.confirmed_at) return 'unconfirmed';
+    return true;
+  } catch {
+    return null;
+  }
+}
+
 function supabaseBase(): string {
   return firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
 }
@@ -108,6 +127,10 @@ async function handleRequest(req: Request): Promise<Response> {
   }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ error: 'invalid_email' }, 400);
+
+  const caller = await verifiedCaller(token);
+  if (caller === 'unconfirmed') return json({ error: 'email_unconfirmed' }, 403);
+  if (!caller) return json({ error: 'unauthenticated' }, 401);
 
   const limited = checkRateLimit(`org-invite-email:${token.slice(-24)}`, { limit: 20, windowMs: 60 * 60_000 });
   if (!limited.allowed) return json({ error: 'rate_limited' }, 429);
