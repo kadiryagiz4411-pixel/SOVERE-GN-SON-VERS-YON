@@ -75,6 +75,11 @@ export default function TermsOfServicePage() {
             <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
           </li>
           <li>
+            <strong className="text-white">Refunds.</strong> Refunds follow the{' '}
+            <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
+            Sovereign does not offer a voluntary worldwide 14-day money-back guarantee. Mandatory consumer rights that cannot be waived still apply, including a statutory withdrawal right where the law gives one. Paddle, as Merchant of Record, reviews refund and withdrawal requests for an order.
+          </li>
+          <li>
             <strong className="text-white">{singlePassLabel()}</strong> is a one-time digital purchase that grants one pass credit for a single AI generation. It does not renew and is not a subscription.
           </li>
         </ul>

@@ -185,6 +185,11 @@ describe('legal pages', () => {
     assert.match(refund, /takes effect at the end of the billing period/);
     assert.equal(/90[- ]day/i.test(refund), false);
     assert.match(refund, /\/contact/);
+    const terms = read('src/pages/Terms.tsx');
+    assert.match(terms, /does not offer a voluntary worldwide 14-day money-back guarantee/);
+    assert.match(terms, /Mandatory consumer rights that cannot be waived still apply/);
+    assert.match(terms, /Paddle, as Merchant of Record, reviews refund and withdrawal requests/);
+    assert.match(read('src/components/landing/PricingSection.tsx'), /does not offer a voluntary worldwide money-back guarantee/);
   });
 
   test('contact, legal and privacy mailboxes come from the confirmed seller config', () => {

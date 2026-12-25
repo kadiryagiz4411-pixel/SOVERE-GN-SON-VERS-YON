@@ -8,7 +8,7 @@ const CONTACT_CARDS = [
   {
     icon: Mail,
     title: 'Customer support',
-    body: 'Account access, product help and technical problems. Refund requests can also come to us.',
+    body: 'Account access, product help and technical problems. Eligible refund requests go to Paddle, the Merchant of Record. We can help you gather the order details.',
   },
   {
     icon: Scale,
