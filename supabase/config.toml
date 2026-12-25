@@ -58,3 +58,12 @@ verify_jwt = false
 
 [functions.scan-jobs]
 verify_jwt = false
+
+[functions.ats-teaser]
+verify_jwt = true
+
+[functions.resend-email]
+verify_jwt = true
+
+[functions.super-api]
+verify_jwt = true

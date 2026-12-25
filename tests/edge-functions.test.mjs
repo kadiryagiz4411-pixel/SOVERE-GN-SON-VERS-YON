@@ -697,3 +697,17 @@ describe('public lead endpoints and abuse limits', () => {
     assert.match(src, /bulk-invite-unavailable/);
   });
 });
+
+describe('sample Production functions are closed', () => {
+  for (const name of ['resend-email', 'super-api']) {
+    test(`${name}: any call answers 410 and sends no mail`, silence(async () => {
+      const handler = await loadHandler(`supabase/functions/${name}/index.ts`);
+      const res = await handler(post({ to: 'a@b.co', subject: 'x', html: '<p>x</p>', name: 'x' }));
+      assert.equal(res.status, 410);
+      assert.equal((await res.json()).error, 'endpoint_closed');
+      assert.equal(world.openaiCalls.length, 0);
+      assert.equal(world.other.length, 0);
+      assert.equal(world.clients.length, 0);
+    }));
+  }
+});
