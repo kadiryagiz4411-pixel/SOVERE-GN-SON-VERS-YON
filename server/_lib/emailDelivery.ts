@@ -33,8 +33,27 @@ export function normalizeRecipient(value: unknown): string | null {
   return email;
 }
 
+export function normalizeSender(value: unknown): string | null {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  if (!raw || raw.length > 254) return null;
+  const angledOnly = raw.match(/^<([^<>\s]+@[^<>\s]+\.[^<>\s]+)>$/);
+  if (angledOnly) {
+    const email = angledOnly[1].toLowerCase();
+    return EMAIL_RE.test(email) ? email : null;
+  }
+  const named = raw.match(/^(?:"([^"]+)"|([^<>]+?))\s*<([^<>\s]+@[^<>\s]+\.[^<>\s]+)>$/);
+  if (named) {
+    const name = String(named[1] || named[2] || '').replace(/[\r\n<>]/g, '').trim();
+    const email = named[3].toLowerCase();
+    if (!name || !EMAIL_RE.test(email)) return null;
+    return `${name} <${email}>`;
+  }
+  const email = raw.toLowerCase();
+  return EMAIL_RE.test(email) ? email : null;
+}
+
 export function emailProviderConfigured(): boolean {
-  return Boolean(env('RESEND_API_KEY') && firstEnv('INVITE_EMAIL_FROM', 'LIFECYCLE_EMAIL_FROM'));
+  return Boolean(env('RESEND_API_KEY') && normalizeSender(firstEnv('INVITE_EMAIL_FROM', 'LIFECYCLE_EMAIL_FROM')));
 }
 
 export function escapeHtml(value: string): string {
@@ -61,7 +80,7 @@ export async function sendTransactionalEmail(message: EmailMessage): Promise<Ema
     return { outcome: 'invalid', providerId: null, attempts: 0, statusCode: null };
   }
   const apiKey = env('RESEND_API_KEY');
-  const from = firstEnv('INVITE_EMAIL_FROM', 'LIFECYCLE_EMAIL_FROM');
+  const from = normalizeSender(firstEnv('INVITE_EMAIL_FROM', 'LIFECYCLE_EMAIL_FROM'));
   if (!apiKey || !from) return { outcome: 'not_configured', providerId: null, attempts: 0, statusCode: null };
 
   let lastStatus: number | null = null;

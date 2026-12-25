@@ -14,6 +14,7 @@ const {
   verifyResendWebhook,
   deliveryStatusFromEvent,
   normalizeRecipient,
+  normalizeSender,
 } = await import('../server/_lib/emailDelivery.ts');
 const webhook = (await import('../server/email/webhook.ts')).default;
 
@@ -58,7 +59,40 @@ describe('transactional email', () => {
     assert.equal(result.providerId, 'em_accepted');
     assert.equal(result.attempts, 2);
     assert.equal(calls[0].headers['Idempotency-Key'], 'invite-1');
+    assert.equal(calls[0].body.from, 'Sovereign <noreply@sovereignapp.pro>');
     assert.equal(calls.length, 2);
+  });
+
+  test('accepts a bracket-only sender and rejects an unusable from value', async () => {
+    assert.equal(normalizeSender('<noreply@sovereignapp.pro>'), 'noreply@sovereignapp.pro');
+    assert.equal(normalizeSender('Sovereign <noreply@sovereignapp.pro>'), 'Sovereign <noreply@sovereignapp.pro>');
+    assert.equal(normalizeSender('noreply@sovereignapp.pro'), 'noreply@sovereignapp.pro');
+    assert.equal(normalizeSender('not-a-sender'), null);
+    const previous = process.env.INVITE_EMAIL_FROM;
+    process.env.INVITE_EMAIL_FROM = '<noreply@sovereignapp.pro>';
+    globalThis.fetch = async (input, init = {}) => {
+      calls.push({ url: String(input), body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ id: 'em_from' }), { status: 200 });
+    };
+    const accepted = await sendTransactionalEmail({
+      to: 'person@example.test',
+      subject: 'Hello',
+      text: 'Hello',
+      html: '<p>Hello</p>',
+      idempotencyKey: 'invite-from',
+    });
+    assert.equal(accepted.outcome, 'accepted');
+    assert.equal(calls[0].body.from, 'noreply@sovereignapp.pro');
+    process.env.INVITE_EMAIL_FROM = 'not-a-sender';
+    const rejected = await sendTransactionalEmail({
+      to: 'person@example.test',
+      subject: 'Hello',
+      text: 'Hello',
+      html: '<p>Hello</p>',
+      idempotencyKey: 'invite-bad-from',
+    });
+    assert.equal(rejected.outcome, 'not_configured');
+    process.env.INVITE_EMAIL_FROM = previous;
   });
 
   test('does not retry a provider refusal', async () => {
