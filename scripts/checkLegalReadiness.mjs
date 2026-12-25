@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REQUIRED_SELLER = ['legalName', 'businessAddress', 'supportPhone', 'contactEmail', 'supportEmail', 'legalEmail', 'privacyEmail'];
+const REQUIRED_SELLER = ['legalName', 'supportPhone', 'contactEmail', 'supportEmail', 'legalEmail', 'privacyEmail'];
 
 export function emptyLegalFields(source) {
   const block = (name) => new RegExp(`export const ${name} = \\{([\\s\\S]*?)\\} as const;`).exec(source)?.[1] ?? '';

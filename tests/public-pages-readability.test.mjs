@@ -157,7 +157,7 @@ test('built output (when dist exists): shell is empty, pages keep their own cont
     'dist/features/index.html': [/Enterprise \/ Agency/, /canonical" href="https:\/\/sovereignapp\.pro\/features"/],
     'dist/terms/index.html': [/Merchant of Record/, /canonical" href="https:\/\/sovereignapp\.pro\/terms"/, /Seller legal name/],
     'dist/privacy/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/privacy"/, /Privacy/],
-    'dist/refund/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/refund"/, /14-Day Money-Back/],
+    'dist/refund/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/refund"/, /statutory withdrawal/i],
     'dist/contact/index.html': [/canonical" href="https:\/\/sovereignapp\.pro\/contact"/, /Contact/],
   };
   for (const [file, res] of Object.entries(expectations)) {

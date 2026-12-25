@@ -25,7 +25,7 @@ Read-only. Nothing in Paddle was changed. How it was read, honestly:
 
 **Finding that needs the owner (high priority for the website review).** Paddle's account legal name is "Comstar Digital
 LABS.", the repository and public pages name an **individual** seller, "Kadir Yağız" (`src/config/legal.ts`), and the Paddle
-account email differs from the public contact mailbox (`kadiryagiz4411@gmail.com`). Paddle compares the website with the
+account email is the support mailbox named in `src/config/legal.ts`. Paddle compares the website with the
 verified seller. I do not know which is right and did not change either: the owner must say who the legal seller is and have
 the website and the Paddle account say the same thing (see `LEGAL_AND_SELLER_OPEN_ITEMS.md`).
 

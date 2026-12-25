@@ -115,10 +115,11 @@ describe('legal disclosure and enterprise document', () => {
       assert.match(app, new RegExp(`path="${path}"`));
     }
     const legal = read('src/config/legal.ts');
-    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
+    assert.match(legal, /businessAddress: ''/);
     assert.match(legal, /legalName: 'Kadir Yağız'/);
     const block = read('src/components/legal/LegalPage.tsx');
-    assert.match(block, /SELLER_PROFILE\.businessAddress/);
+    assert.match(block, /SELLER_PROFILE\.supportEmail/);
+    assert.doesNotMatch(block, /185\. Sokak/);
     assert.match(block, /trading as \{SELLER_PROFILE\.brandName\}/);
     assert.doesNotMatch(block, /OWNER INPUT REQUIRED/);
     assert.match(read('src/pages/Refund.tsx'), /SellerIdentityBlock/);
@@ -156,7 +157,8 @@ describe('legal disclosure and enterprise document', () => {
     assert.match(read('src/components/TrialBanner.tsx'), /PLAN_PRICES\.elite\.monthly/);
     assert.doesNotMatch(read('src/components/TrialBanner.tsx'), /\$39/);
     assert.match(read('src/components/b2b/EvidenceReportView.tsx'), /not a finding about the person/);
-    assert.match(read('docs/PADDLE_REVIEW_PACKAGE.md'), /Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye/);
+    assert.doesNotMatch(read('docs/PADDLE_REVIEW_PACKAGE.md'), /185\. Sokak/);
+    assert.doesNotMatch(read('docs/product/ENTERPRISE_AGENCY_PRICING.md'), /185\. Sokak/);
     assert.doesNotMatch(read('docs/PADDLE_REVIEW_PACKAGE.md'), /OWNER INPUT REQUIRED: \.\.\./);
     assert.match(read('src/components/pricing/PricingTable.tsx'), /\/enterprise-agency-pricing\.pdf/);
     const cvBuilder = read('src/pages/CVBuilder.tsx');

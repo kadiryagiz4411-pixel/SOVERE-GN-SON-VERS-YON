@@ -131,7 +131,10 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="12. Contact">
         <p>
           Privacy inquiries and general support:{' '}
-          <Link to="/contact" className="text-primary hover:underline">Contact</Link>.
+          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>
+          {', '}
+          {SELLER_PROFILE.supportPhone}, or the{' '}
+          <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
         </p>
       </LegalSection>
     </LegalPage>

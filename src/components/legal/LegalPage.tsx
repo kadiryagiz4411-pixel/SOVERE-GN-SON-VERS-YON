@@ -31,7 +31,7 @@ const LEGAL_PAGES: Record<string, { path: string; description: string }> = {
   },
   'Refund Policy': {
     path: '/refund',
-    description: 'Sovereign refund and cancellation policy: 14-day money-back guarantee on subscriptions, Single Pass, and how to request a refund.',
+    description: 'Sovereign refund and cancellation policy: statutory withdrawal rights, Paddle refund review, Single Pass, and how to request a refund.',
   },
   Contact: {
     path: '/contact',
@@ -124,11 +124,11 @@ export function SellerIdentityBlock() {
       <dd>Individual seller</dd>
       <dt className="font-medium text-white">Seller legal name</dt>
       <dd><ConfigValue value={SELLER_PROFILE.legalName} label="full legal name of the individual seller" /></dd>
-      <dt className="font-medium text-white">Seller address</dt>
+      <dt className="font-medium text-white">Support email</dt>
       <dd>
-        {SELLER_PROFILE.businessAddress.trim()
-          ? SELLER_PROFILE.businessAddress
-          : 'A postal address is not published. Contact the seller at the support email below.'}
+        <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>
+          {SELLER_PROFILE.supportEmail}
+        </a>
       </dd>
       <dt className="font-medium text-white">Support</dt>
       <dd>

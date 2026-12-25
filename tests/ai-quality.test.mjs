@@ -58,7 +58,7 @@ test('no UI promises a hiring outcome, a guaranteed ATS score or an ATS bypass',
   const banned = /ATS Bypass|80%\+ ATS|ATS Score Guaranteed|Interview Guarantee|Credit Back Promise|30-Day (Guarantee|Credit)|Pay once, use forever|78% (higher|better)/i;
   for (const rel of files) assert.ok(!banned.test(read(rel)), `${rel} contains a misleading guarantee or statistic`);
   assert.ok(!fs.existsSync(path.join(root, 'src/components/UpgradeModal.tsx')), 'the dead lifetime-pricing modal must stay deleted');
-  assert.match(read('src/components/GuaranteeBadge.tsx'), /14-day money-back guarantee/);
+  assert.match(read('src/components/GuaranteeBadge.tsx'), /Refunds follow the Refund Policy/);
   assert.match(read('src/components/GuaranteeBadge.tsx'), /no interview,\s+offer or hiring outcome is guaranteed/);
 });
 

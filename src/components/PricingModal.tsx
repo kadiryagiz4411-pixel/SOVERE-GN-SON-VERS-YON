@@ -78,7 +78,7 @@ export function PricingModal({ open, onClose, currentTier }: PricingModalProps) 
         <div className="px-6 pb-5 flex items-center justify-between gap-4 border-t border-border pt-4">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Star className="w-3.5 h-3.5 text-amber-400" />
-            <span>14-day money-back guarantee on subscriptions.</span>
+            <span>Refunds follow the Refund Policy.</span>
           </div>
           <button
             type="button"

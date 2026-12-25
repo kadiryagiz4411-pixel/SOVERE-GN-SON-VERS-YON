@@ -127,7 +127,7 @@ export function PricingTable({
         <p>{TAX_NOTE}</p>
         <p>
           Subscriptions renew automatically at the end of each billing period (monthly or annual) until
-          cancelled. Subscription plans include a 14-day money-back guarantee, see our{" "}
+          cancelled. Refunds follow our{" "}
           <Link to="/refund" className="underline underline-offset-2 hover:text-slate-300">Refund Policy</Link>
           {", "}
           <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>

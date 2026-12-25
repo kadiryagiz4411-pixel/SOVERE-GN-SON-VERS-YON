@@ -13,7 +13,7 @@
  */
 
 /** Identifies the wording of the Terms + Refund Policy checkout dialog. */
-export const CHECKOUT_CONSENT_VERSION = 'checkout-consent-2026-12-20';
+export const CHECKOUT_CONSENT_VERSION = 'checkout-consent-2026-12-25';
 
 export type CheckoutPlan = 'standard' | 'pro' | 'elite' | 'enterprise' | 'single_pass';
 export type CheckoutCycle = 'monthly' | 'yearly' | 'once';

@@ -200,7 +200,7 @@ export function UpgradeModal({ open, featureKey, onClose }: UpgradeModalProps) {
         {/* Trust footer */}
         <div className="px-6 pb-4 text-center">
           <p className="text-xs text-slate-700">
-            14 day money back guarantee. Secure checkout.
+            Refunds follow the Refund Policy. Secure checkout.
           </p>
         </div>
       </div>

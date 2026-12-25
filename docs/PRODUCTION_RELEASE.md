@@ -118,14 +118,14 @@ Dashboard settings to set (cannot be verified from the repo; **Production: not t
 | Terms of Service naming Paddle as Merchant of Record | `/terms` | Local OK (exact Paddle statement; `tests/paddle-compliance.test.mjs`) |
 | Refund policy | `/refund` | Local OK |
 | Privacy policy | `/privacy` | Local OK |
-| Contact page with support / legal / privacy email | `/contact` | Local OK: `kadiryagiz4411@gmail.com` |
-| Seller identity block (legal name, address, phone) on the legal pages | `LegalPage.tsx` | Name `Kadir Yağız` (individual) and phone `05510632744` set; address see below |
-| Checkout consent (terms + refund) before pay | checkout dialog, `checkout-consent-2026-12-20` | Local OK |
-| Seller postal address | `src/config/legal.ts` `businessAddress` | Owner-supplied: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Legal pages show it. |
+| Contact page with support / legal / privacy email | `/contact` | Local OK: owner-confirmed support mailbox in `src/config/legal.ts` |
+| Seller identity block (legal name, support email, phone) on the legal pages | `LegalPage.tsx` | Name `Kadir Yağız` (individual), email `supportsovereignapp@gmail.com` and phone `05510632744` set; residential address is not published |
+| Checkout consent (terms + refund) before pay | checkout dialog, `checkout-consent-2026-12-25` | Local OK |
+| Seller postal address | `src/config/legal.ts` `businessAddress` | Empty. The owner withdrew the private residential address from publication. No replacement was invented. |
 | Support hours | `supportHours` | Empty, but not rendered anywhere in the UI today (no placeholder shown) |
 | Data-retention periods | `RETENTION_PROFILE` (4 fields) | Empty on purpose. Privacy states the verified current behavior. No period was invented. `npm run check:legal` does not require these fields. |
 
-`npm run check:legal` requires the seller fields, including the postal address. Retention periods are optional overrides. Domain approval remains Failed until Paddle says otherwise.
+`npm run check:legal` requires the seller legal name, support phone and support email. It does not require a postal address. Retention periods are optional overrides. Domain approval remains Failed until Paddle says otherwise.
 
 ## 7. What is in this release (working tree of `sovereign-ai-paddle-sandbox-preview`, nothing committed)
 
@@ -169,7 +169,7 @@ Not tested: anything against Production, Paddle Live, a real Production-clone da
 
 ## 11. Exact remaining manual actions (in order)
 
-1. `businessAddress` is filled with the owner-supplied postal address. Leave the four `RETENTION_PROFILE` periods empty until the owner states real periods; do not guess them.
+1. `businessAddress` stays empty. Do not republish the private residential address and do not invent a replacement. Leave the four `RETENTION_PROFILE` periods empty until the owner states real periods; do not guess them.
 2. Decided: 7-day `past_due` grace; AppSumo holders preserved (S12). Still open: keep `$82.91` with "up to 25%" copy; review of any flagged AppSumo profile without a redeemed code (run `appsumo-inventory.sql`).
 3. Create Production-clone rehearsal; run `preflight.sql`, the bundle, `postcheck.sql`, smoke list, ledger concurrency test.
 4. Create Paddle Live products / prices / token / API key / webhook destination (section 3).

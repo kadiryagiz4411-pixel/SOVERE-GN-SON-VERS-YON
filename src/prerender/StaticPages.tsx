@@ -38,7 +38,7 @@ function Plans() {
       <p>{CREDIT_RULES_NOTE}</p>
       <p>{CREDIT_TERMS_NOTE}</p>
       <p>
-        Subscription plans include a 14-day money-back guarantee; see the <Link to="/refund">Refund Policy</Link>. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
+        Refunds follow the <Link to="/refund">Refund Policy</Link>, including mandatory consumer rights where they apply. Sovereign does not offer a voluntary worldwide money-back guarantee. {MERCHANT_OF_RECORD_STATEMENT} {SUPPORT_RESPONSIBILITY_STATEMENT}
       </p>
       <p>
         Enterprise / Agency pricing and product description: <a href="/enterprise-agency-pricing.pdf">download the informational PDF</a>. It is not a negotiated contract.

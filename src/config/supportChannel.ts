@@ -1,13 +1,12 @@
 /**
  * Public support destination. Checkout, pricing, billing and support UI must use this
- * module instead of printing a mailbox. A verified official address can be added later
- * by setting PUBLIC_SUPPORT_EMAIL; until then the working destination is the Contact page.
+ * module. The mailbox must stay equal to SELLER_PROFILE.supportEmail.
  */
 
 export const SUPPORT_CONTACT_PATH = '/contact';
 
-/** Leave empty until a verified official support mailbox exists. Never invent an address. */
-export const PUBLIC_SUPPORT_EMAIL = '';
+/** Owner-confirmed support mailbox. Do not substitute a personal address. */
+export const PUBLIC_SUPPORT_EMAIL = 'supportsovereignapp@gmail.com';
 
 export const CHECKOUT_UNAVAILABLE_HEADING = 'Card payments are temporarily unavailable.';
 

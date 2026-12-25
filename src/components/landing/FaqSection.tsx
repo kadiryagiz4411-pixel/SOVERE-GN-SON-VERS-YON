@@ -12,7 +12,7 @@ const FAQS = [
   },
   {
     q: 'Is there a money back guarantee?',
-    a: 'Yes. Subscription plans include a 14-day money-back guarantee from the charge date. Unused Single Pass purchases can also be reviewed for a refund. Paddle.com, our Merchant of Record, processes orders and issues refunds; you can send a refund request to us or to Paddle. See the Refund Policy for the full process.',
+    a: 'Sovereign does not offer a voluntary worldwide money-back guarantee. Mandatory consumer withdrawal rights still apply where the law gives them, including the 14-day statutory right for qualifying Turkey transactions. Paddle may also review a refund request at its discretion. Send eligible refund requests to Paddle.net. See the Refund Policy for the full process.',
   },
   {
     q: 'Does Sovereign submit applications for me?',

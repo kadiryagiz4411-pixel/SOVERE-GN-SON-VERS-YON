@@ -109,7 +109,8 @@ describe('cancellation, billing portal, invoices and refunds are untouched', () 
   test('cancellation and refund remain separate: Terms and the Refund page keep their own sections', () => {
     const terms = read('src/pages/Terms.tsx').replace(/\s+/g, ' ');
     assert.match(terms, /You can cancel at any time to stop future renewals/);
-    assert.match(terms, /After cancellation you keep access until the end of the period you already paid for/);
+    assert.match(terms, /You keep access until that period ends/);
+    assert.match(terms, /takes effect at the end of the period you already paid for/);
     assert.match(terms, /To stop future charges, cancel your subscription in the billing portal/);
     assert.match(read('src/pages/Refund.tsx'), /refund/i);
   });

@@ -5,7 +5,8 @@
  * IMPORTANT: Do not invent values. Empty strings are rendered as a clearly
  * marked "owner input required" placeholder until the site owner supplies the
  * real, verifiable information (this is required for Paddle seller review).
- * The postal address below was supplied by the owner for publication.
+ * The owner has asked that the private residential address not be published.
+ * Do not replace it with an invented business address.
  */
 
 export const SELLER_PROFILE = {
@@ -18,17 +19,20 @@ export const SELLER_PROFILE = {
    * Do not infer, abbreviate, or replace it with a Paddle account display name.
    */
   legalName: 'Kadir Yağız',
-  /** Postal address of the individual seller, supplied by the owner for publication. */
-  businessAddress: 'Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye',
-  /** Customer support telephone number (with country code). */
+  /**
+   * Public postal address. Left empty because the owner withdrew the private
+   * residential address from publication. Do not invent a replacement.
+   */
+  businessAddress: '',
+  /** Customer support telephone number already published on Sovereign. */
   supportPhone: '05510632744',
   /** Customer support hours, e.g. "Mon–Fri 09:00–17:00 (UTC+3)". Optional. */
   supportHours: '',
-  /** Owner-confirmed contact mailbox, used for support, legal and privacy requests. */
-  contactEmail: 'kadiryagiz4411@gmail.com',
-  supportEmail: 'kadiryagiz4411@gmail.com',
-  legalEmail: 'kadiryagiz4411@gmail.com',
-  privacyEmail: 'kadiryagiz4411@gmail.com',
+  /** Owner-confirmed support mailbox, used for support, legal and privacy requests. */
+  contactEmail: 'supportsovereignapp@gmail.com',
+  supportEmail: 'supportsovereignapp@gmail.com',
+  legalEmail: 'supportsovereignapp@gmail.com',
+  privacyEmail: 'supportsovereignapp@gmail.com',
 } as const;
 
 /**
@@ -47,12 +51,11 @@ export const SELLER_PRIVATE_VERIFICATION_ITEMS = [
 
 /**
  * What a public disclosure of an individual seller may need to show (to be confirmed by the owner's accountant / counsel
- * for the seller's country; this list is not a legal conclusion): the legal name, a postal address where the seller can be
- * reached, and a working contact. The postal address below is the owner-supplied address for publication.
- * Do not invent a postal code, tax number, company type, or trade-register number. Public pages show the
- * address from this file and do not show an editorial placeholder.
+ * for the seller's country; this list is not a legal conclusion): the legal name and a working contact.
+ * A public postal address is not published. If a jurisdiction or Paddle later requires one, the owner
+ * must supply a non-residential address. Do not invent a postal code, tax number, company type, or trade-register number.
  */
-export const SELLER_PUBLIC_DISCLOSURE_FIELDS = ['legalName', 'businessAddress', 'contactEmail', 'supportPhone'] as const;
+export const SELLER_PUBLIC_DISCLOSURE_FIELDS = ['legalName', 'contactEmail', 'supportPhone'] as const;
 
 /**
  * Owner-confirmed data-retention periods. Left empty on purpose: only the owner
@@ -125,14 +128,14 @@ export const LEGAL_LAST_UPDATED = 'December 2026';
  * checkout request and validated by the server. Must equal CHECKOUT_CONSENT_VERSION in
  * server/_lib/checkoutRequest.ts (a regression test enforces this).
  */
-export const CHECKOUT_CONSENT_VERSION = 'checkout-consent-2026-12-20';
+export const CHECKOUT_CONSENT_VERSION = 'checkout-consent-2026-12-25';
 
 /** Fields the owner still has to supply before the site is review-ready. */
 export function missingOwnerInputs(): string[] {
   const missing: string[] = [];
   if (!SELLER_PROFILE.legalName.trim()) missing.push('legalName');
-  if (!SELLER_PROFILE.businessAddress.trim()) missing.push('businessAddress');
   if (!SELLER_PROFILE.supportPhone.trim()) missing.push('supportPhone');
+  if (!SELLER_PROFILE.supportEmail.trim()) missing.push('supportEmail');
   // Retention periods are optional owner overrides: the public pages already state the
   // real behavior (RETENTION_BEHAVIOR) and never show a placeholder for them.
   return missing;

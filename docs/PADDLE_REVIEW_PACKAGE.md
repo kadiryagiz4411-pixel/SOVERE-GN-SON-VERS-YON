@@ -30,7 +30,7 @@ Status: OK = implemented and verified in this repo or on the live site; FIXED = 
 | 6 | HTTPS / SSL (Domain Review) | Mandatory | apex 200 over TLS, www and http redirect 308 to apex | OK |
 | 7 | Enterprise / custom pricing sheet if applicable (Domain Review) | Conditional | Plans are fixed-price, no custom pricing | OK |
 | 8 | Merchant of Record statement in the Terms (handbook, seller policies) | Mandatory | Exact Paddle sentence in Terms 3, Refund 1 | OK; FIXED: added that Paddle does not take over the seller's own obligations |
-| 9 | Refund policy 14 to 90 days, no "all sales final" (seller policies) | Mandatory | 14-day money-back for subscriptions, Single Pass unused 14 days | OK |
+| 9 | Refund policy matches Paddle buyer refund policy and mandatory consumer rights | Mandatory | No voluntary worldwide guarantee; Turkey statutory 14-day withdrawal preserved; Paddle discretionary review explained | Code updated; live site still serves the previous deployment |
 | 10 | Buyer accepts T&C and refund policy before purchase (handbook) | Mandatory | Consent dialog, both boxes unchecked, enforced by the server | OK |
 | 11 | Clear subscription commitment before purchase (handbook) | Mandatory | "renews automatically until cancelled" on pricing and Terms; the pre-checkout consent dialog did not say it | FIXED: dialog now states renewal, the one-time Single Pass, and that the next (Paddle) step shows plan, price, currency and period |
 | 12 | Usage allowance details: units, price, expiry, rollover, depletion, cancellation, refund, upgrade route (MSA 9.2) | Mandatory for credit-based products | Expiry and rollover were shown; depletion consequence, upgrade route and "no cash value" were missing | FIXED (pricing footer and Terms 5) |
@@ -38,7 +38,7 @@ Status: OK = implemented and verified in this repo or on the live site; FIXED = 
 | 14 | No usage charges beyond the purchased allowance (MSA 11.1(xviii)) | Mandatory | No overage billing exists in the code | OK (now stated) |
 | 15 | Paddle checkout shown fully, not obscured (MSA 11.1(xiv)) | Mandatory | Overlay opened by Paddle.js from a backend-created transaction | OK (not changed). The new cookie notice is dismissible and sits below the checkout overlay |
 | 16 | Support contact (email and phone) clearly listed (handbook) | Mandatory | Email and phone in Contact, Terms, Privacy | OK |
-| 17 | Seller postal address in Privacy (seller policies) | Mandatory | Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye on Terms, Privacy, Refund and Contact | OK in this change set; live publication is checked after deploy |
+| 17 | Seller postal address | Owner decision | Private residential address withdrawn from publication. No replacement address was invented. If Paddle or law requires a public postal address, the owner must supply a non-residential one. | BLOCKED BY OWNER if a public address is required |
 | 18 | Statement descriptor recognisable (handbook) | Recommended | Not verifiable from code (Paddle dashboard: Checkout settings, Transactions) | OWNER |
 | 19 | Test account for login-protected app (Domain Review, if requested) | Conditional | `/demo`, `/pricing`, `/fit-score` and the CV Builder allow guest use; dashboard needs an account | OWNER: create a throw-away reviewer account only if Paddle asks |
 | 20 | Domain / subdomain submitted must be the checkout domain (Domain Review) | Mandatory | Checkout is launched from `sovereignapp.pro`; `www` redirects to it. No other subdomain launches checkout | OK |
@@ -114,7 +114,7 @@ Question to send to Paddle support: the "Employer-side use" paragraph of the dra
 |---|---|
 | Terms | Seller identified (name from owner), Paddle MoR sentence present, subscription terms, credits, cancellation, IP, liability, suspension, contact. Added: credits meaning, depletion, plan changes, employer-tool advisory section, clarification that Paddle does not assume the seller's obligations. No governing-law or dispute clause (LAWYER) |
 | Privacy | Controller, data categories, OpenAI, Supabase, Vercel, Paddle, Google, rights, KVKK/GDPR mention, retention. Gaps: seller address (OWNER); international-transfer wording says "where required, we rely on SCCs" which I cannot verify against the provider contracts (LAWYER / OWNER); no named legal basis per purpose (LAWYER) |
-| Refund | 14 days, how to request, Paddle as alternative. OK for Paddle. Turkish distance-contract exceptions are not discussed (LAWYER) |
+| Refund | No voluntary worldwide money-back guarantee. Statutory withdrawal rights, Paddle discretionary review, defects, and cancellation as a separate step are described. Turkish distance-contract exceptions still need a lawyer. |
 | Contact | Email, phone, seller block, Paddle order support. Support hours not published (OWNER, optional) |
 | Cookie disclosure | Added (consent notice and Privacy section 7) |
 
@@ -122,8 +122,8 @@ Question to send to Paddle support: the "Employer-side use" paragraph of the dra
 
 | Topic | Official source | Observation | Needs lawyer |
 |---|---|---|---|
-| Pre-contract information and provider identity | Law 6563 art. 3 (mevzuat.gov.tr); Law 6502 / Distance Contracts Regulation | Seller name, email, phone and the owner-supplied postal address shown; tax or trade-register number not published and not invented | Yes |
-| Withdrawal right and exceptions for instantly performed digital services | Distance Contracts Regulation art. 15 (1) (ğ) and (h) | The 14-day money-back policy is more generous than a typical exception, but checkout does not record consent to immediate performance | Yes |
+| Pre-contract information and provider identity | Law 6563 art. 3 (mevzuat.gov.tr); Law 6502 / Distance Contracts Regulation | Seller name, email and phone shown. The private residential address is not published and no replacement address was invented. Tax or trade-register number not published and not invented | Yes |
+| Withdrawal right and exceptions for instantly performed digital services | Distance Contracts Regulation art. 15 (1) (ğ) and (h) | The Refund Policy states the Turkey/Israel statutory 14-day withdrawal right and does not promise a voluntary worldwide money-back guarantee. Checkout records Terms and Refund acceptance, not a separate waiver of withdrawal rights | Yes |
 | Privacy notice | KVKK art. 10 | Controller, purposes, recipients, rights present. Method and legal basis per purpose are generic; VERBİS registration status unknown | Yes |
 | Cookies | KVKK Cookie Guide (explicit consent must be specific, informed, by an active act) | Optional Google tags now wait for an active Accept | Yes (wording, duration, third-party disclosure) |
 | GDPR | Art. 13, 22, 28, 44 | Art. 13 items mostly present; art. 22 (automated decisions) relates to the employer tools: users are told they must keep human review; no data processing agreement is offered to B2B customers (they are controllers, Sovereign a processor for candidate data) | Yes |
@@ -150,7 +150,7 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 
 | Field | Shown on | Status after this change | Risk if empty | Who |
 |---|---|---|---|---|
-| `businessAddress` | Seller block on Terms, Privacy, Refund and Contact. | Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye (owner-supplied). No postal code was added. | Paddle seller policies need the address in the Privacy notice; Law 6563 art. 3 identification. | Owner supplied |
+| `businessAddress` | Not published. | Empty by owner request. No replacement address was invented. | A public postal address may still be required by Paddle or by Law 6563. | Owner input required if a non-residential address must be published |
 | `supportHours` | Nowhere before; now shown in the seller block only when filled | Empty, optional (the Contact page says "within two business days", which the owner should confirm) | None for Paddle | Owner (optional) |
 | `accountData` | Privacy section 9 | Empty override. Public text now states the verified behaviour (no automatic deletion, manual on request). No period invented | Low | Owner decides a period later |
 | `uploadedDocuments` | Privacy section 9 | Same; text states that only profile images are stored as files | Low | Owner |
@@ -167,24 +167,24 @@ Technically sound plan, owner decision needed first: (1) pick retention periods 
 >
 > **What the software is.** Sovereign helps job seekers and freelancers improve their own applications: CV analysis and ATS compatibility checks, an estimated fit between a CV and a job text, a CV builder with PDF/DOCX export, and drafts of proposals and cover letters. AI processing is done with OpenAI. All scores are estimates shown to the user; they are not hiring decisions.
 >
-> **What customers buy.** Subscriptions (Standard, Pro, Elite, Enterprise / Agency, monthly or annual) include a monthly allowance of usage credits (500 / 2,500 / 5,000 / 10,000; each proposal, cover letter, CV or CV optimization generated uses 20 credits, while job match analysis and Enterprise / Agency document analysis use none). The Single Pass is a one-time $1.99 purchase for one AI generation. Customers get access to their account immediately after payment. Credits have no cash value and cannot be transferred. Prices, renewal, cancellation and the 14-day refund policy are at https://sovereignapp.pro/pricing, /terms and /refund. Privacy: /privacy. Contact: /contact.
+> **What customers buy.** Subscriptions (Standard, Pro, Elite, Enterprise / Agency, monthly or annual) include a monthly allowance of usage credits (500 / 2,500 / 5,000 / 10,000; each proposal, cover letter, CV or CV optimization generated uses 20 credits, while job match analysis and Enterprise / Agency document analysis use none). The Single Pass is a one-time $1.99 purchase for one AI generation. Customers get access to their account immediately after payment. Credits have no cash value and cannot be transferred. Prices, renewal, cancellation and the Refund Policy are at https://sovereignapp.pro/pricing, /terms and /refund. Sovereign does not offer a voluntary worldwide money-back guarantee. Privacy: /privacy. Contact: /contact.
 >
 > **Employer-side use.** The Enterprise / Agency plan ("Sovereign Agency: AI CV Intelligence & Job Requirements Analysis") lets a team upload CVs it is authorized to process, together with the job requirements it wrote. For each document it produces a neutral report: what the document states (skills, experience, qualifications), where it mentions each requirement with a source excerpt copied from the document, which requirements have no mention in the extracted text (stated as "no mention found", not as a finding about the person), and what the document leaves unclear. The product does not score, rank, categorize, shortlist, approve or reject people, does not give hiring recommendations, and does not assess authenticity or risk. Any decision about a person is made by the customer outside the product. I understand your Acceptable Use Policy lists automated decision-making or categorization of people. Please tell me in writing whether this plan is acceptable. If it is not, I will remove the Enterprise / Agency plan from the site and sell only the applicant-facing plans through Paddle.
 >
 > **Referral programme.** Sovereign no longer runs an affiliate or referral program. The former page (/affiliates) now redirects to the home page and no new referral activity can be created.
 >
-> **Ownership and support.** I own and operate the software and the domain. Postal address: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Support: kadiryagiz4411@gmail.com, 05510632744. Paddle is described as the Merchant of Record in the Terms, Refund Policy and pricing page.
+> **Ownership and support.** I own and operate the software and the domain as an individual seller. A private residential address is not published. Support: supportsovereignapp@gmail.com, 05510632744, and the Contact page. Paddle is described as the Merchant of Record in the Terms, Refund Policy and pricing page.
 >
 > I can provide a test account on request.
 >
 > Kind regards,
 > Kadir Yağız
 
-Before sending: confirm the postal address is visible on the live legal pages, then confirm every sentence above is true for you. This draft has not been sent to Paddle. Domain approval remains Failed.
+Before sending: confirm the live legal pages show Kadir Yağız, Sovereign, supportsovereignapp@gmail.com and 05510632744, and that no residential address is published. Confirm every sentence above is true for you. This draft has not been sent to Paddle. Domain approval remains Failed.
 
 ## 10. Owner checklist (in order)
 
-1. Postal address is now in `src/config/legal.ts`. Support hours remain optional and empty. Confirm the Paddle seller record uses the same address.
+1. The private residential address has been removed from the local public copy. Support hours remain optional and empty. If Paddle requires a public postal address, supply a non-residential address. Do not republish the residence.
 2. Paddle dashboard, Developer tools > Authentication: create the Live API key (`pdl_live_...`) and copy the client-side token (`live_...`); add them to Vercel as `PADDLE_API_KEY` and `VITE_PADDLE_CLIENT_TOKEN`.
 3. Decide the Enterprise / Agency question (section 3.2) before answering Paddle.
 4. Paddle dashboard, My Account > Settings > Website approval: open the `sovereignapp.pro` entry. The current status is Failed (`rejected`), not approved. Read the rejection reason in the dashboard and reply with the text above after step 1 is deployed. Do not describe the domain as approved.
@@ -208,14 +208,14 @@ Verified against the code, then corrected locally. Nothing was changed in Paddle
 
 **Stale text outside the repo that the owner must update.** The Live product "Sovereign B2B Plan" description in the Paddle dashboard, the catalog proposal in `docs/PADDLE_DOMAIN_APPROVAL_REPORT.md` and any reply already sent to Paddle may still say "3,000 documents per month" (the repository copy of the catalog proposal was corrected on 2026-12-22). Use the capacity wording in `src/config/b2bLimits.ts` (2,000 files per upload, 50 documents per multi-CV file) or remove the figure before answering Paddle.
 
-**Open points.** The seller postal address is now published from owner-supplied text. No data processing agreement exists for employer customers who upload other people's CVs; the controller / processor split is described factually in the Privacy Policy and needs a lawyer. The bulk upload path (`b2b-evaluate-cv` and `processBulkCVs`) calls no credit deduction in code (database triggers were not checked), so the 10,000 monthly credits may not meter it; this needs an owner decision.
+**Open points.** The private residential address is no longer published, and no replacement address was invented. No data processing agreement exists for employer customers who upload other people's CVs; the controller / processor split is described factually in the Privacy Policy and needs a lawyer. The bulk upload path (`b2b-evaluate-cv` and `processBulkCVs`) calls no credit deduction in code (database triggers were not checked), so the 10,000 monthly credits may not meter it; this needs an owner decision.
 
 ## 12. B2B risk audit (2026-12-22)
 
 - Active code path: document evidence only (statuses `evidence_found` / `partial_evidence` / `no_evidence_found`, server-verified excerpts, no score, rank, shortlist, decision or recommendation). Proven by `tests/b2b-evidence-report.test.mjs` and `tests/b2b-audit-phase2.test.mjs`.
 - Still reachable at the database layer (REST/RPC, not from any screen): `get_candidates_ranked`, `search_talent_pool`, `submit_client_decision` (anon), `get_share_portal` returning stored `evaluations`/`decisions` and raw source text. Retired by the proposal `supabase/proposals/20261222000000_retire_legacy_candidate_decision_surface.sql` (not applied, not in the release bundle). Rehearsed on an isolated PostgreSQL 17: `supabase/migration-drafts/isolated-db/legacy-surface-retirement-test.mjs`, 30 checks.
 - New: owners / HR managers can delete one document, its original file and its report from the document list (uses existing Production policies; no database change).
-- Owner decisions (not changed here): Elite plan lists multi-resume features that are gated to Enterprise; B2B bulk analyses are not metered (`cv_evaluations_used` is never incremented, `consume_b2b_credit` is never called, the credit meter text "10 credits per CV" is not enforced); extension host permissions. The postal address was later supplied by the owner and is in `src/config/legal.ts`.
+- Owner decisions (not changed here): Elite plan lists multi-resume features that are gated to Enterprise; B2B bulk analyses are not metered (`cv_evaluations_used` is never incremented, `consume_b2b_credit` is never called, the credit meter text "10 credits per CV" is not enforced); extension host permissions. The private residential address was later withdrawn from publication.
 
 ## 13. B2B compliance, legacy security and product consistency remediation (2026-12-22, local and uncommitted)
 

@@ -118,16 +118,16 @@ verification does not apply to an individual seller; identity verification does.
 - Identity verification and payout details: cannot be read through the API; **NOT VERIFIED**.
 
 **Implementation evidence.** Legal pages, contact page, noscript product summary, seller identity (Kadir Yağız), Merchant of Record wording,
-credit disclosures and the consent banner (see docs/PADDLE_REVIEW_PACKAGE.md). The owner-supplied postal address is in `src/config/legal.ts`.
+credit disclosures and the consent banner (see docs/PADDLE_REVIEW_PACKAGE.md). The private residential address is not published.
 
 **Missing requirements.**
-1. Seller postal address (`SELLER_PROFILE.businessAddress`): owner-supplied and published on the legal pages: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. The Paddle seller record still needs the owner to confirm the same address.
+1. Seller postal address (`SELLER_PROFILE.businessAddress`): withdrawn from public pages by the owner. No replacement address was invented. If Paddle requires a public postal address, the owner must supply a non-residential one.
 2. Current Live domain approval status is **Failed** (`rejected`). The earlier `action_required` status is historical. The rejection reason is shown only in the dashboard under Website approval.
 3. Historical note: an earlier Enterprise / Agency design ranked candidates. The current local product produces document evidence reports and does not score, rank, or recommend people. Paddle may still review that plan. This file does not claim Paddle has accepted it.
 4. The affiliate "earn 30% every recurring month" page was a possible referral-program concern. The program has since been retired (see docs/AFFILIATE_RETIREMENT.md).
 
 **Safe remediation done.** All content fixes from the review package; no further code change is possible for Paddle's decision.
-**Owner actions.** Confirm the Paddle seller address matches the published address; open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency before submitting (the affiliate program is retired; earned commissions still need your decision, see docs/AFFILIATE_RETIREMENT.md); read the draft reply in the review package (not sent).
+**Owner actions.** Do not republish the private residential address. If Paddle requires a public postal address, supply a non-residential one. Open Paddle > My account > Settings > Website approval and answer what is requested; finish identity verification and payout details; decide on Enterprise / Agency before submitting (the affiliate program is retired; earned commissions still need your decision, see docs/AFFILIATE_RETIREMENT.md); read the draft reply in the review package (not sent).
 
 ## 05 Test and go live
 
@@ -146,7 +146,7 @@ verify: transaction `completed`, webhook delivery 2xx, customer and subscription
 **Owner actions.** Only after 02-04 are complete and the owner authorizes the stage: create the 100% discount, make the purchase, then review the transaction, delivery log and database rows together.
 
 ## Order of remaining work (nothing below has been done)
-1. Owner: confirm the published postal address in the Paddle seller record; answer the domain review; identity and payout details; AUP decision.
+1. Owner: do not republish the residential address; if a public postal address is required, supply a non-residential one; answer the domain review; identity and payout details; AUP decision.
 2. Paddle: approve domain, then onboarding verification.
 3. Owner: default payment link; rotate webhook secret.
 4. **Separate authorization:** Live client token and API key in Vercel Production, redeploy.

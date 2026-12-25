@@ -1,6 +1,6 @@
 # Paddle domain approval: state, changes and owner actions (2026-12-21)
 
-Scope: https://sovereignapp.pro, Paddle Live checkout domain `chedom_01ma8kg380f8kd93fv8rr6x82n`. Current approval status: **Failed**. The owner sees Failed in the Paddle dashboard. A later read-only API check (`docs/compliance/PADDLE_CATALOG_AUDIT.md`, 2026-12-22) recorded the checkout domain as `rejected` and the domain verification as `failed`. Apple Pay remains `unverified`. When this report was first written on 2026-12-21 the dashboard status was `action_required`; that earlier status is not the current one. Nothing in this document claims approval. Update 2026-12-23: the owner supplied the seller postal address and it is now in `src/config/legal.ts`. The earlier “address empty / not deployed” lines below are historical for the 2026-12-21 pass. The rejection reason is not available from the API read; it is only visible in the Paddle Dashboard.
+Scope: https://sovereignapp.pro, Paddle Live checkout domain `chedom_01ma8kg380f8kd93fv8rr6x82n`. Current approval status: **Failed**. The owner sees Failed in the Paddle dashboard. A later read-only API check (`docs/compliance/PADDLE_CATALOG_AUDIT.md`, 2026-12-22) recorded the checkout domain as `rejected` and the domain verification as `failed`. Apple Pay remains `unverified`. When this report was first written on 2026-12-21 the dashboard status was `action_required`; that earlier status is not the current one. Nothing in this document claims approval. Update 2026-12-25: the owner withdrew the private residential address from publication. `businessAddress` is empty and no replacement address was invented. Earlier lines that say the address is published are historical. The rejection reason is not available from the API read; it is only visible in the Paddle Dashboard.
 
 Verification labels: PASS, FAIL, OWNER ACTION REQUIRED, PADDLE CONFIRMATION REQUIRED, NOT VERIFIED.
 
@@ -15,7 +15,7 @@ Verification labels: PASS, FAIL, OWNER ACTION REQUIRED, PADDLE CONFIRMATION REQU
 | Live catalog prices | PASS | Standard $8.99/$82.91, Pro $16.99/$152.91, Elite $43.99/$395.91, Agency $178.99/$1,610.91, Single Pass $1.99, all active, read from the Live API (read only). |
 | Live catalog descriptions | FAIL, PADDLE CONFIRMATION / OWNER ACTION REQUIRED | See section 4. |
 | Seller identity vs Paddle account | OWNER ACTION REQUIRED | Site says individual seller Kadir Yağız. Paddle account legal name and statement descriptor are different (company-style name). They must match or the reviewer will flag it. |
-| Seller postal address | PASS in this change set | Owner-supplied address is in `SELLER_PROFILE.businessAddress`: Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye. Terms, Privacy, Refund and Contact show it. No postal code, tax number or company registration was invented. Live publication is verified after deploy. |
+| Seller postal address | Withdrawn from publication | The private residential address is no longer in the local public copy. No replacement address was invented. Live pages still show the previous deployment until an approved deploy. |
 | Sandbox lifecycle tests (all plans, failed checkout, duplicate webhook, renewal, cancel, refund) | NOT VERIFIED in this pass | Not executed in this session. The repo's unit and source tests (1125) pass, including webhook idempotency and entitlement tests, but that is not a live Sandbox run. |
 | Live preview deployment HTTP tests | NOT VERIFIED | Preview `dpl_AmFzrYivx4aoL9zGWkiEgGocQVFu` built and prerendered on Vercel (build log checked). From the author's network every TLS handshake to `*.vercel.app` fails (`SEC_E_INVALID_TOKEN` / `ERR_SSL_PACKET_LENGTH_TOO_LONG`) while `sovereignapp.pro` works, and the Deployment Protection bypass token could not be used. The rewrite rule is covered by a unit test of the regular expression only. |
 
@@ -33,7 +33,7 @@ Gates run on this commit: `npm test` 1125 pass / 0 fail; `npm run typecheck`; `t
 
 Production was intentionally not touched. Reasons, each sufficient on its own:
 
-- The seller postal address is an owner-only input and is still missing (task rule: deploy to Production only when required owner inputs are available).
+- The private residential address was later withdrawn from publication. A public postal address remains an owner decision only if Paddle or law requires a non-residential address.
 - Production is missing `PADDLE_API_KEY` and `VITE_PADDLE_CLIENT_TOKEN` (names only were checked with `vercel env ls`; values were not read). Checkout would fail closed.
 - The new rewrite rule was not exercised against a live deployment (see section 1). A mistake there could break every SPA route on the canonical domain.
 
@@ -57,7 +57,7 @@ Historical authorization question, not a current proposal: the table above is su
 
 ## 5. Owner actions and blockers
 
-1. The seller postal address is now in `src/config/legal.ts`. Retention periods in `RETENTION_PROFILE` stay empty unless the owner later supplies real numbers; the Privacy Policy states the current behavior and does not invent a period. Domain approval remains Failed.
+1. The private residential address is not published. If Paddle or law requires a public postal address, the owner must supply a non-residential one. Retention periods in `RETENTION_PROFILE` stay empty unless the owner later supplies real numbers; the Privacy Policy states the current behavior and does not invent a period. Domain approval remains Failed.
 2. OWNER ACTION: make the Paddle account legal name and statement descriptor consistent with the seller shown on the site (or update the site), and confirm in Paddle which identity is the contracting party.
 3. OWNER ACTION: production environment variables `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`, `PADDLE_ENV`, `VITE_PADDLE_CLIENT_TOKEN`, `VITE_PADDLE_ENV`, `PADDLE_PRICE_*`, `GUEST_QUOTA_SECRET`, `OWNER_EMAILS`, `VITE_APP_URL` (names only; values must be set by the owner in Vercel, never in source).
 4. OWNER ACTION: rotate the Paddle webhook endpoint secret after approval (the secret was returned by a Paddle MCP list call during this review and appeared in tool output).

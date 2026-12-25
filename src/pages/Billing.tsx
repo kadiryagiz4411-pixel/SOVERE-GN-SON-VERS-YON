@@ -294,7 +294,7 @@ export default function Billing() {
               {showRenew ? "Renew your plan" : billing?.planType === "free" ? "Upgrade Your Plan" : "Switch Plan"}
             </h2>
             <p className="text-slate-400 text-sm mt-1">
-              Secure checkout · 14 day money back guarantee
+              Secure checkout · refunds follow the Refund Policy
             </p>
           </div>
 

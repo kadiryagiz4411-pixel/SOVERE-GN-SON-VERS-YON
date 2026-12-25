@@ -71,7 +71,7 @@ export default function TermsOfServicePage() {
           <li>
             <strong className="text-white">Cancellation.</strong> You can cancel at any time to stop future renewals. Cancel from the Billing page in your account (where available), from the subscription management link in your Paddle receipt email, or from the{' '}
             <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
-            After cancellation you keep access until the end of the period you already paid for. Cancelling does not automatically refund the current period unless you qualify under our{' '}
+            Cancellation normally prevents future renewal and takes effect at the end of the period you already paid for. You keep access until that period ends. Cancelling does not itself refund the current period. Refunds follow the{' '}
             <Link to="/refund" className="text-primary hover:underline">Refund Policy</Link>.
           </li>
           <li>
@@ -115,8 +115,13 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="11. Contact">
         <p>
-          Legal questions and support:{' '}
-          <Link to="/contact" className="text-primary hover:underline">Contact</Link>.
+          Legal questions and software support:{' '}
+          <a className="text-primary hover:underline" href={`mailto:${SELLER_PROFILE.supportEmail}`}>{SELLER_PROFILE.supportEmail}</a>
+          {', '}
+          {SELLER_PROFILE.supportPhone}, or the{' '}
+          <Link to="/contact" className="text-primary hover:underline">Contact</Link> page.
+          Payment, invoice, tax and refund questions for an order are handled by Paddle at{' '}
+          <a className="text-primary hover:underline" href="https://paddle.net" target="_blank" rel="noopener noreferrer">paddle.net</a>.
         </p>
       </LegalSection>
     </LegalPage>

@@ -4,15 +4,15 @@ Prepared 2026-12-22. This is a checklist, not legal advice and not a conclusion 
 
 ## A. Seller identity (do not invent; do not make `check:legal` pass with placeholder data)
 
-Update 2026-12-23: the owner supplied the postal address. `SELLER_PROFILE.businessAddress` is now `Paşalanı Mahallesi, 185. Sokak, No: 2, Karesi, Balıkesir, Türkiye`. No postal code, tax number or company registration was invented. Earlier lines in this file that say the address is empty are historical.
+Update 2026-12-25: the owner withdrew the private residential address from public pages. `SELLER_PROFILE.businessAddress` is empty. No replacement address, postal code, tax number or company registration was invented. If a public postal address is legally required, the owner must supply a non-residential address.
 
 | Item | Where it goes | Status in repo | Public disclosure or private verification |
 |---|---|---|---|
-| Postal address of the seller | `SELLER_PROFILE.businessAddress` | owner-supplied and published | Public (Terms, Privacy, Refund, Contact show it); must equal what Paddle verified |
+| Postal address of the seller | `SELLER_PROFILE.businessAddress` | empty by owner request; private residence withdrawn from publication | Not published. If a public postal address is required, owner must supply a non-residential address |
 | Legal name | `legalName` | present ("Kadir Yağız"); owner to confirm it equals the government ID and the Paddle seller record | Public |
 | Seller type | `sellerType` | "individual" | Public; confirm it is still true (an individual seller has personal liability and may have local tax / trader registration duties) |
 | Support phone, hours | `supportPhone`, `supportHours` | phone present; hours empty (optional) | Public |
-| Contact mailboxes | `contactEmail` and the three others | one Gmail address for all four | Public; owner may prefer a domain mailbox, not required |
+| Contact mailboxes | `contactEmail` and the three others | owner-confirmed support mailbox | Public |
 | Tax or trader registration number, if the seller's country requires one to be shown | not modelled | **unknown** | Decide with an accountant whether it must be public; Paddle verification is private |
 | Government ID, bank / payout details, date of birth | none | n/a | **Private**: Paddle seller verification only. Never put in the repository or on the site |
 | Company registration number | none | not applicable while the seller is an individual | Public only if a company is formed |
@@ -70,7 +70,7 @@ Update 2026-12-23: the owner supplied the postal address. `SELLER_PROFILE.busine
 
 | Source | Legal name / identity | Contact e-mail |
 |---|---|---|
-| Public website (`src/config/legal.ts`, every legal page, footer, prerendered pages) | "Kadir Yağız", **individual** seller, not a registered company | kadiryagiz4411@gmail.com |
+| Public website (`src/config/legal.ts`, every legal page, footer, prerendered pages) | "Kadir Yağız", **individual** seller, not a registered company | owner-confirmed support mailbox in `src/config/legal.ts` |
 | Paddle account (Live and Sandbox, `GET /` account object) | **"Comstar Digital LABS."** | supportsovereignapp@gmail.com |
 
 Paddle compares the website with the seller it verified. I do not know which is correct and changed neither. The owner has to
@@ -94,7 +94,7 @@ become public disclosure items.
 | # | Needed | Why | Where it goes | Status |
 |---|---|---|---|---|
 | 1 | Which legal identity sells Sovereign (E1) | website and Paddle must match | decision, then `legal.ts` and / or Paddle | **open** |
-| 2 | Postal address of the seller | public legal pages and `check:legal` | `SELLER_PROFILE.businessAddress` is filled; the Paddle seller record still needs owner confirmation | **site filled; Paddle record unconfirmed** |
+| 2 | Postal address of the seller | public legal pages | `SELLER_PROFILE.businessAddress` is empty by owner request; no replacement was invented | **not published; owner input required only if a non-residential public address is mandatory** |
 | 3 | Confirmation that "Kadir Yağız" is the legal name exactly as on the identity document (if the seller is the individual) | public legal pages | `legalName` | **open** |
 | 4 | Whether to keep a personal mobile number and a personal Gmail address as public support contacts | privacy of the owner; mailbox continuity | `supportPhone`, mailbox fields | owner decision |
 | 5 | Tax or trader registration disclosure, if the seller's country requires it | depends on the country | accountant | **unknown** |

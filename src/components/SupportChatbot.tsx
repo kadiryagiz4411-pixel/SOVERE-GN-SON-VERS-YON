@@ -16,7 +16,7 @@ const FAQ: Record<string, { q: string[]; a: string }[]> = {
   en: [
     { q: ['pricing', 'cost', 'price', 'how much', 'plan'], a: PRICE_FAQ },
     { q: ['trial', 'free trial', 'try'], a: 'A free account includes a small number of generations. Paid plans are listed on the Pricing page. There is no guaranteed free Elite trial.' },
-    { q: ['cancel', 'refund', 'money back'], a: 'Direct SaaS plans have a 14 day money back guarantee. Open ' + SUPPORT_CONTACT_PATH + ' or see /refund.' },
+    { q: ['cancel', 'refund', 'money back'], a: 'Refunds follow the Refund Policy and Paddle buyer support at paddle.net. Mandatory consumer rights still apply. Cancellation stops future renewal at the end of the paid period. Open ' + SUPPORT_CONTACT_PATH + ' or see /refund.' },
     { q: ['how', 'work', 'use', 'start', 'begin'], a: `1. Try 2 free generations. No account needed\n2. Paste a job description in the dashboard\n3. Click Analyze to get a proposal that reads like a person wrote it\n4. Copy, download, or email the result. ${singlePassLabel()} if you just want to try once.` },
     { q: ['elite', 'strategy', 'analytics'], a: 'Elite includes multi-job proposal drafting, interview practice, outreach drafts, and an advisory fit estimate. No interview or job outcome is guaranteed.' },
     { q: ['pro', 'acceptance', 'score', 'probability'], a: 'Pro gives you an advisory fit estimate (%), company-specific drafting, tone selection, proposals from your 2,500 monthly credits, and proposal history. The estimate is not a prediction that an employer will accept the application.' },
@@ -28,7 +28,7 @@ const FAQ: Record<string, { q: string[]; a: string }[]> = {
   tr: [
     { q: ['fiyat', 'ücret', 'plan', 'kaç'], a: 'Standard, Pro, Elite ve Enterprise planlarımız var. Ödemeler güvenli ödeme sayfasında alınır. Detaylar için Fiyatlandırma sayfamızı ziyaret edin.' },
     { q: ['deneme', 'trial', 'ücretsiz'], a: 'Evet! Pro özellikleri için sınırlı ücretsiz deneme sunuyoruz. Kaydolduktan sonra panelinizdeki "Ücretsiz Deneme" bannerine bakın.' },
-    { q: ['iptal', 'iade', 'para'], a: 'Ödemeler güvenli ödeme sayfasında alınır. İade talepleri için satın alma sonrası 14 gün içinde ' + SUPPORT_CONTACT_PATH + ' sayfasını kullanın.' },
+    { q: ['iptal', 'iade', 'para'], a: 'İadeler İade Politikası ve Paddle alıcı desteği (paddle.net) üzerinden yürür. Zorunlu tüketici hakları saklıdır. İptal, ödenen dönemin sonunda sonraki yenilemeyi durdurur. ' + SUPPORT_CONTACT_PATH + ' veya /refund.' },
     { q: ['nasıl', 'kullan', 'başla'], a: '1. Ücretsiz kayıt olun\n2. İş ilanını panele yapıştırın\n3. Analiz Et ile teklif alın\n4. Kopyalayın, indirin veya e-posta ile gönderin!' },
     { q: ['elite', 'strateji', 'analitik'], a: 'Elite; çoklu iş teklifi taslağı, mülakat pratiği, iletişim taslakları ve tavsiye niteliğinde bir uyum tahmini içerir. Mülakat veya iş sonucu garanti edilmez.' },
     { q: ['ton', 'agresif', 'sakin', 'profesyonel'], a: 'Pro ve Elite kullanıcılar 4 ton seçebilir: Profesyonel, Agresif, Sakin ve Tutarlı. Her biri teklif üslubunu farklı şirket kültürlerine uyacak şekilde ayarlar.' },

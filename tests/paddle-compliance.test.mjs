@@ -120,9 +120,9 @@ describe('legal pages', () => {
   test('seller identity uses owner-confirmed values and placeholders for unconfirmed data', () => {
     const legal = read('src/config/legal.ts');
     assert.match(legal, /legalName: 'Kadir Yağız'/);
-    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
+    assert.match(legal, /businessAddress: ''/);
     assert.match(legal, /supportPhone: '05510632744'/);
-    assert.match(legal, /contactEmail: 'kadiryagiz4411@gmail\.com'/);
+    assert.match(legal, /contactEmail: 'supportsovereignapp@gmail\.com'/);
     assert.match(read('src/pages/Terms.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Contact.tsx'), /SellerIdentityBlock/);
     assert.match(read('src/pages/Privacy.tsx'), /SellerIdentityBlock/);
@@ -138,7 +138,7 @@ describe('legal pages', () => {
     assert.match(legal, /brandName: 'Sovereign'/);
     assert.match(legal, /sellerType: 'individual'/);
     assert.match(legal, /legalName: 'Kadir Yağız'/);
-    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
+    assert.match(legal, /businessAddress: ''/);
     // The individual seller must not be presented as a registered company.
     assert.equal(/\b(Ltd|LLC|Inc\.?|GmbH|A\.Ş\.|Limited)\b/.test(legal), false);
     assert.equal(/Comstar/i.test(legal), false);
@@ -175,19 +175,22 @@ describe('legal pages', () => {
     }
   });
 
-  test('refund policy keeps the 14-day guarantee and no blanket non-refundable wording', () => {
+  test('refund policy follows statutory rights and does not promise a worldwide guarantee', () => {
     const refund = read('src/pages/Refund.tsx');
-    assert.match(refund, /14-Day Money-Back Guarantee/);
-    assert.match(refund, /Unused pass/);
-    assert.equal(/generally non refundable once the credit has been granted/i.test(refund), false);
+    assert.match(refund, /does not offer a voluntary worldwide 14-day money-back guarantee/);
+    assert.match(refund, /Turkey and Israel/);
+    assert.match(refund, /unused credits are not refundable in every situation/);
+    assert.match(refund, /does not override a mandatory consumer right/);
+    assert.match(refund, /Paddle.net/);
+    assert.match(refund, /takes effect at the end of the billing period/);
     assert.equal(/90[- ]day/i.test(refund), false);
     assert.match(refund, /\/contact/);
   });
 
   test('contact, legal and privacy mailboxes come from the confirmed seller config', () => {
     const legal = read('src/config/legal.ts');
-    assert.match(legal, /legalEmail: 'kadiryagiz4411@gmail\.com'/);
-    assert.match(legal, /privacyEmail: 'kadiryagiz4411@gmail\.com'/);
+    assert.match(legal, /legalEmail: 'supportsovereignapp@gmail\.com'/);
+    assert.match(legal, /privacyEmail: 'supportsovereignapp@gmail\.com'/);
     assert.match(read('src/pages/Privacy.tsx'), /\/contact/);
   });
 
@@ -319,7 +322,7 @@ describe('credit wording, contact consistency and key safety', () => {
     assert.match(server, /SUPPORT_CONTACT_PATH = '\/contact'/);
     assert.match(client, /SUPPORT_CONTACT_PATH = '\/contact'/);
     assert.doesNotMatch(server, /@gmail\.com/);
-    assert.match(client, /PUBLIC_SUPPORT_EMAIL = ''/);
+    assert.match(client, /PUBLIC_SUPPORT_EMAIL = 'supportsovereignapp@gmail\.com'/);
   });
 
   test('B2B screens and exports do not claim an unenforced 365-day retention', () => {

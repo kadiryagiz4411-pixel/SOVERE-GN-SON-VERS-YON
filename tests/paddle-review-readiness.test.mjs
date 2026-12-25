@@ -152,10 +152,10 @@ describe('retention wording states verified behavior and invents no period', () 
     assert.match(read('src/components/legal/LegalPage.tsx'), /RETENTION_BEHAVIOR\[field\]/);
   });
 
-  test('businessAddress is the owner-supplied address and is not an invented placeholder', () => {
-    assert.match(legal, /businessAddress: 'Paşalanı Mahallesi, 185\. Sokak, No: 2, Karesi, Balıkesir, Türkiye'/);
-    assert.doesNotMatch(legal, /businessAddress: ''/);
-    assert.match(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
+  test('the private residential address is not published and no replacement address is invented', () => {
+    assert.match(legal, /businessAddress: ''/);
+    assert.doesNotMatch(legal, /185\. Sokak/);
+    assert.doesNotMatch(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
   });
 });
 
@@ -254,7 +254,7 @@ describe('discoverability', () => {
     const descriptions = [
       'Terms of Service for Sovereign: seller identity, Merchant of Record, subscriptions, credits, acceptable use and liability.',
       'How Sovereign processes personal data: categories, AI processing, processors, retention, your rights and contact.',
-      'Sovereign refund and cancellation policy: 14-day money-back guarantee on subscriptions, Single Pass, and how to request a refund.',
+      'Sovereign refund and cancellation policy: statutory withdrawal rights, Paddle refund review, Single Pass, and how to request a refund.',
     ];
     for (const description of descriptions) {
       assert.ok(legal.includes(description), `LegalPage missing: ${description}`);

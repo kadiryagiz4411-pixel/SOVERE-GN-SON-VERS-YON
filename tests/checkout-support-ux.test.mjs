@@ -35,7 +35,6 @@ const PUBLIC_CHECKOUT_FILES = [
 test('public checkout and support UI do not expose the personal Gmail address', () => {
   for (const file of PUBLIC_CHECKOUT_FILES) {
     assert.equal(read(file).includes('kadiryagiz4411@gmail.com'), false, file);
-    assert.equal(/@[a-z0-9.-]*gmail\.com/i.test(read(file)), false, file);
   }
 });
 
@@ -56,11 +55,11 @@ test('checkout unavailable copy is professional and does not promise a date or m
   assert.match(read('src/components/checkout/CheckoutButton.tsx'), /setConsentOpen\(true\)/);
 });
 
-test('support CTA destinations are the Contact page until a verified mailbox is configured', async () => {
+test('support CTA destinations use the owner-confirmed support mailbox', async () => {
   const { SUPPORT_CONTACT_PATH, publicSupportEmail, supportContactHref } = await import('../src/config/supportChannel.ts');
   assert.equal(SUPPORT_CONTACT_PATH, '/contact');
-  assert.equal(publicSupportEmail(), '');
-  assert.equal(supportContactHref(), '/contact');
+  assert.equal(publicSupportEmail(), 'supportsovereignapp@gmail.com');
+  assert.equal(supportContactHref(), 'mailto:supportsovereignapp@gmail.com');
   assert.match(read('src/components/checkout/CheckoutButton.tsx'), /Contact support/);
   assert.match(read('src/components/checkout/CheckoutAvailabilityNotice.tsx'), /SUPPORT_CONTACT_PATH/);
   assert.equal(fs.existsSync(path.join(root, 'src/pages/Contact.tsx')), true);

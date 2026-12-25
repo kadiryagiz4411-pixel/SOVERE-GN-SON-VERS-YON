@@ -47,7 +47,8 @@ describe('seller identity has one public source and no private data', () => {
   test('the postal address is not faked: empty (owner input) or not an obvious placeholder', () => {
     const address = legal.match(/businessAddress:\s*'([^']*)'/)[1];
     if (address) assert.doesNotMatch(address, /lorem|test|n\/a|xxx|placeholder|example|tbd|todo/i);
-    assert.match(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
+    assert.equal(address, '');
+    assert.doesNotMatch(read('scripts/checkLegalReadiness.mjs'), /businessAddress/);
   });
 
   test('seller name, mailbox and phone are written in legal.ts only (plus the one server constant that a test keeps equal)', () => {
@@ -57,7 +58,7 @@ describe('seller identity has one public source and no private data', () => {
     const phone = legal.match(/supportPhone:\s*'([^']*)'/)[1];
     const name = legal.match(/legalName:\s*'([^']*)'/)[1];
     for (const f of files) {
-      if (f === 'src/config/legal.ts' || f === 'server/_lib/support.ts') continue;
+      if (f === 'src/config/legal.ts' || f === 'src/config/supportChannel.ts' || f === 'server/_lib/support.ts') continue;
       if (f.startsWith('public/') && /extension|\.zip/.test(f)) continue;
       const text = read(f);
       assert.ok(!text.includes(email), `${f} repeats the seller mailbox`);
@@ -66,6 +67,7 @@ describe('seller identity has one public source and no private data', () => {
     }
     assert.match(read('server/_lib/support.ts'), /SUPPORT_CONTACT_PATH = '\/contact'/);
     assert.equal(read('server/_lib/support.ts').includes(email), false);
+    assert.match(read('src/config/supportChannel.ts'), new RegExp(`PUBLIC_SUPPORT_EMAIL = '${email.replace('.', '\\.')}'`));
   });
 
   test('the pages that identify the seller render it from SELLER_PROFILE', () => {
@@ -262,7 +264,7 @@ describe('proposed Paddle descriptions are consistent with the product', () => {
     assert.match(read('supabase/functions/manage-subscription/index.ts'), /does NOT change Paddle billing/);
     assert.match(read('supabase/functions/manage-subscription/index.ts'), /Remaining credits are kept/);
     assert.match(read('src/pages/Terms.tsx'), /You can cancel at any time to stop future renewals/);
-    assert.match(read('src/pages/Terms.tsx'), /After cancellation you keep access until the end of the period you already paid for/);
+    assert.match(read('src/pages/Terms.tsx'), /You keep access until that period ends/);
   });
 
   test('what a credit pays for: only proposals, CVs and CV optimizations are charged, a failed one is refunded', () => {
@@ -318,7 +320,7 @@ describe('proposed Paddle descriptions are consistent with the product', () => {
     for (const text of Object.values(PROPOSED_DESCRIPTIONS)) assert.doesNotMatch(text, /templates?\b[^.\n]*resume|resume[^.\n]*templates?\b/i);
     // Single Pass: one pass credit, same email, 14-day refund for an unused pass.
     assert.match(read('src/pages/Terms.tsx'), /grants one pass credit for a single AI generation/);
-    assert.match(read('src/pages/Refund.tsx'), /if you have not used the pass credit, you can request a refund within 14 days of purchase/);
+    assert.match(read('src/pages/Refund.tsx'), /mandatory consumer rights still apply/);
     assert.match(read('src/components/auth/SovereignGateModal.tsx'), /Use the same email you paid with/);
   });
 

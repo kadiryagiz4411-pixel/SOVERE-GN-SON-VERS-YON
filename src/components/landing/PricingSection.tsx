@@ -32,7 +32,7 @@ export const PricingSection = () => {
           <p className="mt-3 text-xs text-slate-500 max-w-xl mx-auto">
             Prices shown in USD. Subscriptions renew automatically until cancelled. Digital services only. See the{' '}
             <Link to="/refund" className="underline underline-offset-2 hover:text-slate-300">Refund Policy</Link>
-            {' '}for the 14-day money-back guarantee.{' '}
+            {' '}for refunds and statutory withdrawal rights.{' '}
             <Link to="/terms" className="underline underline-offset-2 hover:text-slate-300">Terms of Service</Link>
             {' '}and{' '}
             <Link to="/privacy" className="underline underline-offset-2 hover:text-slate-300">Privacy Policy</Link>.
