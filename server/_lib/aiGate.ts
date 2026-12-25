@@ -279,6 +279,25 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
   const sanitized: Record<string, unknown> = { ...body };
   let byokExempt = false;
 
+  const storedByokKey = (row: Record<string, unknown>): string => {
+    const raw = String(row.encrypted_openai_key || row.custom_openai_key || '').trim();
+    return isUsableCustomApiKey(raw) ? raw : '';
+  };
+
+  const applyByok = async (): Promise<void> => {
+    if (owner) return;
+    const loaded = await loadProfile(userId);
+    if (loaded.ok !== true || !isByokEligible(loaded.row)) {
+      delete sanitized.customApiKey;
+      return;
+    }
+    if (!customKeyPresent) {
+      const stored = storedByokKey(loaded.row);
+      if (stored) sanitized.customApiKey = stored;
+      else delete sanitized.customApiKey;
+    }
+  };
+
   if (policy.requiresB2B && !owner) {
     const loaded = await loadProfile(userId);
     if (loaded.ok === false) {
@@ -293,9 +312,8 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
 
   const charge: GateContext['charge'] = { reserved: false, exempt: false, creditsCharged: 0, usedFreeAllowance: false, remaining: null };
 
-  if (customKeyPresent && !owner && policy.credits === 0) {
-    const loaded = await loadProfile(userId);
-    if (!(loaded.ok === true && isByokEligible(loaded.row))) delete sanitized.customApiKey;
+  if (!owner && policy.credits === 0) {
+    await applyByok();
   }
 
   if (policy.credits > 0) {
@@ -311,7 +329,11 @@ export async function openAiGate(req: Request, options: GateOptions): Promise<Ga
       if (String(loaded.row.subscription_status || '').toLowerCase() === 'paused') {
         return { ok: false, response: jsonNoStore({ error: 'account_paused', message: 'Your account is paused. Unpause it to run AI actions.' }, 403) };
       }
-      byokExempt = customKeyPresent && isByokEligible(loaded.row);
+      if (isByokEligible(loaded.row) && !isUsableCustomApiKey(sanitized.customApiKey)) {
+        const stored = storedByokKey(loaded.row);
+        if (stored) sanitized.customApiKey = stored;
+      }
+      byokExempt = isUsableCustomApiKey(sanitized.customApiKey) && isByokEligible(loaded.row);
       if (byokExempt) {
         charge.exempt = true;
       } else {

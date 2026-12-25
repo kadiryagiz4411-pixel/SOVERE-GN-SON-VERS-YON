@@ -27,12 +27,11 @@ export function AccountEnginePanel({ userId }: { userId: string }) {
 
   const load = async () => {
     const { data } = await fetchProfileByAuthId(userId,
-      'subscription_status, encrypted_openai_key, subscription_tier, plan_type',
+      'subscription_status, has_byok_key, subscription_tier, plan_type',
     );
     const row = (data ?? {}) as Record<string, unknown>;
     setPaused(Boolean(row.is_account_paused) || row.subscription_status === 'paused');
-    const stored = String(row.encrypted_openai_key ?? row.custom_openai_key ?? '');
-    setHasStoredKey(stored.length > 0);
+    setHasStoredKey(row.has_byok_key === true);
   };
 
   useEffect(() => { void load(); }, [userId]);

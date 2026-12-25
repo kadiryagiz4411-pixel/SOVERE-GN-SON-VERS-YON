@@ -7,7 +7,7 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { supabase } from '@/integrations/supabase/client';
-import { fetchProfileByAuthId } from '@/lib/profileQuery';
+import { fetchProfileByAuthId, PROFILE_SELECT_WITH_TIER } from '@/lib/profileQuery';
 import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { useSession } from '@/contexts/SessionContext';
 import { usePlan } from '@/contexts/PlanContext';
@@ -22,7 +22,7 @@ import { paidOperationError } from '@/lib/paidOperations';
 import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
 import { exportProposalAsPDF, exportProposalAsDOCX } from '@/lib/cvExport';
 import { ProposalDocumentView } from '@/components/documents/DocumentViews';
-import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads } from '@/lib/downloads';
+import { getDownloadsUsedToday, incrementDownloadsUsed, authorizePremiumDownload } from '@/lib/downloads';
 import { FeatureUpgradeModal } from '@/components/FeatureUpgradeModal';
 import { InsufficientCreditsModal } from '@/components/credits/InsufficientCreditsModal';
 import { PaywallModal } from '@/components/modals/PaywallModal';
@@ -669,7 +669,7 @@ const Dashboard = () => {
           supabase
             .from('profiles')
             .upsert(defaultProfile, { onConflict: 'user_id' })
-            .select('*')
+            .select('id')
             .maybeSingle(),
           STARTUP_TIMEOUT_MS,
           { data: null, error: null },
@@ -679,7 +679,12 @@ const Dashboard = () => {
           console.error('[Sovereign Load Error]:', 'Could not create default profile (non-fatal):', createErr.message);
         }
 
-        return (created as Profile | null) ?? buildDefaultProfile(userId);
+        if (created) {
+          const refreshed = await fetchProfileByAuthId<Profile>(userId, PROFILE_SELECT_WITH_TIER);
+          if (refreshed.data) return refreshed.data;
+        }
+
+        return buildDefaultProfile(userId);
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'fetchOrCreateProfile error (using in-memory fallback):', err);
         return buildDefaultProfile(userId);
@@ -1240,19 +1245,17 @@ const Dashboard = () => {
   const handleExportPDF = async () => {
     const textToExport = getActiveProposalText();
     if (!textToExport) return;
-    const paid = isPaidPlan(currentPlan);
-    const noWatermark = canDownloadWithoutWatermark(paid);
+    const grant = await authorizePremiumDownload();
     try {
       await exportProposalAsPDF(textToExport, 'proposal', {
         fullName: profile?.full_name || undefined,
-        isPaid: noWatermark,
+        isPaid: grant.watermarkFree,
         type: 'proposal',
       });
     } catch {
       toast.error(tt('PDF download failed. Please try again.', 'PDF indirilemedi. Lütfen tekrar deneyin.'));
       return;
     }
-    if (!paid && noWatermark) incrementFreePremiumDownloads();
     setDownloadsUsed(incrementDownloadsUsed());
     toast.success(tt('PDF downloaded!', 'PDF indirildi.'));
   };
@@ -1260,19 +1263,17 @@ const Dashboard = () => {
   const handleExportDOCX = async () => {
     const textToExport = getActiveProposalText();
     if (!textToExport) return;
-    const paid = isPaidPlan(currentPlan);
-    const noWatermark = canDownloadWithoutWatermark(paid);
+    const grant = await authorizePremiumDownload();
     try {
       await exportProposalAsDOCX(textToExport, 'proposal', {
         fullName: profile?.full_name || undefined,
-        isPaid: noWatermark,
+        isPaid: grant.watermarkFree,
         type: 'proposal',
       });
     } catch {
       toast.error(tt('DOCX download failed. Please try again.', 'DOCX indirilemedi. Lütfen tekrar deneyin.'));
       return;
     }
-    if (!paid && noWatermark) incrementFreePremiumDownloads();
     setDownloadsUsed(incrementDownloadsUsed());
     toast.success(tt('DOCX downloaded!', 'DOCX indirildi.'));
   };
@@ -2282,11 +2283,7 @@ const Dashboard = () => {
               userId={user.id}
               profile={profile}
               onRoadmapGenerated={async () => {
-                const { data: profileData } = await supabase
-                  .from('profiles')
-                  .select('*')
-                  .eq('user_id', user.id)
-                  .maybeSingle();
+                const { data: profileData } = await fetchProfileByAuthId<Profile>(user.id, PROFILE_SELECT_WITH_TIER);
                 if (profileData) setProfile(profileData);
               }}
             />

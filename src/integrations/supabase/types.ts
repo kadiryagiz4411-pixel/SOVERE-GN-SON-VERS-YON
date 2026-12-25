@@ -1827,6 +1827,8 @@ export type Database = {
           paddle_scheduled_change_action: string | null
           paddle_scheduled_change_at: string | null
           avatar_url: string | null // live-only (no migration)
+          has_byok_key: boolean
+          free_premium_downloads_used: number
         }
         Insert: {
           id?: string
@@ -1923,6 +1925,8 @@ export type Database = {
           paddle_scheduled_change_action?: string | null
           paddle_scheduled_change_at?: string | null
           avatar_url?: string | null // live-only (no migration)
+          has_byok_key?: boolean
+          free_premium_downloads_used?: number
         }
         Update: {
           id?: string
@@ -2019,6 +2023,8 @@ export type Database = {
           paddle_scheduled_change_action?: string | null
           paddle_scheduled_change_at?: string | null
           avatar_url?: string | null // live-only (no migration)
+          has_byok_key?: boolean
+          free_premium_downloads_used?: number
         }
         Relationships: [
           {
@@ -2391,6 +2397,15 @@ export type Database = {
           codes_redeemed: number | null
           last_redeemed_at: string | null
           tier_label: string | null
+        }
+        Relationships: []
+      }
+      profiles_safe: {
+        Row: {
+          [key: string]: unknown
+          id: string
+          user_id: string
+          has_byok_key: boolean | null
         }
         Relationships: []
       }

@@ -28,6 +28,7 @@ import affiliateTrack from '../server/affiliate/track.js';
 import seoStacks from '../server/seo/stacks.js';
 import orgInviteEmail from '../server/org/invite-email.js';
 import growthApi from '../server/growth/router.js';
+import downloadAuthorize from '../server/downloads/authorize.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -75,6 +76,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/growth/email/queue': growthApi,
   '/api/growth/admin/metrics': growthApi,
   '/api/growth/admin/pilots': growthApi,
+  '/api/downloads/authorize': downloadAuthorize,
 };
 
 function decodePath(raw: string): string {

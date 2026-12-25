@@ -86,11 +86,12 @@ export const useProfile = (user: User | null) => {
       supabase.from('profiles').update(updates),
       user.id,
     )
-      .select()
+      .select('id')
       .maybeSingle();
 
     if (!error && data) {
-      setProfile(data);
+      const refreshed = await fetchProfileByAuthId<Profile>(user.id, PROFILE_SELECT_WITH_TIER);
+      if (refreshed.data) setProfile(refreshed.data);
     }
 
     return { data, error };

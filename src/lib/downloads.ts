@@ -1,5 +1,4 @@
 const STORAGE_KEY = 'sovereign_downloads';
-const FREE_PREMIUM_KEY = 'sovereign_free_premium_downloads';
 
 interface DownloadState {
   count: number;
@@ -27,31 +26,52 @@ export const incrementDownloadsUsed = (): number => {
   return next;
 };
 
-// Free users get 3 total watermark-free downloads (lifetime, not daily)
+// Free users get 3 total watermark-free downloads (lifetime, not daily).
+// The browser copy is display-only. The server is the authority.
 export const FREE_WATERMARK_FREE_LIMIT = 3;
 
-export const getFreePremiumDownloadsUsed = (): number => {
+export type PremiumDownloadGrant = {
+  watermarkFree: boolean;
+  remaining: number | null;
+};
+
+async function accessToken(): Promise<string> {
   try {
-    const raw = localStorage.getItem(FREE_PREMIUM_KEY);
-    if (!raw) return 0;
-    return parseInt(raw, 10) || 0;
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token || '';
   } catch {
-    return 0;
+    return '';
   }
-};
+}
 
-export const getFreePremiumDownloadsRemaining = (): number => {
-  return Math.max(0, FREE_WATERMARK_FREE_LIMIT - getFreePremiumDownloadsUsed());
-};
+/** Ask the server whether this download may omit the watermark. Fail closed. */
+export async function authorizePremiumDownload(): Promise<PremiumDownloadGrant> {
+  try {
+    const token = await accessToken();
+    const response = await fetch('/api/downloads/authorize', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const json = await response.json().catch(() => null) as PremiumDownloadGrant | null;
+    if (!response.ok || !json || json.watermarkFree !== true) {
+      return { watermarkFree: false, remaining: typeof json?.remaining === 'number' ? json.remaining : 0 };
+    }
+    return { watermarkFree: true, remaining: typeof json.remaining === 'number' ? json.remaining : null };
+  } catch {
+    return { watermarkFree: false, remaining: null };
+  }
+}
 
-export const incrementFreePremiumDownloads = (): number => {
-  const current = getFreePremiumDownloadsUsed();
-  const next = current + 1;
-  localStorage.setItem(FREE_PREMIUM_KEY, String(next));
-  return next;
-};
+export const getFreePremiumDownloadsUsed = (): number => 0;
 
-export const canDownloadWithoutWatermark = (isPaid: boolean): boolean => {
-  if (isPaid) return true;
-  return getFreePremiumDownloadsRemaining() > 0;
-};
+export const getFreePremiumDownloadsRemaining = (): number => FREE_WATERMARK_FREE_LIMIT;
+
+export const incrementFreePremiumDownloads = (): number => 0;
+
+export const canDownloadWithoutWatermark = (_isPaid: boolean): boolean => false;

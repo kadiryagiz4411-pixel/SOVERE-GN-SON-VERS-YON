@@ -159,7 +159,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const passCredits = Number(data?.single_pass_credits ?? 0) || 0;
       const rawLimit = Number(data?.monthly_credit_limit);
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 0;
-      const hasKey = Boolean(String(data?.encrypted_openai_key ?? data?.custom_openai_key ?? '').trim());
+      const hasKey = data?.has_byok_key === true;
 
       if (creditsRead) {
         setCreditsBalance(remaining);

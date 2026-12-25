@@ -40,11 +40,11 @@ export interface EngineProfile {
 export async function loadEngineProfile(userId: string): Promise<EngineProfile> {
   await resetMonthlyCreditsIfDue(userId);
   const { data } = await fetchProfileByAuthId(userId,
-    'plan_type, plan_tier, subscription_tier, subscription_plan, b2b_access, byok_unlocked, remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, encrypted_openai_key, subscription_status',
+    'plan_type, plan_tier, subscription_tier, subscription_plan, b2b_access, byok_unlocked, remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, has_byok_key, subscription_status',
   );
   const row = (data ?? {}) as Record<string, unknown>;
   const remaining = resolveRemainingCredits(row);
-  const key = String(row.encrypted_openai_key ?? '').trim() || null;
+  const key = row.has_byok_key === true ? 'stored' : null;
   const planRank = planFeatureRank(row);
   const storedLimit = Number(row.credits_limit ?? row.monthly_credit_limit ?? 0);
   const eliteOrAgency = planRank >= 3 || row.byok_unlocked === true || row.b2b_access === true;

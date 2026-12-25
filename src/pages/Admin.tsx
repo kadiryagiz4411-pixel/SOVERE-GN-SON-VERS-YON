@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { OWNER_EMAIL, OWNER_PRIVILEGES } from '@/lib/superadmin';
 import { resolveDisplayTier } from '@/lib/displayTier';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
+import { PROFILE_SELECT_WITH_TIER } from '@/lib/profileQuery';
 
 // ─── System Health Types ──────────────────────────────────────────────────────
 type HealthStatus = 'checking' | 'ok' | 'warn' | 'error';
@@ -130,16 +131,27 @@ const Admin = () => {
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
-    const { data, error } = await supabase
-      .from('profiles')
+    let { data, error } = await supabase
+      .from('profiles_safe')
       .select('*')
       .order('created_at', { ascending: false });
+    if (error) {
+      ({ data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: false }));
+    }
 
     if (error) {
       console.error('Error fetching users:', error);
       toast.error('Failed to load users');
     } else {
-      setUsers(data || []);
+      setUsers((data || []).map((row) => {
+        const copy = { ...(row as unknown as Record<string, unknown>) };
+        delete copy.encrypted_openai_key;
+        delete copy.custom_openai_key;
+        return copy;
+      }) as unknown as UserProfile[]);
     }
     setLoadingUsers(false);
   };

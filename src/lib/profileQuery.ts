@@ -15,15 +15,33 @@ export function profileByAuthId<T>(query: T, userId: string): T {
 }
 
 /**
- * Profile select string used throughout the app.
- *
- * Uses '*' only — PostgREST returns every column that exists on the table.
- * Listing explicit column names alongside '*' causes a 400 Bad Request if any
- * named column doesn't exist on the live Supabase instance (PostgREST validates
- * all named columns, even when '*' is present). Using plain '*' is robust
- * against future schema gaps and still returns trial_ends_at, etc.
+ * Browser reads prefer `profiles_safe`, which never contains the stored OpenAI key.
+ * Until that view exists, the profile row is read and the key fields are removed
+ * before any caller sees them. The database grant that blocks the key columns is
+ * the proposal in supabase/proposals/20261225010000_byok_and_download_limits.sql.
  */
+export const PROFILE_READ_TABLE = 'profiles_safe';
 export const PROFILE_SELECT_WITH_TIER = '*';
+
+const KEY_COLUMNS = ['encrypted_openai_key', 'custom_openai_key'] as const;
+
+function usableKey(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 10;
+}
+
+function stripKeyColumns<Row extends Record<string, unknown>>(row: Row | null): Row | null {
+  if (!row) return null;
+  const copy = { ...row } as Record<string, unknown>;
+  const stored = usableKey(copy.encrypted_openai_key) || usableKey(copy.custom_openai_key);
+  for (const key of KEY_COLUMNS) delete copy[key];
+  if (copy.has_byok_key !== true && stored) copy.has_byok_key = true;
+  return copy as Row;
+}
+
+function missingRelation(error: PostgrestError | null): boolean {
+  const message = String(error?.message || '').toLowerCase();
+  return message.includes('profiles_safe') || message.includes('schema cache') || error?.code === 'PGRST205' || error?.code === '42P01';
+}
 
 export async function fetchProfileByAuthId<Row extends Record<string, unknown> = Record<string, unknown>>(
   userId: string | undefined | null,
@@ -33,32 +51,38 @@ export async function fetchProfileByAuthId<Row extends Record<string, unknown> =
     return { data: null, error: null };
   }
 
-  const lookup = async (cols: string) => {
-    const byId = await supabase
-      .from('profiles')
-      .select(cols)
-      .eq('id', userId)
-      .maybeSingle();
+  const cols = select === '*' ? '*' : select;
 
+  const lookupSafe = async () => {
+    const byId = await supabase.from('profiles_safe').select(cols).eq('id', userId).maybeSingle();
     if (byId.data && !byId.error) {
-      return { data: byId.data as unknown as Row, error: null as PostgrestError | null };
+      return { data: stripKeyColumns(byId.data as unknown as Row), error: null as PostgrestError | null };
     }
-
-    const byUserId = await supabase
-      .from('profiles')
-      .select(cols)
-      .eq('user_id', userId)
-      .maybeSingle();
-
+    const byUserId = await supabase.from('profiles_safe').select(cols).eq('user_id', userId).maybeSingle();
     if (byUserId.data && !byUserId.error) {
-      return { data: byUserId.data as unknown as Row, error: null as PostgrestError | null };
+      return { data: stripKeyColumns(byUserId.data as unknown as Row), error: null as PostgrestError | null };
     }
+    return { data: null as Row | null, error: byUserId.error ?? byId.error };
+  };
 
+  const lookupLive = async () => {
+    const byId = await supabase.from('profiles').select(cols).eq('id', userId).maybeSingle();
+    if (byId.data && !byId.error) {
+      return { data: stripKeyColumns(byId.data as unknown as Row), error: null as PostgrestError | null };
+    }
+    const byUserId = await supabase.from('profiles').select(cols).eq('user_id', userId).maybeSingle();
+    if (byUserId.data && !byUserId.error) {
+      return { data: stripKeyColumns(byUserId.data as unknown as Row), error: null as PostgrestError | null };
+    }
     return { data: null as Row | null, error: byUserId.error ?? byId.error };
   };
 
   try {
-    const first = await withTimeout(lookup(select), STARTUP_TIMEOUT_MS, { data: null, error: null });
+    const first = await withTimeout((async () => {
+      const safe = await lookupSafe();
+      if (safe.data || !missingRelation(safe.error)) return safe;
+      return lookupLive();
+    })(), STARTUP_TIMEOUT_MS, { data: null, error: null });
     if (first.data) return first;
     if (first.error) {
       console.error(LOG, 'profiles lookup failed', first.error.message);

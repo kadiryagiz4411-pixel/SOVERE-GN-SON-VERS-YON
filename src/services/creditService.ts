@@ -68,7 +68,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
       encrypted_openai_key?: string;
       custom_openai_key?: string;
       single_pass_credits?: number;
-    }>(userId, 'remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, encrypted_openai_key, single_pass_credits');
+    }>(userId, 'remaining_credits, credits_remaining, credits_balance, credits_limit, monthly_credit_limit, credit_reset_date, credits_reset_at, subscription_tier, plan_type, plan_tier, has_byok_key, single_pass_credits');
 
     if (error || !data) return null;
 
@@ -78,7 +78,7 @@ export async function fetchCreditStatus(userId: string): Promise<CreditStatus | 
     const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 0;
     const usagePct  = creditUsagePercentage(remaining, limit);
     const featureRank = planFeatureRank(data as Record<string, unknown>);
-    const hasKey = Boolean(String((data as any).encrypted_openai_key ?? '').trim());
+    const hasKey = (data as { has_byok_key?: boolean }).has_byok_key === true;
     const isByokUnlimited = isOwner || (featureRank >= 3 && hasKey);
 
     return {
@@ -209,14 +209,13 @@ export async function resolveByokStatus(userId: string): Promise<ByokStatus> {
   try {
     const { data } = await fetchProfileByAuthId<Record<string, unknown>>(
       userId,
-      'encrypted_openai_key, plan_tier, plan_type, subscription_tier',
+      'has_byok_key, plan_tier, plan_type, subscription_tier',
     );
 
-    const customKey = String(data?.encrypted_openai_key ?? '').trim();
     const agency = planFeatureRank(data) >= 3;
 
-    if (customKey && agency) {
-      return { isByokActive: true, apiKey: resolveOpenAIKey(customKey), source: 'custom_key' };
+    if (data?.has_byok_key === true && agency) {
+      return { isByokActive: true, apiKey: '', source: 'custom_key' };
     }
   } catch { /* fall through */ }
 

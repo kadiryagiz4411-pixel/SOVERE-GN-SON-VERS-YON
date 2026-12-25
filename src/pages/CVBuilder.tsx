@@ -20,7 +20,7 @@ import { INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, 
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
 import { readDocumentText } from '@/lib/documentText';
-import { getDownloadsUsedToday, incrementDownloadsUsed, canDownloadWithoutWatermark, incrementFreePremiumDownloads, getFreePremiumDownloadsRemaining } from '@/lib/downloads';
+import { getDownloadsUsedToday, incrementDownloadsUsed, authorizePremiumDownload } from '@/lib/downloads';
 import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
 import { DocumentDropzone } from '@/components/upload/DocumentDropzone';
@@ -356,27 +356,25 @@ const CVBuilder = () => {
 
   const handleDownloadPDF = async () => {
     if (!generatedCV) return;
-    const noWatermark = canDownloadWithoutWatermark(isPro || isElite);
+    const grant = await authorizePremiumDownload();
     try {
       await exportCVAsPDF(generatedCV, fullName || 'cv', {
         fullName,
         email,
         phone,
         location,
-        isPaid: noWatermark,
+        isPaid: grant.watermarkFree,
         type: 'cv',
       });
     } catch {
       toast.error(cv.pdfFailed || 'PDF download failed. Please try again.');
       return;
     }
-    if (!isPro && !isElite && noWatermark) {
-      incrementFreePremiumDownloads();
-      const remaining = getFreePremiumDownloadsRemaining();
+    if (!isPro && !isElite && grant.watermarkFree && grant.remaining !== null) {
       toast.info(
         language === 'tr'
-          ? `Filigransız indirme: ${remaining} hak kaldı`
-          : `Watermark-free download: ${remaining} remaining`
+          ? `Filigransız indirme: ${grant.remaining} hak kaldı`
+          : `Watermark-free download: ${grant.remaining} remaining`
       );
     }
     incrementDownloadsUsed();
@@ -385,27 +383,25 @@ const CVBuilder = () => {
 
   const handleDownloadDOCX = async () => {
     if (!generatedCV) return;
-    const noWatermark = canDownloadWithoutWatermark(isPro || isElite);
+    const grant = await authorizePremiumDownload();
     try {
       await exportCVAsDOCX(generatedCV, fullName || 'cv', {
         fullName,
         email,
         phone,
         location,
-        isPaid: noWatermark,
+        isPaid: grant.watermarkFree,
         type: 'cv',
       });
     } catch {
       toast.error(cv.docxFailed || 'DOCX download failed. Please try again.');
       return;
     }
-    if (!isPro && !isElite && noWatermark) {
-      incrementFreePremiumDownloads();
-      const remaining = getFreePremiumDownloadsRemaining();
+    if (!isPro && !isElite && grant.watermarkFree && grant.remaining !== null) {
       toast.info(
         language === 'tr'
-          ? `Filigransız indirme: ${remaining} hak kaldı`
-          : `Watermark-free download: ${remaining} remaining`
+          ? `Filigransız indirme: ${grant.remaining} hak kaldı`
+          : `Watermark-free download: ${grant.remaining} remaining`
       );
     }
     incrementDownloadsUsed();
