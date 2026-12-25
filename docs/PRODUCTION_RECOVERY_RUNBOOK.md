@@ -15,14 +15,38 @@ This runbook does not authorize a Production restore, a plan upgrade, a DNS chan
 | Backup feature enabled | WAL-G reports `walg_enabled=true`. This is not proof that a restore point exists. |
 | Backup actually present | No platform backup. `supabase backups list --project-ref tgexkepjmxydhmahhcnd` returned `backups: []` and an empty physical-backup payload. |
 | PITR | `pitr_enabled=false`. PITR is not included on the Free plan. |
-| Logical backup | Taken on 2026-12-24 with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. Public schema, auth schema, storage schema, and data were dumped. |
+| Logical backup | Fresh dump taken on 2026-12-25 at `20261225T045042` with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. The default schema dump includes `CREATE EXTENSION`, including `vector`. A `--schema public` dump omitted those statements and did not restore. Auth schema, storage schema, and data for `public`, `auth`, and `storage` were dumped separately. |
 | Logical backup location | Encrypted files under the operator workstation backup directory for this project. The encryption key is stored in a separate restricted directory and is not kept beside the encrypted dump. Plaintext dumps are not stored in the repository. |
-| Backup restorable | Yes, for the logical dump, on an isolated local Postgres container. This is not a platform restore point. |
-| Restore procedure tested | Yes. Isolated restore repeated on 2026-12-24 after the key was moved. Production was not restored. |
-| Latest verified recovery point | Logical dump from 2026-12-24. Platform daily backup: none. |
+| Backup restorable | Yes, for the 2026-12-25 logical dump, on an isolated local Postgres container. This is not a platform restore point. |
+| Restore procedure tested | Yes. Isolated restore of `20261225T045042` completed on 2026-12-25. Production was not restored. |
+| Latest verified recovery point | Logical dump `20261225T045042`. Platform daily backup: none. |
 | RPO / RTO | Platform RPO/RTO remain unsubstantiated. The logical dump is a point-in-time export, not continuous recovery. |
 
 Free plan projects do not include automatic daily backups. Pro is listed at $25/month and includes daily backups stored for 7 days. PITR is a separate add-on: 7 days about $100/month, 14 days about $200/month, 28 days about $400/month. Neither was purchased.
+
+## Logical backup taken on 2026-12-25
+
+Encrypted artifact SHA-256:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `schema.sql.aes` | `DC4537D8E4296FE54A9EC841F1A775E7EA28BE3D130F60A36E4EEABAEF5DFF2A` |
+| `data.sql.aes` | `BA297061FA832632FF68A6EAE54882D7FA0F8FCDC88F4A4D7EC5F5079181BE0A` |
+| `auth-schema.sql.aes` | `BF7FE970AA843F9F3D175DDE3B8674562904F233A6743E872844529017FFC5AC` |
+| `storage-schema.sql.aes` | `FE03E1088773DDCC6B11556CB83CA66D3BD2A2A063A017AA0263BC1B836B8AE1` |
+
+Dump contents verified without printing row data:
+
+| Artifact | Result |
+| --- | --- |
+| Public schema | 54 tables, RLS enabled on 54 tables, 87 policies, `credit_transactions_no_rewrite` present, `vector` extension present |
+| Auth schema | dumped separately |
+| Storage schema | dumped separately; Storage object files are not inside the SQL dump |
+| Data | `auth.users` = 2, `public.profiles` = 2, `public.credit_transactions` = 3, `storage.buckets` = 2, `storage.objects` = 0 |
+| Credits | profile sums `remaining_credits` = 800, `credits_remaining` = 500, `credits_balance` = 0 |
+| Encryption | AES-256-CBC. Each `.aes` file starts with a 16-byte IV, followed by the ciphertext. The 32-byte key is stored separately from the dump directory. |
+
+The previous 2026-12-24 dump remains stored and is superseded by this recovery point.
 
 ## Logical backup taken on 2026-12-24
 

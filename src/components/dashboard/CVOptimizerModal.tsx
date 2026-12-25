@@ -253,7 +253,7 @@ export const CVOptimizerModal = ({
       return;
     }
     const profileRow = liveUser
-      ? (await fetchProfileByAuthId(liveUser.id, '*')).data
+      ? (await fetchProfileByAuthId(liveUser.id)).data
       : null;
     const freeCvs = freeAllowanceRemaining(profileRow, 'cv');
     const usingFreeCv = !isModalUnlimited && freeCvs > 0;

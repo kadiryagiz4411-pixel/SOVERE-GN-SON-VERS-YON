@@ -86,9 +86,36 @@ describe('BYOK key stays on the server', () => {
     }
     assert.match(read('src/lib/profileQuery.ts'), /profiles_safe/);
     assert.match(read('src/lib/profileQuery.ts'), /missingByokColumn/);
-    assert.match(read('src/lib/profileQuery.ts'), /lookupLive\('\*'\)/);
+    assert.doesNotMatch(read('src/lib/profileQuery.ts'), /lookupLive\('\*'\)/);
+    assert.doesNotMatch(read('src/lib/profileQuery.ts'), /select\('\*'\)/);
     assert.match(read('src/contexts/SessionContext.tsx'), /has_byok_key/);
     assert.doesNotMatch(read('src/lib/downloads.ts'), /sovereign_free_premium_downloads/);
+  });
+
+  test('post-migration permission denial does not fall back to profiles select star', () => {
+    const admin = read('src/pages/Admin.tsx');
+    const billing = read('src/pages/Billing.tsx');
+    const query = read('src/lib/profileQuery.ts');
+    assert.match(admin, /ADMIN_PROFILE_COLUMNS/);
+    assert.doesNotMatch(admin, /from\('profiles'\)[\s\S]*select\('\*'\)/);
+    assert.doesNotMatch(admin, /from\('profiles_safe'\)[\s\S]*select\('\*'\)/);
+    assert.match(admin, /safeMissing/);
+    assert.doesNotMatch(billing, /from\("profiles"\)[\s\S]*select\("\*"\)/);
+    assert.match(billing, /fetchProfileByAuthId/);
+    assert.match(query, /permissionDenied/);
+    assert.match(query, /PROFILE_SAFE_COLUMNS_LEGACY/);
+    assert.doesNotMatch(query, /encrypted_openai_key, custom_openai_key/);
+  });
+
+  test('safe profile select drops key columns and star requests', async () => {
+    const { resolveProfileSelect, PROFILE_SAFE_COLUMNS } = await import('../src/lib/profileQuery.ts');
+    assert.equal(resolveProfileSelect('*'), PROFILE_SAFE_COLUMNS);
+    assert.equal(resolveProfileSelect('plan_type, encrypted_openai_key'), PROFILE_SAFE_COLUMNS);
+    assert.equal(resolveProfileSelect('plan_type, custom_openai_key'), PROFILE_SAFE_COLUMNS);
+    assert.equal(resolveProfileSelect('plan_type, remaining_credits'), 'plan_type, remaining_credits');
+    assert.equal(PROFILE_SAFE_COLUMNS.includes('encrypted_openai_key'), false);
+    assert.equal(PROFILE_SAFE_COLUMNS.includes('custom_openai_key'), false);
+    assert.equal(PROFILE_SAFE_COLUMNS.includes('has_byok_key'), true);
   });
 
   test('an eligible account with a stored key and no browser key skips the charge', async () => {

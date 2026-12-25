@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PricingTable, SinglePassBanner } from "@/components/pricing/PricingTable";
 import { getTierByPlanType } from "@/config/pricing";
 import { resolveRemainingCredits } from "@/lib/credits";
+import { fetchProfileByAuthId } from "@/lib/profileQuery";
 import { resolveDisplayTier } from "@/lib/displayTier";
 import { toast } from "sonner";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -62,11 +63,10 @@ export default function Billing() {
       const { data: { user }, error: authErr } = await supabase.auth.getUser();
       if (authErr || !user) { navigate("/auth"); return; }
 
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const { data: profile } = await fetchProfileByAuthId<Record<string, unknown>>(
+        user.id,
+        "plan_type, remaining_credits, credits_remaining, credits_balance, created_at, org_id",
+      );
 
       let orgName: string | undefined;
       if ((profile as any)?.org_id) {

@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { OWNER_EMAIL, OWNER_PRIVILEGES } from '@/lib/superadmin';
 import { resolveDisplayTier } from '@/lib/displayTier';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
-import { PROFILE_SELECT_WITH_TIER } from '@/lib/profileQuery';
+import { ADMIN_PROFILE_COLUMNS } from '@/lib/profileQuery';
 
 // ─── System Health Types ──────────────────────────────────────────────────────
 type HealthStatus = 'checking' | 'ok' | 'warn' | 'error';
@@ -133,12 +133,17 @@ const Admin = () => {
     setLoadingUsers(true);
     let { data, error } = await supabase
       .from('profiles_safe')
-      .select('*')
+      .select(ADMIN_PROFILE_COLUMNS)
       .order('created_at', { ascending: false });
-    if (error) {
+    const safeMissing = Boolean(error) && (
+      String(error?.message || '').toLowerCase().includes('profiles_safe')
+      || error?.code === 'PGRST205'
+      || error?.code === '42P01'
+    );
+    if (safeMissing) {
       ({ data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(ADMIN_PROFILE_COLUMNS)
         .order('created_at', { ascending: false }));
     }
 
