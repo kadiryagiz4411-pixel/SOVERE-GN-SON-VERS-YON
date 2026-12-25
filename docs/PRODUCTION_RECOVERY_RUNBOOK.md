@@ -15,38 +15,43 @@ This runbook does not authorize a Production restore, a plan upgrade, a DNS chan
 | Backup feature enabled | WAL-G reports `walg_enabled=true`. This is not proof that a restore point exists. |
 | Backup actually present | No platform backup. `supabase backups list --project-ref tgexkepjmxydhmahhcnd` returned `backups: []` and an empty physical-backup payload. |
 | PITR | `pitr_enabled=false`. PITR is not included on the Free plan. |
-| Logical backup | Fresh dump taken on 2026-12-25 at `20261225T045042` with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. The default schema dump includes `CREATE EXTENSION`, including `vector`. A `--schema public` dump omitted those statements and did not restore. Auth schema, storage schema, and data for `public`, `auth`, and `storage` were dumped separately. |
+| Logical backup | Fresh dump taken on 2026-12-25 at `20261225T143651`, after the Production security migrations, with `supabase db dump --project-ref tgexkepjmxydhmahhcnd`. The default schema dump includes `CREATE EXTENSION`, including `vector`. Auth schema, storage schema, and data for `public`, `auth`, and `storage` were dumped separately. |
 | Logical backup location | Encrypted files under the operator workstation backup directory for this project. The encryption key is stored in a separate restricted directory and is not kept beside the encrypted dump. Plaintext dumps are not stored in the repository. |
-| Backup restorable | Yes, for the 2026-12-25 logical dump, on an isolated local Postgres container. This is not a platform restore point. |
-| Restore procedure tested | Yes. Isolated restore of `20261225T045042` completed on 2026-12-25. Production was not restored. |
-| Latest verified recovery point | Logical dump `20261225T045042`. Platform daily backup: none. |
+| Backup restorable | Yes, for the 2026-12-25 logical dump `20261225T143651`, on an isolated local Postgres container. This is not a platform restore point. |
+| Restore procedure tested | Yes. Isolated restore of `20261225T143651` completed on 2026-12-25. Production was not restored. Storage object files were not part of that restore because the live object count was 0. |
+| Latest verified recovery point | Logical dump `20261225T143651`. Platform daily backup: none. |
 | RPO / RTO | Platform RPO/RTO remain unsubstantiated. The logical dump is a point-in-time export, not continuous recovery. |
 
 Free plan projects do not include automatic daily backups. Pro is listed at $25/month and includes daily backups stored for 7 days. PITR is a separate add-on: 7 days about $100/month, 14 days about $200/month, 28 days about $400/month. Neither was purchased.
 
-## Logical backup taken on 2026-12-25
+## Logical backup taken on 2026-12-25 after the security migrations
+
+Stamp: `20261225T143651`
 
 Encrypted artifact SHA-256:
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `schema.sql.aes` | `DC4537D8E4296FE54A9EC841F1A775E7EA28BE3D130F60A36E4EEABAEF5DFF2A` |
-| `data.sql.aes` | `BA297061FA832632FF68A6EAE54882D7FA0F8FCDC88F4A4D7EC5F5079181BE0A` |
-| `auth-schema.sql.aes` | `BF7FE970AA843F9F3D175DDE3B8674562904F233A6743E872844529017FFC5AC` |
-| `storage-schema.sql.aes` | `FE03E1088773DDCC6B11556CB83CA66D3BD2A2A063A017AA0263BC1B836B8AE1` |
+| `schema.sql.aes` | `8A7BAA761D2FD0DA8FBD7093024ECA442954BA194468AA00040A02C4405F9B8F` |
+| `data.sql.aes` | `19257AD639CDC7E2AFD9C85133A796659DCE7EA33278E1EB36F47B3FBF6FA003` |
+| `auth-schema.sql.aes` | `451AE4B718F2214FD2E3CF979F33C8B08B008ECB59FA58381DC24784A495F174` |
+| `storage-schema.sql.aes` | `628228238D1CE0FF3459FD8DF9DF933FE9D1BDAFBFCFF9DFAF68E1D079B6D56A` |
 
 Dump contents verified without printing row data:
 
 | Artifact | Result |
 | --- | --- |
-| Public schema | 54 tables, RLS enabled on 54 tables, 87 policies, `credit_transactions_no_rewrite` present, `vector` extension present |
-| Auth schema | dumped separately |
+| Public schema | 55 tables, RLS enabled on 55 tables, 87 policies, `profiles_safe` present, `credit_transactions_no_rewrite` present |
+| Auth schema | dumped separately; auth triggers present after the second apply |
 | Storage schema | dumped separately; Storage object files are not inside the SQL dump |
-| Data | `auth.users` = 2, `public.profiles` = 2, `public.credit_transactions` = 3, `storage.buckets` = 2, `storage.objects` = 0 |
+| Data | `auth.users` = 2, `public.profiles` = 2, both profiles join to `auth.users`, `public.credit_transactions` = 3, `storage.buckets` = 2, `storage.objects` = 0 |
 | Credits | profile sums `remaining_credits` = 800, `credits_remaining` = 500, `credits_balance` = 0 |
+| Security grants restored | authenticated cannot SELECT stored key columns; authenticated cannot UPDATE `free_premium_downloads_used`; `get_candidates_ranked` is not executable by authenticated |
 | Encryption | AES-256-CBC. Each `.aes` file starts with a 16-byte IV, followed by the ciphertext. The 32-byte key is stored separately from the dump directory. |
 
-The previous 2026-12-24 dump remains stored and is superseded by this recovery point.
+Earlier dumps `20261225T045042` and `20261225T141301` remain stored and are superseded by this recovery point. A logical SQL backup still does not contain Storage object files. On this date both buckets were inventoried and `storage.objects` was 0, so there were no object bytes to copy. That is not a complete file backup for a future non-empty bucket.
+
+`avatars` is public. `organization-cvs` is private.
 
 ## Logical backup taken on 2026-12-24
 
@@ -88,6 +93,8 @@ The first CLI dump attempt can fail with pooler `EAUTHQUERY` / invalid secret fo
 9. Destroy the isolated container and delete the temporary plaintext files. Do not keep restored customer rows on a workstation longer than the verification.
 
 A logical SQL backup does not contain Storage object files. Restoring the dump restores bucket rows and storage policies, not the uploaded files themselves. Free-plan platform backups and PITR remain unavailable unless the owner later approves a paid plan.
+
+`scripts/backupProductionRecovery.mjs` takes a new encrypted logical dump. The encryption key is written to a separate key directory. Storage object bytes must be exported separately when `storage.objects` is not empty. On 2026-12-25 the live object count was 0, so there were no object bytes to copy.
 
 ## Code rollback
 

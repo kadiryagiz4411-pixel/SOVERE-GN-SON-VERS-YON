@@ -94,11 +94,12 @@ describe('POST /api/org/invite-email', () => {
     assert.ok(!state.patches.some((p) => p.email_sent_at));
   });
 
-  test('configured: one e-mail with no license key, the state is recorded as sent', async () => {
+  test('configured: one e-mail with no license key, the state is recorded as accepted, not delivered', async () => {
     process.env.RESEND_API_KEY = 're_test'; process.env.INVITE_EMAIL_FROM = 'Sovereign <hello@sovereignapp.pro>';
     const res = await call({ email: 'New.Hire@Example.test' });
     const body = await res.json();
-    assert.equal(body.delivery, 'sent');
+    assert.equal(body.delivery, 'accepted');
+    assert.equal(body.delivered, false);
     assert.equal(state.emails.length, 1);
     const mail = state.emails[0].body;
     assert.deepEqual(mail.to, ['new.hire@example.test']);
@@ -107,17 +108,18 @@ describe('POST /api/org/invite-email', () => {
     assert.doesNotMatch(blob, /SECRET-LICENSE-KEY/);
     assert.match(mail.text, /https:\/\/sovereignapp\.pro\/organization/);
     assert.doesNotMatch(mail.html, /<b>Academy<\/b>/, 'organization name is HTML-escaped');
-    assert.ok(state.patches.some((p) => p.email_status === 'sent' && p.email_sent_at));
+    assert.ok(state.patches.some((p) => p.email_status === 'accepted' && p.email_sent_at));
+    assert.ok(!state.patches.some((p) => p.email_status === 'delivered' || p.email_status === 'sent'));
   });
 
-  test('a provider refusal is "failed", never "sent"', async () => {
+  test('a provider refusal is "failed", never "accepted" or "delivered"', async () => {
     process.env.RESEND_API_KEY = 're_test'; process.env.INVITE_EMAIL_FROM = 'x@y.test';
     state.resend = 'fail';
     const body = await (await call({ email: 'new.hire@example.test' })).json();
     assert.equal(body.delivery, 'failed');
     assert.equal(body.ok, false);
     assert.ok(state.patches.some((p) => p.email_status === 'failed'));
-    assert.ok(!state.patches.some((p) => p.email_status === 'sent'));
+    assert.ok(!state.patches.some((p) => p.email_status === 'accepted' || p.email_status === 'sent' || p.email_status === 'delivered'));
   });
 
   test('the same invitation is not e-mailed twice within ten minutes', async () => {
@@ -152,9 +154,9 @@ describe('client behaviour of invitations, branding, team and shared batches (so
   const messages = read('src/lib/organizationMessages.ts');
 
   test('"sent" is only said when the server reports sent; every other state has its own honest message', () => {
-    assert.match(org, /delivery === 'sent' \|\| body\.delivery === 'not_configured' \|\| body\.delivery === 'already_sent' \? body\.delivery : 'failed'/);
-    assert.match(org, /if \(delivery === 'sent'\) return 'invited_sent'/);
-    assert.match(messages, /invited_sent: 'Invitation saved and an email was sent\.'/);
+    assert.match(org, /delivery === 'accepted' \|\| body\.delivery === 'not_configured' \|\| body\.delivery === 'already_sent' \? body\.delivery : 'failed'/);
+    assert.match(org, /if \(delivery === 'accepted'\) return 'invited_sent'/);
+    assert.match(messages, /invited_sent: 'Invitation saved\. The email provider accepted the message; delivery is confirmed separately\.'/);
     assert.match(messages, /invited_email_failed:/);
   });
 

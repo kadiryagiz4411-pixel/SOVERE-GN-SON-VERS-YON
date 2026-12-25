@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     const email = clip(payload?.email, 254);
     const full_name = clip(payload?.full_name, 120);
 
-    if (!email) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return new Response(JSON.stringify({ error: "Email required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -70,17 +70,12 @@ Deno.serve(async (req) => {
       reason = "admin_recipient_not_configured";
       console.warn("[notify-new-user] neither ADMIN_NOTIFY_EMAIL nor OWNER_EMAILS is set; admin email skipped");
     } else {
-      const emailRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: "Sovereign App <noreply@sovereignapp.pro>",
-          to: [ADMIN_EMAIL],
-          subject: `New Sovereign user: ${email}`,
-          html: `
+      const payload = JSON.stringify({
+        from: "Sovereign App <noreply@sovereignapp.pro>",
+        to: [ADMIN_EMAIL],
+        subject: `New Sovereign user: ${email}`,
+        text: `New Sovereign user registered.\nEmail: ${email}\nName: ${String(full_name || "Not provided").replace(/[<>]/g, "")}\nTime: ${now}`,
+        html: `
           <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; background: #1a1a1a; color: #fff; border-radius: 12px;">
             <h2 style="color: #d4a537; margin-top: 0;">New User Registered</h2>
             <table style="width: 100%; border-collapse: collapse;">
@@ -93,17 +88,37 @@ Deno.serve(async (req) => {
             </a>
           </div>
         `,
-        }),
-      }).catch(() => null);
-      notified = Boolean(emailRes?.ok);
-      if (!notified) {
-        reason = "email_provider_rejected";
-        console.error(`[notify-new-user] Resend did not accept the message (status ${emailRes?.status ?? "no response"})`);
+      });
+      let lastStatus: number | null = null;
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        const emailRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+            "Idempotency-Key": `signup-admin-${email}`.slice(0, 120),
+          },
+          body: payload,
+        }).catch(() => null);
+        lastStatus = emailRes?.status ?? null;
+        const acceptedBody = emailRes ? await emailRes.json().catch(() => ({})) as { id?: string } : {};
+        if (emailRes?.ok && typeof acceptedBody.id === "string" && acceptedBody.id) {
+          notified = true;
+          reason = "accepted_not_delivered";
+          break;
+        }
+        const retryable = lastStatus === null || lastStatus === 429 || lastStatus >= 500;
+        if (!retryable || attempt === 3) {
+          reason = "email_provider_rejected";
+          console.error(`[notify-new-user] Resend did not accept the message (status ${lastStatus ?? "no response"})`);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
       }
     }
 
     return new Response(
-      JSON.stringify({ success: true, notified, ...(reason ? { reason } : {}) }),
+      JSON.stringify({ success: true, notified, delivered: false, ...(reason ? { reason } : {}) }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
 

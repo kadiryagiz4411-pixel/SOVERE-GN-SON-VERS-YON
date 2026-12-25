@@ -10,7 +10,7 @@ import { readBoundedJson } from '../_lib/requestBody.js';
 import { authenticateRequest, type AuthResult } from '../_lib/authUser.js';
 import { isVerifiedOwner } from '../_lib/ownerIdentity.js';
 import { checkRateLimit, clientAddressKey } from '../_lib/rateLimit.js';
-import { firstEnv } from '../_lib/env.js';
+import { emailProviderConfigured, normalizeRecipient, sendTransactionalEmail } from '../_lib/emailDelivery.js';
 import { sanitizeSharePayload, isPublicShareId } from '../../src/lib/growth/shareSanitize.js';
 import { validateGrowthEvent, conversionRate } from '../../src/lib/growth/events.js';
 import { decideAttribution, normalizeInviteCode, rewardGrantDecision } from '../../src/lib/growth/invite.js';
@@ -415,7 +415,7 @@ async function handleEmailQueue(req: Request): Promise<Response> {
   const rendered = renderLifecycleEmail(template, { firstName: typeof body.firstName === 'string' ? body.firstName : undefined });
   const decision = lifecycleDeliveryDecision({
     flagEnabled: serverGrowthFlags().emailLifecycle,
-    providerConfigured: Boolean(firstEnv('RESEND_API_KEY') && firstEnv('INVITE_EMAIL_FROM', 'LIFECYCLE_EMAIL_FROM')),
+    providerConfigured: emailProviderConfigured(),
     duplicate: false,
     unsubscribed: false,
   });
@@ -428,7 +428,25 @@ async function handleEmailQueue(req: Request): Promise<Response> {
     });
     if (saved === 'duplicate') return json({ ok: true, status: 'suppressed_duplicate', sent: false });
   }
-  return json({ ok: true, status: decision, sent: false, preview: rendered });
+  const recipient = normalizeRecipient(body.recipient);
+  if (decision !== 'queued_unsent' || !recipient) {
+    return json({ ok: true, status: decision, sent: false, delivered: false, preview: rendered });
+  }
+  const sent = await sendTransactionalEmail({
+    to: recipient,
+    subject: rendered.subject,
+    text: rendered.text,
+    html: rendered.html,
+    idempotencyKey: key,
+    tags: { template },
+  });
+  return json({
+    ok: sent.outcome === 'accepted',
+    status: sent.outcome,
+    sent: false,
+    delivered: false,
+    accepted: sent.outcome === 'accepted',
+  });
 }
 
 async function handleAdminMetrics(req: Request): Promise<Response> {

@@ -511,7 +511,7 @@ describe('notify-new-user is callable only by the signup trigger', () => {
       const url = String(input && input.url ? input.url : input);
       if (url.startsWith('https://api.openai.com/')) world.openaiCalls.push({ url });
       sent.push({ url, body: String(init.body || '') });
-      return new Response('{}', { status: 200 });
+      return new Response(JSON.stringify({ id: 'em_fixture' }), { status: 200 });
     };
     ENV.RESEND_API_KEY = 'resend-fixture-key';
     ENV.OWNER_EMAILS = 'owner@sovereign-fixture.test';
@@ -523,7 +523,9 @@ describe('notify-new-user is callable only by the signup trigger', () => {
       delete ENV.OWNER_EMAILS;
     }
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).notified, true);
+    const accepted = await res.json();
+    assert.equal(accepted.notified, true);
+    assert.equal(accepted.delivered, false);
     assert.equal(world.openaiCalls.length, 0, 'the platform OpenAI key is not used');
     const html = sent.filter((s) => s.url === 'https://api.resend.com/emails').map((s) => s.body).join('\n');
     assert.ok(html.length > 0, 'the HTML notification is sent');
@@ -581,7 +583,7 @@ describe('notify-new-user is callable only by the signup trigger', () => {
 
   test('ADMIN_NOTIFY_EMAIL takes precedence as the notification recipient', silence(async () => {
     const bodies = [];
-    globalThis.fetch = async (input, init = {}) => { bodies.push(String(init.body || '')); return new Response('{}', { status: 200 }); };
+    globalThis.fetch = async (input, init = {}) => { bodies.push(String(init.body || '')); return new Response(JSON.stringify({ id: 'em_fixture' }), { status: 200 }); };
     ENV.RESEND_API_KEY = 'resend-fixture-key';
     ENV.OWNER_EMAILS = 'owner@sovereign-fixture.test';
     ENV.ADMIN_NOTIFY_EMAIL = 'alerts@sovereign-fixture.test';
@@ -598,6 +600,9 @@ describe('notify-new-user is callable only by the signup trigger', () => {
     const src = read('supabase/functions/notify-new-user/index.ts');
     assert.doesNotMatch(src, /api\.openai\.com|OPENAI_API_KEY/);
     assert.match(src, /timingSafeEqual\(presented, expected\)/);
+    assert.match(src, /Idempotency-Key/);
+    assert.match(src, /accepted_not_delivered/);
+    assert.match(src, /attempt <= 3/);
   });
 });
 

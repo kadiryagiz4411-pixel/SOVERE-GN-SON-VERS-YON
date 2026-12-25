@@ -100,7 +100,7 @@ export async function acceptInvite(inviteId: string, language: OrgLanguage = 'tr
   return failure(typeof data === 'string' ? data : 'unknown', language);
 }
 
-export type InviteDelivery = 'sent' | 'not_configured' | 'failed' | 'already_sent';
+export type InviteDelivery = 'accepted' | 'not_configured' | 'failed' | 'already_sent';
 
 /** Asks the server to e-mail an invitation that is already stored. Never throws; anything unexpected is "failed". */
 export async function sendInviteEmail(email: string): Promise<InviteDelivery> {
@@ -114,15 +114,15 @@ export async function sendInviteEmail(email: string): Promise<InviteDelivery> {
       body: JSON.stringify({ email }),
     });
     const body = (await res.json().catch(() => ({}))) as { delivery?: string };
-    return body.delivery === 'sent' || body.delivery === 'not_configured' || body.delivery === 'already_sent' ? body.delivery : 'failed';
+    return body.delivery === 'accepted' || body.delivery === 'not_configured' || body.delivery === 'already_sent' ? body.delivery : 'failed';
   } catch {
     return 'failed';
   }
 }
 
-/** The result code tells the truth about delivery: only "invited_sent" means an e-mail left the server. */
+/** The result code tells the truth about delivery: "invited_sent" means the provider accepted the message, not that it was delivered. */
 export function inviteResultCode(delivery: InviteDelivery): 'invited_sent' | 'invited' | 'invited_email_failed' | 'invited_already_sent' {
-  if (delivery === 'sent') return 'invited_sent';
+  if (delivery === 'accepted') return 'invited_sent';
   if (delivery === 'already_sent') return 'invited_already_sent';
   if (delivery === 'not_configured') return 'invited';
   return 'invited_email_failed';

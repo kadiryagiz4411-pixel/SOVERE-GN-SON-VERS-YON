@@ -62,7 +62,7 @@ export async function createShareLink(opts: {
   userId: string;
   batchId: string;
   title?: string;
-  /** Sent to the database. Until passcode hashing is applied, Production still stores the value as entered. */
+  /** Sent to the database. The share-link trigger stores only a bcrypt hash and blanks the plain-text column. */
   passcode?: string;
   /** Optional lifetime. Without it the link stays open until its owner closes it. */
   expiresInDays?: number;
@@ -151,7 +151,7 @@ interface PortalPayload {
 
 /**
  * Loads a shared batch through the server-side get_share_portal RPC. The share code and passcode are checked in
- * the database; without the right passcode only the title comes back. The browser never reads the share tables.
+ * the database. A missing or wrong passcode returns a locked response without the title or documents.
  * Only the documents and their reports are used from the payload: evaluation rows and decisions that an earlier
  * version stored are ignored.
  */

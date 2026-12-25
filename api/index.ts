@@ -27,6 +27,7 @@ import affiliateMe from '../server/affiliate/me.js';
 import affiliateTrack from '../server/affiliate/track.js';
 import seoStacks from '../server/seo/stacks.js';
 import orgInviteEmail from '../server/org/invite-email.js';
+import emailWebhook from '../server/email/webhook.js';
 import growthApi from '../server/growth/router.js';
 import downloadAuthorize from '../server/downloads/authorize.js';
 
@@ -61,6 +62,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/affiliate/track': affiliateTrack,
   '/api/seo/stacks': seoStacks,
   '/api/org/invite-email': orgInviteEmail,
+  '/api/email/webhook': emailWebhook,
   '/api/growth/status': growthApi,
   '/api/growth/events': growthApi,
   '/api/growth/reports': growthApi,

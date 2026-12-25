@@ -5,8 +5,7 @@
  * app wires the ports to the signed-in Supabase session in src/services/b2bEvaluationEngine.ts. The browser checks
  * below are a courtesy and a guard against obvious mistakes. The real enforcement is on the server:
  *   - candidate_evaluations DELETE policy: organization owner or hr_manager only (exists in Production);
- *   - storage.objects DELETE policy for organization-cvs: today any member of the organization; the proposal
- *     supabase/proposals/20261222020000_document_deletion_authorization.sql narrows it to the same two roles;
+ *   - storage.objects DELETE policy for organization-cvs: organization owner or hr_manager only;
  *   - batch_uploads / batch_candidates: the uploader only ("Users access own batch uploads").
  *
  * Order of operations (see tests): permission, look up the record inside the caller's organization, remove the

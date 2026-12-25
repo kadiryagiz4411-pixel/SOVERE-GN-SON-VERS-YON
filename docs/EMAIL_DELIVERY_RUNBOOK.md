@@ -26,6 +26,14 @@ Observed again on 2026-12-24. No confirmation email was accepted by Resend. No m
 
 Auth confirmation remains required (`mailer_autoconfirm=false`). Site URL is `https://sovereignapp.pro`. Confirmation and recovery templates use `{{ .ConfirmationURL }}`.
 
+## Application delivery path
+
+Invitation, Growth, and webhook handling now go through `server/_lib/emailDelivery.ts`. A Resend HTTP success is recorded as `accepted`, not `delivered`. `POST /api/email/webhook` verifies the Svix signature and records `delivered`, `bounced`, `rejected`, or `delayed`. Production sending stays off until the sender domain is verified and the server secrets below are set.
+
+## Public DNS observed on 2026-12-25
+
+The same public records were observed again on 2026-12-25. Resend dashboard verification was still unavailable, and Vercel Production still had no `RESEND_API_KEY`, `INVITE_EMAIL_FROM`, or `RESEND_WEBHOOK_SECRET`. No live message was sent.
+
 ## Public DNS observed on 2026-12-24
 
 These are public resolver results, not a Resend dashboard export. Do not treat them as proof that Resend currently expects these exact records.
@@ -67,5 +75,6 @@ Resend documentation says domains added after 21 August 2026 may require CNAME r
 
 1. Keep Auth confirmation enabled.
 2. Set Vercel Production `RESEND_API_KEY` and `INVITE_EMAIL_FROM` only after the domain is verified, if invitation email should send.
-3. Set the Production edge-function `RESEND_API_KEY` only if admin signup notification should send.
-4. Re-test registration, confirmation, login, recovery, and password change with a disposable identity.
+3. Set Vercel Production `RESEND_WEBHOOK_SECRET` and point the Resend webhook at `https://sovereignapp.pro/api/email/webhook`.
+4. Set the Production edge-function `RESEND_API_KEY` only if admin signup notification should send.
+5. Re-test registration, confirmation, login, recovery, and password change with a disposable identity. Confirm a provider delivery event, not only API acceptance.

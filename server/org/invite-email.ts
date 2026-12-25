@@ -9,24 +9,24 @@
  * (list_org_invites is administrator-only). No pending invitation for that address means no e-mail.
  *
  * Delivery is honest:
- *   sent            the provider accepted the message
+ *   accepted        the provider accepted the message; this is not proof of delivery
  *   not_configured  RESEND_API_KEY / INVITE_EMAIL_FROM are not set: nothing was sent (HTTP 200, so the UI can say so)
  *   failed          the provider refused or was unreachable: nothing is claimed
- *   already_sent    the same invitation was e-mailed less than 10 minutes ago: not sent again
+ *   already_sent    the same invitation was accepted less than 10 minutes ago: not sent again
  * The state is written back to organization_invites (email_status, email_sent_at) when that column exists.
  */
 import { json, preflight, readJsonBody } from '../_lib/cors.js';
 import { exposeApi } from '../_lib/http.js';
 import { env, firstEnv } from '../_lib/env.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
+import { brandedEmailHtml, escapeHtml as escapeEmailHtml, normalizeRecipient, sendTransactionalEmail } from '../_lib/emailDelivery.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 15 };
 
 const SITE = 'https://sovereignapp.pro';
-const RESEND_URL = 'https://api.resend.com/emails';
 const RESEND_AGAIN_MS = 10 * 60_000;
 
-export type InviteEmailOutcome = 'sent' | 'not_configured' | 'failed' | 'already_sent';
+export type InviteEmailOutcome = 'accepted' | 'not_configured' | 'failed' | 'already_sent';
 
 function bearerToken(req: Request): string {
   return (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
@@ -60,14 +60,17 @@ function anonKey(): string {
 }
 
 export function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  return escapeEmailHtml(value);
 }
 
 export function inviteEmailContent(orgName: string): { subject: string; text: string; html: string } {
   const name = orgName.replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || 'an organization';
   const url = `${SITE}/organization`;
   const text = `You have been invited to join ${name} on Sovereign.\n\nSign in with this email address and open ${url} to accept the invitation. The invitation expires 14 days after it was sent.\n\nIf you did not expect this message you can ignore it.`;
-  const html = `<p>You have been invited to join <strong>${escapeHtml(name)}</strong> on Sovereign.</p><p>Sign in with this email address and open <a href="${url}">${url}</a> to accept the invitation. The invitation expires 14 days after it was sent.</p><p>If you did not expect this message you can ignore it.</p>`;
+  const html = brandedEmailHtml(
+    'Organization invitation',
+    `<p>You have been invited to join <strong>${escapeHtml(name)}</strong> on Sovereign.</p><p>Sign in with this email address and open <a href="${url}">${url}</a> to accept the invitation. The invitation expires 14 days after it was sent.</p><p>If you did not expect this message you can ignore it.</p>`,
+  );
   return { subject: `You were invited to ${name} on Sovereign`, text, html };
 }
 
@@ -107,7 +110,7 @@ async function serviceRest(path: string, init: RequestInit = {}): Promise<{ ok: 
 
 async function recordState(inviteId: string, status: InviteEmailOutcome): Promise<void> {
   const patch: Record<string, unknown> = { email_status: status };
-  if (status === 'sent') patch.email_sent_at = new Date().toISOString();
+  if (status === 'accepted') patch.email_sent_at = new Date().toISOString();
   // Best effort: the column only exists after the organization migration (H2) is applied.
   await serviceRest(`organization_invites?id=eq.${encodeURIComponent(inviteId)}`, { method: 'PATCH', body: JSON.stringify(patch) });
 }
@@ -125,8 +128,8 @@ async function handleRequest(req: Request): Promise<Response> {
   } catch {
     return json({ error: 'invalid_body' }, 400);
   }
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json({ error: 'invalid_email' }, 400);
+  const email = normalizeRecipient(body.email);
+  if (!email) return json({ error: 'invalid_email' }, 400);
 
   const caller = await verifiedCaller(token);
   if (caller === 'unconfirmed') return json({ error: 'email_unconfirmed' }, 403);
@@ -141,13 +144,6 @@ async function handleRequest(req: Request): Promise<Response> {
   const invite = (invites.json as Array<{ id?: string; email?: string }>).find((i) => String(i.email || '').toLowerCase() === email);
   if (!invite?.id) return json({ error: 'no_pending_invitation' }, 404);
 
-  const apiKey = env('RESEND_API_KEY');
-  const from = env('INVITE_EMAIL_FROM');
-  if (!apiKey || !from) {
-    await recordState(invite.id, 'not_configured');
-    return json({ ok: true, delivery: 'not_configured' satisfies InviteEmailOutcome });
-  }
-
   const prior = await serviceRest(`organization_invites?id=eq.${encodeURIComponent(invite.id)}&select=email_sent_at`, { method: 'GET', headers: { Prefer: '' } });
   const sentAt = Array.isArray(prior.json) ? (prior.json[0] as { email_sent_at?: string } | undefined)?.email_sent_at : undefined;
   if (sentAt && Date.now() - new Date(sentAt).getTime() < RESEND_AGAIN_MS) {
@@ -157,24 +153,24 @@ async function handleRequest(req: Request): Promise<Response> {
   const org = await userRpc(token, 'get_my_organization');
   const orgName = String((org.json as { name?: unknown } | null)?.name ?? '');
   const content = inviteEmailContent(orgName);
-
-  try {
-    const res = await fetch(RESEND_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [email], subject: content.subject, text: content.text, html: content.html }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) {
-      await recordState(invite.id, 'failed');
-      return json({ ok: false, delivery: 'failed' satisfies InviteEmailOutcome }, 200);
-    }
-    await recordState(invite.id, 'sent');
-    return json({ ok: true, delivery: 'sent' satisfies InviteEmailOutcome });
-  } catch {
+  const sent = await sendTransactionalEmail({
+    to: email,
+    subject: content.subject,
+    text: content.text,
+    html: content.html,
+    idempotencyKey: `invite-${invite.id}`,
+    tags: { invite_id: invite.id },
+  });
+  if (sent.outcome === 'not_configured') {
+    await recordState(invite.id, 'not_configured');
+    return json({ ok: true, delivery: 'not_configured' satisfies InviteEmailOutcome });
+  }
+  if (sent.outcome !== 'accepted') {
     await recordState(invite.id, 'failed');
     return json({ ok: false, delivery: 'failed' satisfies InviteEmailOutcome }, 200);
   }
+  await recordState(invite.id, 'accepted');
+  return json({ ok: true, delivery: 'accepted' satisfies InviteEmailOutcome, delivered: false });
 }
 
 const api = exposeApi(handleRequest);

@@ -29,7 +29,7 @@ function safeName(value: unknown): string {
   return name || 'there';
 }
 
-export function renderLifecycleEmail(template: LifecycleTemplate, vars: { firstName?: unknown } = {}): { subject: string; text: string } {
+export function renderLifecycleEmail(template: LifecycleTemplate, vars: { firstName?: unknown } = {}): { subject: string; text: string; html: string } {
   const name = safeName(vars.firstName);
   const site = 'https://sovereignapp.pro';
   const copy: Record<LifecycleTemplate, { subject: string; text: string }> = {
@@ -74,7 +74,15 @@ export function renderLifecycleEmail(template: LifecycleTemplate, vars: { firstN
       text: `Hello ${name},\n\nYour Sovereign workspace is still available. You can run a document comparison or continue a draft when you want to.\n\n${site}/dashboard`,
     },
   };
-  return copy[template];
+  const rendered = copy[template];
+  const htmlBody = rendered.text
+    .split('\n')
+    .map((line) => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+    .join('');
+  return {
+    ...rendered,
+    html: `<div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;padding:24px;background:#1a1a1a;color:#f5f5f5;border-radius:12px"><p style="color:#d4a537;font-weight:700">Sovereign</p>${htmlBody}</div>`,
+  };
 }
 
 export type EmailDeliveryOutcome = 'disabled' | 'not_configured' | 'suppressed_duplicate' | 'queued_unsent';
@@ -88,6 +96,6 @@ export function lifecycleDeliveryDecision(input: {
   if (!input.flagEnabled || input.unsubscribed) return 'disabled';
   if (input.duplicate) return 'suppressed_duplicate';
   if (!input.providerConfigured) return 'not_configured';
-  // Provider credentials alone do not send. Delivery stays queued until an owner enables sending.
+  // The flag is the owner switch. The queue handler sends only after this decision and a validated recipient.
   return 'queued_unsent';
 }
