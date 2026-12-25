@@ -38,13 +38,14 @@ Deno.serve(async (req) => {
     }
 
     // Get user profile (id or user_id)
+    const profileColumns = "subscription_plan, plan_type, b2b_access, apply_queue_access, byok_unlocked, remaining_credits, credits_remaining, credits_balance";
     let { data: profile } = await supabase
       .from("profiles")
-      .select("*")
+      .select(profileColumns)
       .eq("user_id", user.id)
       .maybeSingle();
     if (!profile) {
-      const byId = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+      const byId = await supabase.from("profiles").select(profileColumns).eq("id", user.id).maybeSingle();
       profile = byId.data;
     }
 

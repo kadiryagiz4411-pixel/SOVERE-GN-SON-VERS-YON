@@ -35,6 +35,10 @@ function planBlob(row: Record<string, unknown>): string {
 }
 
 
+/** Non-key profile columns required to decide B2B access. Never request `*` or stored OpenAI keys. */
+export const B2B_CALLER_PROFILE_COLUMNS =
+  "user_id, org_id, role, is_admin, legacy_lifetime_tier, subscription_status, past_due_since, b2b_subscription_status, trial_ends_at, is_trial_active, b2b_access, plan_type, subscription_tier, subscription_plan, plan_tier";
+
 export function isB2BEntitledRow(row: Record<string, unknown>): boolean {
   const role = String(row.role || "").toLowerCase();
   if (row.is_admin === true || role === "admin" || role === "superadmin") return true;
@@ -66,7 +70,7 @@ export async function requireB2BCaller(
 
   const { data: row, error: profileError } = await supabase
     .from("profiles")
-    .select("*")
+    .select(B2B_CALLER_PROFILE_COLUMNS)
     .eq("user_id", user.id)
     .maybeSingle();
   if (profileError) {

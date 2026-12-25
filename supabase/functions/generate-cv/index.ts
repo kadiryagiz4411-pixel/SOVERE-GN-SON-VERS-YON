@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: profile } = await supabase
-      .from("profiles").select("*").or(`user_id.eq.${user.id},id.eq.${user.id}`).maybeSingle();
+      .from("profiles").select("subscription_plan, subscription_expires_at").or(`user_id.eq.${user.id},id.eq.${user.id}`).maybeSingle();
 
     const creditGate = await assertActionCredits(supabase, user.id, verifiedEmail(user), "cv_creation");
     if (!creditGate.ok) {

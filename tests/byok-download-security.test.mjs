@@ -107,6 +107,24 @@ describe('BYOK key stays on the server', () => {
     assert.doesNotMatch(query, /encrypted_openai_key, custom_openai_key/);
   });
 
+  test('user-scoped profile reads never select star or stored key columns', () => {
+    for (const file of [
+      'supabase/functions/_shared/b2bAccess.ts',
+      'supabase/functions/smart-match/index.ts',
+      'supabase/functions/generate-cv/index.ts',
+      'supabase/functions/generate-proposal/index.ts',
+      'supabase/functions/scan-jobs/index.ts',
+    ]) {
+      const src = read(file);
+      assert.doesNotMatch(src, /from\(["']profiles["']\)[\s\S]{0,80}select\(["']\*["']\)/);
+      assert.doesNotMatch(src, /select\([^)]*encrypted_openai_key/);
+      assert.doesNotMatch(src, /select\([^)]*custom_openai_key/);
+    }
+    assert.match(read('supabase/functions/_shared/b2bAccess.ts'), /B2B_CALLER_PROFILE_COLUMNS/);
+    assert.doesNotMatch(read('src/pages/Organization.tsx'), /from\('profiles'\)[\s\S]{0,40}select\('\*'\)/);
+    assert.doesNotMatch(read('src/pages/TalentPool.tsx'), /from\("profiles"\)[\s\S]{0,40}select\("\*"\)/);
+  });
+
   test('safe profile select drops key columns and star requests', async () => {
     const { resolveProfileSelect, PROFILE_SAFE_COLUMNS } = await import('../src/lib/profileQuery.ts');
     assert.equal(resolveProfileSelect('*'), PROFILE_SAFE_COLUMNS);

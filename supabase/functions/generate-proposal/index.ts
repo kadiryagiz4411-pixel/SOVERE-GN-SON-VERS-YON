@@ -284,7 +284,7 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("*")
+      .select("subscription_plan, subscription_expires_at, last_usage_reset, daily_proposals_used")
       .or(`user_id.eq.${user.id},id.eq.${user.id}`)
       .maybeSingle();
 

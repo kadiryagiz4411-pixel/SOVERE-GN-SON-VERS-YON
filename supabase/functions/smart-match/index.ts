@@ -204,7 +204,7 @@ Deno.serve(async (req) => {
     // Fetch user profile
     const { data: profile } = await supabase
       .from('profiles')
-      .select('*')
+      .select('subscription_plan, full_name, skills, experience, bio, hourly_rate, profession_cluster, user_segment')
       .eq('user_id', user.id)
       .maybeSingle();
 
