@@ -651,7 +651,7 @@ const Auth = () => {
 
           {mode !== 'forgot-password' && (
             <>
-              <SocialAuthButtons redirectPath="/dashboard" />
+              <SocialAuthButtons redirectPath={postAuthPath() || '/dashboard'} />
               <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-widest text-muted-foreground">
                 <span className="h-px flex-1 bg-border" />
                 or email

@@ -108,7 +108,7 @@ function liveCheckoutHostAllowed(): boolean {
   if (!config.ok || config.env !== 'production') return true;
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
-  return host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro';
+  return host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro' || host === 'pay.sovereignapp.pro';
 }
 
 export async function openPaddleCheckout(opts: { transactionId?: string | null; email?: string | null }): Promise<boolean> {
@@ -124,12 +124,15 @@ export async function openPaddleCheckout(opts: { transactionId?: string | null; 
 }
 
 /**
- * Paddle.PricePreview() for one Price ID. Returns Paddle's own `formattedTotals.total` string and currency code,
- * untouched: no calculation, rounding or reformatting happens here. Returns null when Paddle.js is not configured
- * (missing or inconsistent environment/token) or Paddle cannot price the request, so the caller shows nothing
- * or falls back to the server-side preview.
+ * Paddle.PricePreview() for one Price ID. Returns Paddle's own `formattedTotals` strings and currency code,
+ * untouched: no calculation, rounding or reformatting happens here. When countryCode is absent or not a valid
+ * ISO-3166 alpha-2 code (never sending UNKNOWN, OTHER, XX or T1), `address` is omitted so Paddle detects
+ * the visitor's location automatically.
  */
-export async function previewPaddlePrice(priceId: string, countryCode?: string | null): Promise<{ total: string; currency: string } | null> {
+export async function previewPaddlePrice(
+  priceId: string,
+  countryCode?: string | null,
+): Promise<{ total: string; subtotal?: string; tax?: string; currency: string } | null> {
   if (!/^pri_[a-z0-9]+$/i.test(String(priceId || ''))) return null;
   const pending = loadPaddle();
   if (!pending) return null;
@@ -137,12 +140,22 @@ export async function previewPaddlePrice(priceId: string, countryCode?: string |
     const paddle = await pending;
     if (!paddle) return null;
     const country = String(countryCode || '').trim().toUpperCase();
+    const validCountry = /^[A-Z]{2}$/.test(country) && country !== 'XX' && country !== 'T1' ? country : '';
     const result = await paddle.PricePreview({
       items: [{ priceId, quantity: 1 }],
-      ...(/^[A-Z]{2}$/.test(country) ? { address: { countryCode: country } } : {}),
+      ...(validCountry ? { address: { countryCode: validCountry } } : {}),
     });
     const total = String(result?.data?.details?.lineItems?.[0]?.formattedTotals?.total || '');
-    return total ? { total, currency: String(result?.data?.currencyCode || '') } : null;
+    const subtotal = String(result?.data?.details?.lineItems?.[0]?.formattedTotals?.subtotal || '');
+    const tax = String(result?.data?.details?.lineItems?.[0]?.formattedTotals?.tax || '');
+    return total
+      ? {
+        total,
+        ...(subtotal ? { subtotal } : {}),
+        ...(tax ? { tax } : {}),
+        currency: String(result?.data?.currencyCode || ''),
+      }
+      : null;
   } catch {
     return null;
   }

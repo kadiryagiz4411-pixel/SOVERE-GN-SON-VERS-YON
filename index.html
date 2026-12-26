@@ -13,6 +13,11 @@
         if (host === 'sovereignapp.pro' || host === 'localhost' || host === '127.0.0.1') {
           return;
         }
+        if (host === 'pay.sovereignapp.pro') {
+          var p = (location.pathname || '/').replace(/\/+$/, '') || '/';
+          var payAllowed = p === '/pay' || p === '/' || p === '/pricing' || p === '/features' || p === '/terms' || p === '/privacy' || p === '/refund' || p === '/contact';
+          if (payAllowed) return;
+        }
         if (host.endsWith('.vercel.app') && !productionDeploy) {
           return;
         }

@@ -14,8 +14,15 @@ export function PaddleTotal({ planId, isAnnual, isOneTime }: { planId: string; i
   const preview = state.prices?.[plan]?.[cycle];
   if (!preview?.total) return null;
   return (
-    <p className="mt-1 text-xs text-emerald-400" data-testid="paddle-total">
-      Checkout total{state.countryCode ? ` (${state.countryCode})` : ''}: <span className="font-semibold">{preview.total}</span>
-    </p>
+    <div className="mt-1 space-y-0.5 text-xs" data-testid="paddle-total">
+      <p className="text-emerald-400">
+        Checkout total{state.countryCode ? ` (${state.countryCode})` : ''}: <span className="font-semibold">{preview.total}</span>
+      </p>
+      {preview.tax && (
+        <p className="text-slate-400" data-testid="paddle-tax">
+          Est. tax: <span>{preview.tax}</span>
+        </p>
+      )}
+    </div>
   );
 }

@@ -30,7 +30,19 @@ export function visitorIp(req: Request): string | null {
   return forwarded;
 }
 
-type Preview = { total: string; currency: string } | null;
+type Preview = { total: string; subtotal?: string; tax?: string; currency: string } | null;
+
+function configuredPriceIds(): Record<string, Record<string, string | null>> {
+  const priceIds: Record<string, Record<string, string | null>> = {};
+  for (const [plan, cycles] of Object.entries(PRICE_VARIABLES)) {
+    priceIds[plan] = {};
+    for (const cycle of Object.keys(cycles)) {
+      const priceId = paddlePriceId(plan === 'enterprise' ? 'agency' : plan, cycle === 'once' ? 'once' : cycle === 'yearly' ? 'annual' : 'monthly');
+      priceIds[plan][cycle] = priceId || null;
+    }
+  }
+  return priceIds;
+}
 
 async function handleRequest(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return preflightNoStore();
@@ -39,19 +51,20 @@ async function handleRequest(req: Request): Promise<Response> {
   const countryCode = validCountryCode(req.headers.get('x-vercel-ip-country'));
   const ip = countryCode ? null : visitorIp(req);
   if (!paddleConfigured()) return jsonNoStore({ available: false, reason: 'not_configured', countryCode, prices: {} });
-  if (!countryCode && !ip) return jsonNoStore({ available: false, reason: 'location_unknown', countryCode: null, prices: {} });
+  // Price IDs are public identifiers (they identify what Paddle.js previews and opens); they are not credentials.
+  // When the country header and public IP are both absent, return priceIds with countryCode: null so browser
+  // Paddle.PricePreview() can omit the country code and let Paddle detect visitor location itself.
+  const priceIds = configuredPriceIds();
+  if (!countryCode && !ip) {
+    return jsonNoStore({ available: false, reason: 'location_unknown', countryCode: null, prices: {}, priceIds });
+  }
 
   const prices: Record<string, Record<string, Preview>> = {};
-  // Price IDs are public identifiers (they identify what Paddle.js previews and opens); they are not credentials.
-  // The browser asks Paddle.PricePreview() with them; `prices` below is Paddle's server-side answer, used as the fallback.
-  const priceIds: Record<string, Record<string, string | null>> = {};
   const jobs: Array<Promise<void>> = [];
   for (const [plan, cycles] of Object.entries(PRICE_VARIABLES)) {
     prices[plan] = {};
-    priceIds[plan] = {};
     for (const cycle of Object.keys(cycles)) {
-      const priceId = paddlePriceId(plan === 'enterprise' ? 'agency' : plan, cycle === 'once' ? 'once' : cycle === 'yearly' ? 'annual' : 'monthly');
-      priceIds[plan][cycle] = priceId || null;
+      const priceId = priceIds[plan]?.[cycle] || '';
       if (!priceId) {
         prices[plan][cycle] = null;
         continue;
@@ -62,7 +75,16 @@ async function handleRequest(req: Request): Promise<Response> {
         const lines = Array.isArray(details.line_items) ? details.line_items : [];
         const totals = asRecord(asRecord(lines[0]).formatted_totals);
         const total = String(totals.total || '');
-        prices[plan][cycle] = total ? { total, currency: String(result?.currency_code || '') } : null;
+        const subtotal = String(totals.subtotal || '');
+        const tax = String(totals.tax || '');
+        prices[plan][cycle] = total
+          ? {
+            total,
+            ...(subtotal ? { subtotal } : {}),
+            ...(tax ? { tax } : {}),
+            currency: String(result?.currency_code || ''),
+          }
+          : null;
       })().catch(() => { prices[plan][cycle] = null; }));
     }
   }

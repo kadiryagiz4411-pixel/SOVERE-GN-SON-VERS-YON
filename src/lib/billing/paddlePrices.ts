@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { previewPaddlePrice } from '@/lib/paddleClient';
 
-export type PaddlePreview = { total: string; currency: string } | null;
+export type PaddlePreview = { total: string; subtotal?: string; tax?: string; currency: string } | null;
 export type PaddlePriceMap = Record<string, Record<string, PaddlePreview>>;
 export type PaddlePricesState =
   | { status: 'loading' }
@@ -27,22 +27,27 @@ export function parsePricesResponse(ok: boolean, data: unknown): PaddlePricesSta
 }
 
 /**
- * Paddle.PricePreview() for every Price ID the server listed. An entry Paddle.js cannot answer keeps the server-side
- * Paddle total for that entry; nothing is ever computed here.
+ * Paddle.PricePreview() for every Price ID the server listed. When the server country header was absent,
+ * countryCode is null so Paddle.PricePreview() omits the country code and lets Paddle detect visitor location.
+ * Any entry Paddle.js cannot answer keeps the server-side Paddle total; nothing is ever computed here.
  */
 async function withPaddleJsTotals(state: PaddlePricesState, priceIds: unknown): Promise<PaddlePricesState> {
-  if (state.status !== 'ready' || !priceIds || typeof priceIds !== 'object') return state;
+  if (!priceIds || typeof priceIds !== 'object') return state;
+  const basePrices: PaddlePriceMap = state.status === 'ready' ? state.prices : {};
+  const countryCode = state.status === 'ready' ? state.countryCode : null;
   const prices: PaddlePriceMap = {};
   const jobs: Array<Promise<void>> = [];
   for (const [plan, cycles] of Object.entries(priceIds as Record<string, Record<string, unknown>>)) {
-    prices[plan] = { ...(state.prices[plan] || {}) };
+    prices[plan] = { ...(basePrices[plan] || {}) };
     for (const [cycle, id] of Object.entries(cycles || {})) {
       if (typeof id !== 'string' || !id) continue;
-      jobs.push(previewPaddlePrice(id, state.countryCode).then((preview) => { if (preview) prices[plan][cycle] = preview; }));
+      jobs.push(previewPaddlePrice(id, countryCode).then((preview) => { if (preview) prices[plan][cycle] = preview; }));
     }
   }
   await Promise.all(jobs);
-  return { ...state, prices };
+  const hasAny = Object.values(prices).some((cycles) => Object.values(cycles).some((p) => Boolean(p?.total)));
+  if (!hasAny) return state;
+  return { status: 'ready', countryCode, prices };
 }
 
 export function loadPaddlePrices(): Promise<PaddlePricesState> {

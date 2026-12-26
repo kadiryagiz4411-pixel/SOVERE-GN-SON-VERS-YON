@@ -10,6 +10,12 @@ import {
 } from '@/lib/checkout';
 import { openCheckout } from '@/services/billing';
 import { requestCheckoutSession } from '@/lib/billing/startCheckout';
+import {
+  buildHandoffAuthRedirectUrl,
+  isHandoffCheckoutEnabled,
+  isOnDedicatedCheckoutHost,
+  requestCheckoutHandoff,
+} from '@/lib/billing/handoffClient';
 import { openPaddleCheckout } from '@/lib/paddleClient';
 import { getGuestState } from '@/lib/guestMode';
 import { CheckoutConsentDialog } from '@/components/checkout/CheckoutConsentDialog';
@@ -71,6 +77,49 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
+      const consentPayload = {
+        termsAccepted: true,
+        refundPolicyAccepted: true,
+        version: CHECKOUT_CONSENT_VERSION,
+      };
+      if (isOnDedicatedCheckoutHost()) {
+        setBusy(false);
+        window.location.assign(buildHandoffAuthRedirectUrl(resolvedPlanId, resolvedCycle));
+        return;
+      }
+      if (isHandoffCheckoutEnabled()) {
+        if (!session?.access_token) {
+          setBusy(false);
+          window.location.assign(buildHandoffAuthRedirectUrl(resolvedPlanId, resolvedCycle));
+          return;
+        }
+        void requestCheckoutHandoff({
+          planId: resolvedPlanId,
+          billingCycle: resolvedCycle,
+          accessToken: session.access_token,
+          consent: consentPayload,
+        })
+          .then((handoff) => {
+            window.location.assign(handoff.handoffUrl);
+          })
+          .catch((err) => {
+            console.warn('[Checkout] Handoff failed', err);
+            const message = err instanceof Error ? err.message : 'Could not start checkout. Please try again.';
+            toast.error(CHECKOUT_UNAVAILABLE_HEADING, {
+              description: message,
+              action: {
+                label: 'Contact support',
+                onClick: () => {
+                  window.location.href = checkoutSupportHref();
+                },
+              },
+              duration: 10000,
+            });
+          })
+          .finally(() => setBusy(false));
+        return;
+      }
+
       void requestCheckoutSession({
         userId: user?.id,
         email: user?.email,
@@ -80,11 +129,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         guestId: user ? undefined : getGuestState().id,
         // This function runs only from the dialog's confirm button, which is
         // enabled only after both boxes are ticked.
-        consent: {
-          termsAccepted: true,
-          refundPolicyAccepted: true,
-          version: CHECKOUT_CONSENT_VERSION,
-        },
+        consent: consentPayload,
       })
         .then(async (checkout) => {
           const opened = await openPaddleCheckout({

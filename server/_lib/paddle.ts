@@ -40,6 +40,11 @@ export function isPaddlePriceId(value: string): boolean {
   return /^pri_[a-z0-9]+$/i.test(String(value || '').trim());
 }
 
+/** Paddle transactions are prefixed with `txn_`. Overlay checkout requires a valid transaction ID. */
+export function isPaddleTransactionId(value: unknown): value is string {
+  return typeof value === 'string' && /^txn_[a-z0-9_]+$/i.test(value.trim());
+}
+
 function firstPriceEnv(...keys: string[]): string {
   for (const key of keys) {
     const value = firstEnv(key);
@@ -181,6 +186,8 @@ export async function createPaddleCheckout(opts: {
   planId?: string;
   billingCycle?: string;
   guestId?: string;
+  /** Optional approved checkout URL passed to Paddle as `checkout.url` (used when account default_url is null). */
+  checkoutUrl?: string;
   /** Extra string metadata stored on the transaction (for example the policy acceptance record). */
   extraCustomData?: Record<string, string>;
 }): Promise<{ url: string; id: string; priceId: string } | { error: string }> {
@@ -191,10 +198,12 @@ export async function createPaddleCheckout(opts: {
   if (opts.guestId) customData.guest_id = opts.guestId;
   if (opts.email) customData.email = opts.email;
 
+  const cleanCheckoutUrl = String(opts.checkoutUrl || '').trim();
   const payload: Record<string, unknown> = {
     items: [{ price_id: opts.priceId, quantity: 1 }],
     collection_mode: 'automatic',
     custom_data: customData,
+    ...(cleanCheckoutUrl ? { checkout: { url: cleanCheckoutUrl } } : {}),
   };
 
   const result = await paddleFetch('/transactions', {
@@ -203,11 +212,16 @@ export async function createPaddleCheckout(opts: {
   });
   const data = asRecord(result.data.data);
   const checkout = asRecord(data.checkout);
-  const url = String(checkout.url || '');
-  const id = String(data.id || '');
-  if (!result.ok || !url) {
+  const url = String(checkout.url || '').trim();
+  const id = String(data.id || '').trim();
+  if (!result.ok || !isPaddleTransactionId(id)) {
     const err = asRecord(result.data.error);
-    const detail = String(err.detail || err.message || result.data.error || 'Paddle checkout failed');
+    const detail = String(
+      err.detail
+      || err.message
+      || result.data.error
+      || (result.ok ? 'Paddle transaction id missing or invalid' : 'Paddle checkout failed'),
+    );
     console.error('[paddle] checkout failed', result.status, safeErrorMessage(detail));
     return { error: detail };
   }

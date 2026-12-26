@@ -48,6 +48,16 @@ function approvedSalesDomain(rows: JsonRecord[]): boolean {
   });
 }
 
+function approvedSpecificDomain(rows: JsonRecord[], targetHost: string): boolean {
+  const normalizedTarget = targetHost.trim().toLowerCase().split(':')[0];
+  if (!normalizedTarget) return false;
+  return rows.some((row) => {
+    const domain = String(row.domain || '').trim().toLowerCase().split(':')[0];
+    const status = String(row.status || '').trim().toLowerCase();
+    return domain === normalizedTarget && status === 'approved';
+  });
+}
+
 /** True only when live Paddle reports completed seller onboarding and an approved sales domain. */
 export async function liveSellerCheckoutApproved(): Promise<boolean> {
   const env = checkPaddleEnvironment();
@@ -62,4 +72,25 @@ export async function liveSellerCheckoutApproved(): Promise<boolean> {
   // Paddle marks a finished onboarding verification `completed`. `approved` is a checkout-domain status, not an onboarding status.
   const sellerReady = String(onboarding?.status || '').trim().toLowerCase() === 'completed';
   return sellerReady && approvedSalesDomain(asRows(domainsBody, 'checkout-domains'));
+}
+
+/**
+ * True only when live Paddle reports completed seller onboarding AND the exact
+ * given hostname is explicitly approved in /checkout-domains. Approval never
+ * transfers across hostnames.
+ */
+export async function liveSellerCheckoutApprovedForHost(hostname: string): Promise<boolean> {
+  const env = checkPaddleEnvironment();
+  if (!env.ok) return false;
+  if (env.env !== 'production') return true;
+  const normalized = String(hostname || '').trim().toLowerCase().split(':')[0];
+  if (!normalized) return false;
+  const [domainsBody, verificationsBody] = await Promise.all([
+    paddleGet('/checkout-domains?per_page=50'),
+    paddleGet('/verifications?per_page=50&verification_type=onboarding'),
+  ]);
+  if (!domainsBody || !verificationsBody) return false;
+  const onboarding = latestOnboarding(asRows(verificationsBody, 'verifications'));
+  const sellerReady = String(onboarding?.status || '').trim().toLowerCase() === 'completed';
+  return sellerReady && approvedSpecificDomain(asRows(domainsBody, 'checkout-domains'), normalized);
 }

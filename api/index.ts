@@ -6,6 +6,7 @@
  */
 import { jsonNoStore, preflight } from '../server/_lib/cors.js';
 import { exposeApi } from '../server/_lib/http.js';
+import { requestHostname, resolveCheckoutHandoffOrigin } from '../server/_lib/checkoutHandoff.js';
 import generateCv from '../server/generate-cv.js';
 import generateFollowup from '../server/generate-followup.js';
 import opportunities from '../server/opportunities.js';
@@ -14,6 +15,8 @@ import multiJobProposal from '../server/multi-job-proposal.js';
 import batchEvaluate from '../server/batch/evaluate.js';
 import billingCheckout from '../server/billing/checkout.js';
 import billingConfigCheck from '../server/billing/config-check.js';
+import billingHandoff from '../server/billing/handoff.js';
+import billingHandoffRedeem from '../server/billing/handoff-redeem.js';
 import billingPortal from '../server/billing/portal.js';
 import billingPrices from '../server/billing/prices.js';
 import billingStatus from '../server/billing/status.js';
@@ -49,6 +52,8 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/batch/evaluate': batchEvaluate,
   '/api/billing/checkout': billingCheckout,
   '/api/billing/config-check': billingConfigCheck,
+  '/api/billing/handoff': billingHandoff,
+  '/api/billing/handoff/redeem': billingHandoffRedeem,
   '/api/billing/portal': billingPortal,
   '/api/billing/prices': billingPrices,
   '/api/billing/status': billingStatus,
@@ -138,8 +143,26 @@ function requestForRoute(req: Request, apiPath: string): Request {
   return new Request(url, init);
 }
 
+const CHECKOUT_HOST_ALLOWED_API_ROUTES = new Set([
+  '/api',
+  '/api/billing/handoff/redeem',
+  '/api/billing/config-check',
+  '/api/billing/prices',
+]);
+
+function isDedicatedCheckoutHost(req: Request): boolean {
+  const host = requestHostname(req);
+  if (!host || host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro') return false;
+  if (host === 'pay.sovereignapp.pro') return true;
+  const resolved = resolveCheckoutHandoffOrigin();
+  return Boolean(resolved.ok && resolved.hostname && host === resolved.hostname);
+}
+
 async function handleRequest(req: Request): Promise<Response> {
   const apiPath = resolveApiPath(req);
+  if (isDedicatedCheckoutHost(req) && !CHECKOUT_HOST_ALLOWED_API_ROUTES.has(apiPath)) {
+    return jsonNoStore({ error: 'This API endpoint is available only on https://sovereignapp.pro.' }, 403);
+  }
   const handler = ROUTES[apiPath];
   if (!handler) {
     if (req.method === 'OPTIONS' || req.headers.get('access-control-request-method')) {

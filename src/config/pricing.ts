@@ -103,6 +103,9 @@ export interface PricingTier {
   };
 }
 
+/** Canonical typed tier alias for pricing page configuration. */
+export type Tier = PricingTier;
+
 // ─── PRICING_TIERS — canonical array ─────────────────────────────────────────
 
 export const PRICING_TIERS: PricingTier[] = [

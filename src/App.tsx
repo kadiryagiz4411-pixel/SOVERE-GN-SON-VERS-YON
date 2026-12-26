@@ -1,4 +1,5 @@
 import { useState, useCallback, lazy, Suspense } from "react";
+import { CANONICAL_RETURN_ORIGIN, configuredHandoffOrigin } from "@/lib/billing/handoffClient";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { CookieConsent } from "@/components/CookieConsent";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -67,6 +68,7 @@ const Terms = lazy(() => import("./pages/Terms"));
 const Refund = lazy(() => import("./pages/Refund"));
 const Contact = lazy(() => import("./pages/Contact"));
 const UpgradeSuccess = lazy(() => import("./pages/UpgradeSuccess"));
+const CheckoutHandoff = lazy(() => import("./pages/CheckoutHandoff"));
 const EliteActivated = lazy(() => import("./pages/EliteActivated"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Install = lazy(() => import("./pages/Install"));
@@ -242,8 +244,42 @@ const BootSafeguard = () => {
   return null;
 };
 
+const CHECKOUT_HOST_ALLOWED_PATHS = new Set([
+  '/pay',
+  '/',
+  '/pricing',
+  '/features',
+  '/terms',
+  '/privacy',
+  '/refund',
+  '/contact',
+]);
+
+/** Prevents the dedicated checkout host (pay.sovereignapp.pro) from becoming a second general app domain. */
+const CheckoutHostGuard = () => {
+  const location = useLocation();
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const host = window.location.hostname.toLowerCase();
+    const configuredHost = (() => {
+      const origin = configuredHandoffOrigin();
+      if (!origin) return '';
+      try { return new URL(origin).hostname.toLowerCase(); } catch { return ''; }
+    })();
+    const isCheckoutHost = host === 'pay.sovereignapp.pro'
+      || (Boolean(configuredHost) && configuredHost !== 'sovereignapp.pro' && host === configuredHost);
+    if (!isCheckoutHost) return;
+    const normalizedPath = (location.pathname || '/').replace(/\/+$/, '') || '/';
+    if (!CHECKOUT_HOST_ALLOWED_PATHS.has(normalizedPath)) {
+      window.location.replace(`${CANONICAL_RETURN_ORIGIN}${location.pathname}${location.search}${location.hash}`);
+    }
+  }, [location.pathname, location.search, location.hash]);
+  return null;
+};
+
 const AppRoutes = () => (
   <ErrorBoundary>
+    <CheckoutHostGuard />
     <Suspense fallback={<RouteFallback />}>
       <Routes>
       <Route path="/" element={<Index />} />
@@ -267,6 +303,7 @@ const AppRoutes = () => (
       <Route path="/contact" element={<Contact />} />
       <Route path="/upgrade-success" element={<UpgradeSuccess />} />
       <Route path="/welcome" element={<UpgradeSuccess />} />
+      <Route path="/pay" element={<CheckoutHandoff />} />
       <Route path="/elite-activated" element={<EliteActivated />} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
       <Route path="/admin/growth" element={<ProtectedRoute><GrowthDashboard /></ProtectedRoute>} />

@@ -16,11 +16,14 @@ export function resolvePaddleClientConfig(rawEnv: unknown, rawToken: unknown): P
     return { ok: false, reason: 'VITE_PADDLE_ENV must be "sandbox" or "production"' };
   }
   if (!token) return { ok: false, reason: 'VITE_PADDLE_CLIENT_TOKEN is not set' };
-  if (token.startsWith('test_') && env !== 'sandbox') {
-    return { ok: false, reason: 'a sandbox client token is configured for the production environment' };
+  if (/[\s"'`=]/.test(token)) {
+    return { ok: false, reason: 'VITE_PADDLE_CLIENT_TOKEN contains invalid whitespace or quotes' };
   }
-  if (token.startsWith('live_') && env !== 'production') {
-    return { ok: false, reason: 'a live client token is configured for the sandbox environment' };
+  if (env === 'production' && !token.startsWith('live_')) {
+    return { ok: false, reason: 'Production VITE_PADDLE_CLIENT_TOKEN must start with "live_"' };
+  }
+  if (env === 'sandbox' && !token.startsWith('test_')) {
+    return { ok: false, reason: 'Sandbox VITE_PADDLE_CLIENT_TOKEN must start with "test_"' };
   }
   return { ok: true, env, token };
 }
