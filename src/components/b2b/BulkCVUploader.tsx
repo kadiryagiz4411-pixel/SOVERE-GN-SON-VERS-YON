@@ -116,6 +116,8 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
 
     try {
       const pendingFiles = pending.map(q => q.file);
+      let doneCount = 0;
+      let failedCount = 0;
       for (let offset = 0; offset < pendingFiles.length; offset += PROCESS_CHUNK) {
         if (controller.signal.aborted) break;
         const slice = pendingFiles.slice(offset, offset + PROCESS_CHUNK);
@@ -127,6 +129,8 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           signal: controller.signal,
           onItemUpdate: (relativeIndex, update) => {
             updateItem(startIndex + offset + relativeIndex, update);
+            if (update.status === "done") doneCount += 1;
+            if (update.status === "error") failedCount += 1;
             if (update.status === "error" && update.error) {
               const fileName = slice[relativeIndex]?.name ?? 'File';
               const errMsg = update.error.length > 120 ? update.error.slice(0, 120) + '…' : update.error;
@@ -137,8 +141,9 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
       }
       if (controller.signal.aborted) {
         toast.message('Analysis cancelled. Remaining documents stay queued and can be resumed.');
+      } else if (failedCount > 0) {
+        toast.message(`${doneCount} document${doneCount !== 1 ? 's' : ''} analyzed. ${failedCount} failed and can be retried.`);
       } else {
-        const doneCount = pending.length;
         toast.success(`${doneCount} document${doneCount !== 1 ? 's' : ''} analyzed. Review each report.`);
       }
     } catch (err: any) {
@@ -164,6 +169,13 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
   const cancelProcessing = useCallback(() => {
     abortRef.current?.abort();
   }, []);
+
+  const retryFailed = useCallback(() => {
+    if (isProcessing) return;
+    setQueue(prev => prev.map(item => item.status === "error"
+      ? { ...item, status: "queued" as const, progress: 0, error: undefined }
+      : item));
+  }, [isProcessing]);
 
   const stats = {
     total: queue.length,
@@ -260,6 +272,11 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
                   onClick={cancelProcessing}
                 >
                   Cancel
+                </Button>
+              )}
+              {stats.error > 0 && !isProcessing && (
+                <Button size="sm" variant="outline" onClick={retryFailed}>
+                  Retry {stats.error} failed
                 </Button>
               )}
               {stats.queued > 0 && !isProcessing && (

@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { DocumentDeletionError } from "@/services/b2b/documentDeletion";
 import { toast } from "sonner";
-import { searchReport } from "@/lib/b2b/evidenceReport";
+import { searchReport, type RequirementStatus } from "@/lib/b2b/evidenceReport";
+import { compareEvidenceReports, reportHasRequirementStatus } from "@/lib/b2b/evidenceCompare";
 import { buildReportExportRows, EXPORT_HEADERS, exportReportsPDF, exportReportsToCSV } from "@/utils/b2bExport";
 import { downloadXlsx } from "@/lib/xlsxExport";
 import { logComplianceEvent, fetchComplianceLogs, downloadComplianceExport } from "@/lib/complianceAudit";
@@ -45,6 +46,13 @@ interface Props {
 
 type OrderKey = "newest" | "oldest" | "name";
 type StatusFilter = "all" | "completed" | "pending" | "processing" | "failed";
+type EvidenceFilter = "all" | RequirementStatus;
+
+const EVIDENCE_TEXT: Record<RequirementStatus, string> = {
+  evidence_found: "Evidence found in the document",
+  partial_evidence: "Partial evidence in the document",
+  no_evidence_found: "No evidence found in the document",
+};
 
 const STATUS_TEXT: Record<DocumentRecord["processing_status"], string> = {
   pending: "Waiting",
@@ -57,6 +65,8 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState<OrderKey>("newest");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [evidence, setEvidence] = useState<EvidenceFilter>("all");
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [canDelete, setCanDelete] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DocumentRecord | null>(null);
@@ -130,13 +140,36 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
       });
     }
     if (status !== "all") result = result.filter((r) => r.processing_status === status);
+    if (evidence !== "all") {
+      result = result.filter((r) => {
+        const report = getDocumentReport(r);
+        return report ? reportHasRequirementStatus(report, evidence) : false;
+      });
+    }
     result.sort((a, b) => {
       if (order === "name") return a.candidate_name.localeCompare(b.candidate_name);
       const d = a.created_at.localeCompare(b.created_at);
       return order === "oldest" ? d : -d;
     });
     return result;
-  }, [records, search, order, status]);
+  }, [records, search, order, status, evidence]);
+
+  const compared = compareIds
+    .map((id) => records.find((record) => record.id === id))
+    .filter((record): record is DocumentRecord => Boolean(record))
+    .map((record) => ({ record, report: getDocumentReport(record) }))
+    .filter((row) => row.report);
+  const comparisonRows = compared.length === 2 && compared[0].report && compared[1].report
+    ? compareEvidenceReports(compared[0].report, compared[1].report)
+    : [];
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 2) return [current[1], id];
+      return [...current, id];
+    });
+  };
 
   const readyCount = records.filter((r) => r.processing_status === "completed").length;
 
@@ -176,6 +209,18 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
               <SelectItem value="processing" className="text-slate-300">Analyzing</SelectItem>
               <SelectItem value="pending" className="text-slate-300">Waiting</SelectItem>
               <SelectItem value="failed" className="text-slate-300">Analysis failed</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={evidence} onValueChange={(v) => setEvidence(v as EvidenceFilter)}>
+            <SelectTrigger className="h-9 w-56 border-slate-700 bg-slate-800 text-slate-300" aria-label="Document evidence">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="border-slate-700 bg-slate-800">
+              <SelectItem value="all" className="text-slate-300">All report findings</SelectItem>
+              <SelectItem value="evidence_found" className="text-slate-300">Evidence found</SelectItem>
+              <SelectItem value="partial_evidence" className="text-slate-300">Partial evidence</SelectItem>
+              <SelectItem value="no_evidence_found" className="text-slate-300">No evidence found</SelectItem>
             </SelectContent>
           </Select>
 
@@ -270,6 +315,26 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
               <p className="text-sm">{records.length === 0 ? "No documents uploaded for this job posting yet." : "No documents match."}</p>
             </div>
           ) : (
+            <>
+            {comparisonRows.length > 0 && compared[0].report && compared[1].report && (
+              <div className="border-b border-slate-800 p-4" data-testid="document-report-comparison">
+                <p className="mb-2 text-sm text-slate-200">
+                  Comparing document reports for {compared[0].record.candidate_name} and {compared[1].record.candidate_name}.
+                  Each row shows what those documents state. This is not a ranking.
+                </p>
+                <ul className="space-y-2">
+                  {comparisonRows.map((row) => (
+                    <li key={row.requirement} className="rounded-lg border border-slate-800 p-3 text-xs text-slate-300">
+                      <p className="font-medium text-slate-100">{row.requirement}</p>
+                      <p>{compared[0].record.candidate_name}: {row.leftStatus === "not_in_report" ? "Not in this report" : EVIDENCE_TEXT[row.leftStatus]}</p>
+                      {row.leftExcerpt && <p className="text-slate-500">{row.leftExcerpt}</p>}
+                      <p>{compared[1].record.candidate_name}: {row.rightStatus === "not_in_report" ? "Not in this report" : EVIDENCE_TEXT[row.rightStatus]}</p>
+                      {row.rightExcerpt && <p className="text-slate-500">{row.rightExcerpt}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <ul className="divide-y divide-slate-800">
               {visible.map((record) => {
                 const report = getDocumentReport(record);
@@ -294,7 +359,15 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
                     {open && (
                       <div className="border-t border-slate-800 bg-slate-950/40 p-4">
                         {record.processing_status === "failed" && (
-                          <p className="text-sm text-slate-400">The analysis could not be completed for this document. Upload it again to retry.</p>
+                          <p className="text-sm text-slate-400">
+                            The analysis could not be completed for this document. Upload it again to retry.
+                            {record.error_message ? ` ${record.error_message.slice(0, 180)}` : ""}
+                          </p>
+                        )}
+                        {record.processing_status === "completed" && report && (
+                          <Button type="button" size="sm" variant="outline" className="mb-3 border-slate-700" onClick={() => toggleCompare(record.id)}>
+                            {compareIds.includes(record.id) ? "Remove from comparison" : "Compare this document report"}
+                          </Button>
                         )}
                         {record.processing_status === "completed" && report && <EvidenceReportView report={report} />}
                         {record.processing_status === "completed" && !report && (
@@ -326,6 +399,7 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
                 );
               })}
             </ul>
+            </>
           )}
         </div>
       </div>

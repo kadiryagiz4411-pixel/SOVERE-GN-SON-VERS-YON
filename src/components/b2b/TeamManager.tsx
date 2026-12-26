@@ -14,17 +14,17 @@ import {
   fetchOrgTeam,
   orgMessage,
   revokeInvite,
+  setMemberRole,
   type MyOrganization,
   type OrgInvite,
   type OrgLanguage,
 } from '@/lib/organization';
 
-const HR_SEATS = 5;
-
 export interface TeamSeat {
   id?: string;
   email: string;
   role: 'owner' | 'hr_seat';
+  memberRole: string;
   status: 'active' | 'pending';
 }
 
@@ -32,7 +32,9 @@ const COPY = {
   tr: {
     eyebrow: 'Kurumsal',
     title: 'Ekip çalışma alanı',
-    seatsLine: (hr: number) => `1 yönetici + ${hr}/${HR_SEATS} İK koltuğu`,
+    seatsLine: (used: number, limit: number) => `${used}/${limit} koltuk kullanılıyor`,
+    makeManager: 'İK yöneticisi yap',
+    makeRecruiter: 'İK uzmanı yap',
     owner: 'Yönetici',
     member: 'Üye',
     pending: 'Davet bekliyor',
@@ -50,7 +52,9 @@ const COPY = {
   en: {
     eyebrow: 'Enterprise',
     title: 'Team workspace',
-    seatsLine: (hr: number) => `1 owner + ${hr}/${HR_SEATS} HR seats`,
+    seatsLine: (used: number, limit: number) => `${used}/${limit} seats used`,
+    makeManager: 'Make HR manager',
+    makeRecruiter: 'Make recruiter',
     owner: 'Owner',
     member: 'Member',
     pending: 'Invitation pending',
@@ -112,6 +116,7 @@ export function TeamManager() {
         id: m.user_id,
         email: m.email || m.full_name || t.member,
         role: m.member_role === 'owner' || m.member_role === 'org_admin' ? 'owner' : 'hr_seat',
+        memberRole: m.member_role,
         status: 'active' as const,
       })),
     );
@@ -129,7 +134,9 @@ export function TeamManager() {
     void loadTeam();
   }, [loadTeam]);
 
-  const hrUsed = seats.filter((s) => s.role === 'hr_seat').length + invites.length;
+  const seatsUsed = seats.length + invites.length;
+  const seatLimit = org?.max_seats ?? 0;
+  const seatsFull = seatLimit > 0 && seatsUsed >= seatLimit;
   const isAdmin = org?.role === 'admin';
 
   const invite = async () => {
@@ -138,7 +145,7 @@ export function TeamManager() {
       toast.error(orgMessage('invalid_email', lang));
       return;
     }
-    if (hrUsed >= HR_SEATS) {
+    if (seatsFull) {
       toast.error(t.seatsFull);
       return;
     }
@@ -153,6 +160,15 @@ export function TeamManager() {
     // result.message states the real delivery outcome (sent / not connected / failed), never a blanket "sent".
     toast.success(result.message);
     setInviteEmail('');
+    void loadTeam();
+  };
+
+  const changeRole = async (memberUserId: string, role: 'hr_manager' | 'recruiter') => {
+    const result = await setMemberRole(memberUserId, role, lang);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
     void loadTeam();
   };
 
@@ -175,7 +191,7 @@ export function TeamManager() {
           </h2>
           {org && (
             <p className="mt-1 text-sm text-muted-foreground">
-              {org.name} · {t.seatsLine(hrUsed)}
+              {org.name} · {t.seatsLine(seatsUsed, seatLimit)}
             </p>
           )}
         </div>
@@ -210,6 +226,15 @@ export function TeamManager() {
                       {seat.role === 'owner' ? t.owner : t.member} · {t.active}
                     </p>
                   </div>
+                  {isAdmin && seat.id && seat.role !== 'owner' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void changeRole(seat.id!, seat.memberRole === 'hr_manager' ? 'recruiter' : 'hr_manager')}
+                    >
+                      {seat.memberRole === 'hr_manager' ? t.makeRecruiter : t.makeManager}
+                    </Button>
+                  )}
                 </div>
               ))}
               {invites.map((inv) => (
@@ -233,9 +258,9 @@ export function TeamManager() {
                   onChange={(e) => setInviteEmail(e.target.value)}
                   placeholder={t.inviteLabel}
                   aria-label={t.inviteLabel}
-                  disabled={hrUsed >= HR_SEATS || sending}
+                  disabled={seatsFull || sending}
                 />
-                <Button type="button" onClick={() => void invite()} disabled={hrUsed >= HR_SEATS || sending}>
+                <Button type="button" onClick={() => void invite()} disabled={seatsFull || sending}>
                   {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
                   {t.invite}
                 </Button>
