@@ -73,7 +73,7 @@ describe('product identity and unsupported outcome claims', () => {
     assert.doesNotMatch(pricing, /per month for your team|3,000/);
     assert.match(read('src/pages/B2BDashboard.tsx'), /Team Document Evidence Analysis/);
     assert.match(read('src/components/b2b/DocumentReportList.tsx'), /DocumentReportList|document report/i);
-    assert.match(PROPOSED_DESCRIPTIONS.enterprise, /does not score, rank, categorize, shortlist or recommend people/);
+    assert.match(PROPOSED_DESCRIPTIONS.enterprise, /does not score, rank, shortlist or recommend people/);
   });
 });
 
@@ -95,7 +95,8 @@ describe('prices, credits and catalog proposal', () => {
   test('the catalog proposal is marked unapplied, fits the length limit, and matches the site limits', () => {
     const doc = read('docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md');
     assert.match(doc, /NOT APPLIED/);
-    assert.match(doc, /Revision 5/);
+    assert.match(doc, /Revision 10/);
+    assert.ok(PROPOSED_DESCRIPTIONS.enterprise.length >= 1900 && PROPOSED_DESCRIPTIONS.enterprise.length <= 1950);
     assert.doesNotMatch(doc, /Owner approval of the exact text above: \*\*given\*\*/);
     for (const text of Object.values(PROPOSED_DESCRIPTIONS)) {
       assert.ok(text.length <= 2048);

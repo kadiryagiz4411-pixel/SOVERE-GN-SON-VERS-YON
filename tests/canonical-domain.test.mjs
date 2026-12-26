@@ -44,7 +44,9 @@ describe('www redirects to the apex', () => {
       assert.equal(rule.destination, `${CANONICAL}/$1`);
       assert.equal(rule.source, '/(.*)');
       assert.equal(rule.permanent, true);
+      assert.equal(rule.destination.includes('?'), false, 'destination must not replace the incoming query string');
     }
+    assert.ok(!hosts.some((host) => host.includes('*') || host.endsWith('.vercel.app') && host.startsWith('*.')), 'preview hosts must not be matched by a wildcard');
     assert.ok(!hosts.some((host) => host.includes('git-') && !host.includes('git-main')), 'preview git hosts must stay off the production redirect list');
   });
 
@@ -54,12 +56,12 @@ describe('www redirects to the apex', () => {
     assert.ok(!script.includes("host === 'www.sovereignapp.pro'"), 'www must not be treated as a served host');
     assert.match(script, /productionDeploy/);
     assert.match(script, /host\.endsWith\('\.vercel\.app'\) && !productionDeploy/);
-    assert.match(script, /location\.replace\('https:\/\/sovereignapp\.pro'/);
+    assert.match(script, /location\.replace\('https:\/\/sovereignapp\.pro' \+ location\.pathname \+ location\.search \+ location\.hash\)/);
     assert.ok(!script.includes('location.replace(\'https://www.'));
     assert.match(html, /<link rel="canonical" href="https:\/\/sovereignapp\.pro" \/>/);
     const main = read('src/main.tsx');
     assert.match(main, /deployEnv === 'production' && host\.endsWith\('\.vercel\.app'\)/);
-    assert.match(main, /https:\/\/sovereignapp\.pro/);
+    assert.match(main, /https:\/\/sovereignapp\.pro' \+ window\.location\.pathname \+ window\.location\.search \+ window\.location\.hash/);
     const vite = read('vite.config.ts');
     assert.match(vite, /transformIndexHtml/);
     assert.match(vite, /%VITE_VERCEL_ENV%/);

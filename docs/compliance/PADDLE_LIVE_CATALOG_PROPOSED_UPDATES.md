@@ -1,12 +1,22 @@
 # Paddle Live catalog: proposed description updates (NOT APPLIED)
 
 > **Status: PREPARED FOR OWNER APPROVAL. Nothing in this file has been written to Paddle Live or Sandbox.**
-> Read on 2026-12-22 through a read-only session (Live) and a Sandbox API key, both used for GET operations only.
-> A Live write needs the owner's explicit approval of the exact text below, **and** a credential that has the
+> Live catalog, seller display name and statement descriptor were re-read on 2026-12-26 through a read-only Live session
+> (environment `production`, account `slr_01m9vdpg0gtry0fnp5xxnpa6t1`). The five Live descriptions are unchanged since
+> 2026-12-18. A Live write needs the owner's explicit approval of the exact text below, **and** a credential that has the
 > `product.write` permission. The Live session used for this work has read permissions only (no `product.write`).
+> `sovereignapp.pro` was `pending_review` at that read. This proposal does not submit, resubmit or change a domain review.
 
 Scope: only the **description** field of five existing products. No price, price id, amount, tax category, product name,
 status, customer, subscription or account setting changes. No product or price is created, archived or deleted.
+
+**Revision 10 (2026-12-26, local proposal only).** Live-ready catalog texts. All five descriptions use the same section layout. Enterprise / Agency is 1,949 characters and still says 2,000 is an upload and queue limit. Elite states that the advisory fit estimate orders job postings for the applicant and does not rank people. Whether document filters or that job-posting order fall under Paddle’s acceptable-use wording is not decided here; the questions are in `docs/compliance/PADDLE_COMPLIANCE_CLARIFICATION.md`. Nothing here has been written to Paddle Live or Sandbox.
+
+**Revision 9 (2026-12-26, local proposal only).** Final accuracy review. Single Pass now says the free first proposal or first CV, and then any monthly balance of at least 20 credits, are used before the pass credit. Enterprise / Agency now says 2,000 is an upload and queue limit. Nothing here has been written to Paddle Live or Sandbox.
+
+**Revision 8 (2026-12-26, local proposal only).** Accuracy review against the code. Standard and Pro no longer say "CV analysis", because the CV Document Analyzer is Elite and above. Elite now says job postings are listed by an advisory fit estimate and names the CV Document Analyzer. Enterprise / Agency now says the document list can be filtered by processing state and by whether a requirement is mentioned. Nothing here has been written to Paddle Live or Sandbox.
+
+**Revision 7 (2026-12-26, local proposal only).** The five proposed descriptions now name the real product: CV analysis, CV improvement and job-application optimization on the individual plans, and Enterprise / Agency document-evidence analysis with bulk document processing. Hiring guarantees, candidate ranking and unlimited usage stay out of the text. Nothing here has been written to Paddle Live or Sandbox.
 
 **Revision 6 (2026-12-25, local proposal only).** The Single Pass text no longer promises a 14-day refund for an unused pass. Refunds follow the current Refund Policy. Nothing here has been written to Paddle Live or Sandbox.
 
@@ -81,20 +91,25 @@ Sandbox is the place to test first (same commands with `--environment sandbox` a
 Transform your recruitment process with Sovereign B2B, an all in one AI powered recruitment and candidate evaluation platform. Get everything included in Elite, plus advanced multi-job proposal and cover letter generation, interactive interview simulations, bulk resume evaluation, and intelligent resume-to-job matching. Process and rank up to 3,000 resumes per month with priority high speed processing. Manage recruitment through a centralized corporate command center with persistent memory, collaborative HR workspaces, live client sharing, and instant approval portals. Detect fraudulent claims, exaggerated qualifications, and inconsistencies with advanced candidate analysis. Enjoy unlimited resume optimizations, unlimited cover letters, multilingual support, premium templates, and flexible subscription management with unused credits rollover and the ability to pause your subscription when needed.
 ```
 
-* After (proposed, revision 5), sha256 `c7b5afb297bbb42f2960063b2b3c6c347586aec5e4ca3a8cddf29e09e451a6ec` (2045 characters):
+* After (proposed, revision 10), sha256 `38f6f3be292596385686b4ddf5dda3f1148caebe1981a6794fd076fd03ccd809` (1949 characters):
 
 ```text
-Sovereign B2B (Enterprise / Agency) is software for analysing CV documents your organization is authorized to process. For each document it produces an evidence report: what the document states and where it mentions each job requirement you entered, with a source excerpt. A requirement with no mention is reported as "no mention found", not as a finding about the person.
-Sovereign does not score, rank, categorize, shortlist or recommend people and does not make or support hiring decisions. It is not a recruitment, staffing or placement service. Your organization decides what to do with each document and is responsible for a lawful basis and for informing the people concerned.
-Includes everything in the Elite plan, plus:
-- Bulk upload of up to 2,000 CV files per upload, one evidence report per document
-- One file with several CVs, up to 50 documents per file
-- Document analysis uses no credits; technical limits are 30 bulk analyses per minute and 6 multi-CV file requests per 10 minutes per user
-- Memory bank of notes you write, activity history and read-only report links you can share and close
-- Team workspace; the seat limit is the organization limit
-- 10,000 credits per month for the Elite generation tools
-Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits (the first proposal and first CV of each account are free). A failed generation is not charged.
+Enterprise / Agency plan. Agency bulk document processing of CV documents you are authorized to process.
+Includes everything in the Elite plan, plus
+- One evidence report per document: what it states and where it mentions each requirement, with a source excerpt. "No mention found" is not a finding about the person.
+- Sovereign does not score, rank, shortlist or recommend people and does not make hiring decisions. It is not a recruitment, staffing or placement service.
+- The document list can be filtered by processing state and by whether a requirement is mentioned. Filters do not score or rank people.
+- Your organization decides and needs a lawful basis.
+- Bulk upload of up to 2,000 CV files per upload. This is an upload and queue limit.
+- One file with several CVs, up to 50 documents per file.
+- Document analysis uses no credits; technical limits are 30 bulk analyses per minute and 6 multi-CV file requests per 10 minutes per user.
+- Memory bank of notes you write, activity history, read-only report links you can share and close.
+- Team workspace. Seat limit is the organization limit.
+- 10,000 credits per month for the Elite generation tools.
+Credits
+Proposal, cover letter, CV or optimized CV: 20 credits. First proposal and first CV are free. A failed generation is not charged.
 Credits are allocated when the monthly credit cycle is processed. Monthly billing: unused credits do not roll over; the balance resets to the monthly allowance at renewal. Annual billing: one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up.
+Account
 Cancel at any time to stop future renewals; access continues until the end of the paid period. Pausing the account in the app stops credit-using generation and document analysis but keeps your credits; billing continues.
 Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 ```
@@ -112,15 +127,19 @@ Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 Experience the ultimate Sovereign advantage with Elite. Get everything included in Pro, with the most comprehensive AI-powered job application experience. Optimize your resume, generate tailored cover letters, access premium templates, and analyze job compatibility to build stronger applications across international markets. Enjoy unlimited usage, multilingual support, flexible subscription management, and unused credit rollover. Pause your subscription anytime when you land a job or experience a period of low workload.
 ```
 
-* After (proposed, revision 5), sha256 `332667a1ad7cb73c0745a40a0377a03f746cc58bce03728e0b587e8cf69f151e` (1451 characters):
+* After (proposed, revision 10), sha256 `e7574a793a135c6e3a089ee3fe5a2ef2136a5fd0f12b7a7141bd7bb6b504822e` (1886 characters):
 
 ```text
-Elite plan for job seekers applying to several roles. Includes everything in the Pro plan.
+Elite plan for job seekers applying to several roles. Includes everything in the Pro plan, including CV improvement and job-application optimization.
+Includes
 - 5,000 credits per month
-- Multi-job proposal workspace: add a file with several job postings, compare the postings with your profile and generate a proposal for the postings you choose (20 credits per generated proposal)
+- Multi-job proposal workspace: add a file with several job postings, compare the postings with your profile, list them by an advisory fit estimate, and generate a proposal for the postings you choose (20 credits per generated proposal). The advisory fit estimate orders job postings for the applicant. It does not rank people.
+- CV Document Analyzer: paste one CV and optional job requirements. The report lists what the text states and where it mentions each requirement. It runs in the browser, uses no credits, and does not score the document.
 - Interview practice simulator, text and, where your browser supports it, voice. The questions are built-in templates based on your CV and the job description and the feedback is a simple local check. It is not AI-generated and uses no credits.
+Credits
 Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits, after the free first proposal and first CV that every account gets. A generation that fails is not charged. When credits run out, generation pauses until the next allocation.
 Credits are allocated when the monthly credit cycle is processed. Monthly billing: unused credits do not roll over; the balance resets to the monthly allowance at renewal. Annual billing: one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up.
+Account
 Cancel at any time to stop future renewals; access continues until the end of the paid period. Pausing the account in the app stops generation that uses credits and keeps your credits, but it does not stop billing.
 Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 ```
@@ -145,14 +164,17 @@ Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 - Pause subscription guarantee anytime upon finding a job or facing low workload
 ```
 
-* After (proposed, revision 4), sha256 `b39d0cfb4abbfe30d070438363499e14152f49668a06caed07048efc39b15af8` (1076 characters):
+* After (proposed, revision 10), sha256 `8c57ab9c1be3125346b08fff9d3a2dfbf0f23f2098e8d90f0c13ca95937609cf` (1160 characters):
 
 ```text
-Pro plan for job seekers. Includes everything in the Standard plan.
+Pro plan for job seekers. Includes everything in the Standard plan, including CV improvement and job-application optimization.
+Includes
 - 2,500 credits per month
 - Job match analysis without the daily restriction of the Standard plan (uses no credits)
+Credits
 Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits, after the free first proposal and first CV that every account gets. A generation that fails is not charged. When credits run out, generation pauses until the next allocation.
 Credits are allocated when the monthly credit cycle is processed. Monthly billing: unused credits do not roll over; the balance resets to the monthly allowance at renewal. Annual billing: one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up.
+Account
 Cancel at any time to stop future renewals; access continues until the end of the paid period. Pausing the account in the app stops generation that uses credits and keeps your credits, but it does not stop billing.
 Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 ```
@@ -175,15 +197,19 @@ Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 - Pause subscription guarantee anytime upon finding a job or facing low workload
 ```
 
-* After (proposed, revision 4), sha256 `69df5c677a1237efb8101212b95e7a64cb8deee7144bb07a10783fcea71f3f53` (1218 characters):
+* After (proposed, revision 10), sha256 `4305d3796d3011eb30a4788d0435d79b0fdd40cc268072ce8d70e3ef491e3aee` (1370 characters):
 
 ```text
-Standard plan for job seekers.
+Standard plan for job seekers. CV improvement and job-application optimization, with job match analysis of your own CV.
+Includes
 - 500 credits per month
 - AI CV optimization and cover letter or proposal generation (20 credits per generation)
+- CV builder with PDF and DOCX export
 - Job match analysis of your CV against a job description: uses no credits. This plan includes daily job-analysis access subject to service fair-use controls; availability may vary.
+Credits
 Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits, after the free first proposal and first CV that every account gets. A generation that fails is not charged. When credits run out, generation pauses until the next allocation.
 Credits are allocated when the monthly credit cycle is processed. Monthly billing: unused credits do not roll over; the balance resets to the monthly allowance at renewal. Annual billing: one monthly allowance is added to unused credits per processed cycle, up to 2x the monthly allowance; months without a processed cycle are not added up.
+Account
 Cancel at any time to stop future renewals; access continues until the end of the paid period. Pausing the account in the app stops generation that uses credits and keeps your credits, but it does not stop billing.
 Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 ```
@@ -201,13 +227,36 @@ Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.
 Try once, get hired. Get one complete, job-specific application without committing to a subscription. Optimize your resume for a specific job, receive a personalized job match and compatibility report, and instantly export your optimized resume as a PDF. One tailored application, one simple payment, no subscription.
 ```
 
-* After (proposed, revision 6), sha256 `d6c8da002e7123dd7833c5369b5c6194425600d571b7cc19c85c3e8777404f71` (571 characters):
+* After (proposed, revision 10), sha256 `3ef0247a307b5fd633c1dd0715b921cabaed3ca7fea583b0adee7156db7d8fac` (768 characters):
 
 ```text
-One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.
+Single Pass. One-time purchase for CV and job-application work.
+Includes
+- One Single Pass credit added to your Sovereign account. Sign in with the email you paid with.
+- One AI generation, for example one tailored CV optimization or one cover letter or proposal.
+- PDF export of the result.
+Spend order
+- If the account still has its free first proposal or first CV, or at least 20 monthly credits, that balance is used before the Single Pass credit.
+Account
+- No subscription and no automatic renewal.
+- Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded.
+- AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.
 ```
 
 * Sandbox currently holds a different text with sha256 `7c932b5f1952022b3d4496240a6579cf5a8923e7cd49d50f385d919961318506` (317 characters); the same correction applies there.
+
+## Seller display name and statement descriptor (proposal only, NOT APPLIED)
+
+Read on 2026-12-26 from Live account `slr_01m9vdpg0gtry0fnp5xxnpa6t1`. Nothing below was changed.
+
+| Field | Live Paddle now | Site and Terms now | Proposed value, owner approval required |
+|---|---|---|---|
+| Legal name | `KADİR YAĞIZ` | `Kadir Yağız`, individual seller, trading as Sovereign | Leave the verified legal name as Paddle holds it. Do not replace the site legal name with the display name. |
+| Display name | `Comstar Digital LABS.` | Trading name `Sovereign`; legal pages name `Kadir Yağız` | `Sovereign`, so the buyer-facing name matches the trading name on the site. |
+| Statement descriptor | `COMSTARDIQ`, shown as `PADDLE.NET* COMSTARDIQ` | Customers buy Sovereign | `SOVEREIGN`. Paddle allows 2–10 characters: uppercase letters, digits, spaces and dots. The card statement would then read `PADDLE.NET* SOVEREIGN`. PayPal stays `PAYPAL *PADDLE.NET`. |
+| Website | `https://sovereignapp.pro` | `https://sovereignapp.pro` | No change. |
+
+These are account settings. They are not part of the product-description write, and they were not sent to Paddle.
 
 ## Optional, separate approval: typos in names (not part of the description change)
 

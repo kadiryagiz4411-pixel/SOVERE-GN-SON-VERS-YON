@@ -1,6 +1,26 @@
 /**
  * PROPOSED Paddle product descriptions. These are proposals only: nothing in the repository applies them.
  *
+ * Revision 10 (2026-12-26): Live-ready catalog texts. All five descriptions use the same section layout. Enterprise /
+ * Agency is shortened below 2,000 characters and still says 2,000 is an upload and queue limit. Elite states that the
+ * advisory fit estimate orders job postings for the applicant and does not rank people. Filter wording does not decide
+ * whether Paddle treats those filters as categorization of people; that question is in
+ * docs/compliance/PADDLE_COMPLIANCE_CLARIFICATION.md. Nothing here has been written to Paddle.
+ *
+ * Revision 9 (2026-12-26): final accuracy review. Single Pass now says the free first proposal or CV, and then any monthly
+ * credits of at least 20, are used before the pass credit (`ai_action_reserve`). Enterprise / Agency now says 2,000 is an
+ * upload and queue limit. Nothing here has been written to Paddle.
+ *
+ * Revision 8 (2026-12-26): accuracy review against the code. "CV analysis" is not used for Standard or Pro, because the
+ * CV Document Analyzer is Elite and above. Elite now says job postings are listed by an advisory fit estimate and names
+ * the CV Document Analyzer. Enterprise / Agency now says the document list can be filtered by processing state and by
+ * whether a requirement is mentioned. Nothing here has been written to Paddle.
+ *
+ * Revision 7 (2026-12-26): each plan now names the real product it sells. Standard, Pro and Elite describe CV analysis,
+ * CV improvement and job-application optimization. Enterprise / Agency describes document-evidence analysis and bulk
+ * document processing. The texts still omit hiring guarantees, candidate ranking and unlimited usage. Nothing here has
+ * been written to Paddle.
+ *
  * Revision 5 (2026-12-23): the Elite line says the workspace compares job postings with the applicant's own profile. It does
  * not say the postings are ranked. The Enterprise line no longer states a fixed seat count: invitations stop at the
  * organization's stored `max_seats`, the schema default is 10, and a local unapplied draft uses 6. Bulk upload is still
@@ -49,9 +69,6 @@ export const PADDLE_PRODUCT_IDS = {
 const CREDIT_USE =
   'Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits, after the free first proposal and first CV that every account gets. A generation that fails is not charged. When credits run out, generation pauses until the next allocation.';
 
-const CREDIT_USE_SHORT =
-  'Each generation of a proposal, cover letter, CV or optimized CV uses 20 credits (the first proposal and first CV of each account are free). A failed generation is not charged.';
-
 // Mirrors reset_monthly_credits_if_due (20261219120000_sandbox_credit_alias_sync.sql): the allocation is applied when the monthly
 // credit cycle is processed (on a paid renewal, or the first time the account is used after its reset date), not on a clock that runs
 // by itself. Monthly billing resets the balance to the allowance. Annual billing adds ONE allowance per processed cycle and caps the
@@ -72,51 +89,79 @@ const CANCEL_AND_PAUSE_B2B =
 // Standard job match: accounts without Pro are limited to 3 per day by a counter that lives in each server instance's memory
 // (server/_lib/rateLimit.ts). It is neither exact nor global, so no number and no per-account promise is made (revision 4).
 const STANDARD_JOB_MATCH =
-  '- Job match analysis of your CV against a job description: uses no credits. This plan includes daily job-analysis access subject to service fair-use controls; availability may vary';
+  '- Job match analysis of your CV against a job description: uses no credits. This plan includes daily job-analysis access subject to service fair-use controls; availability may vary.';
 
 const POLICY_LINKS = 'Terms: https://sovereignapp.pro/terms. Refunds: https://sovereignapp.pro/refund.';
 
-const SUBSCRIPTION_FOOTER = [CREDIT_USE, CREDIT_ALLOCATION, CANCEL_AND_PAUSE, POLICY_LINKS];
+const SUBSCRIPTION_FOOTER = [
+  'Credits',
+  CREDIT_USE,
+  CREDIT_ALLOCATION,
+  'Account',
+  CANCEL_AND_PAUSE,
+  POLICY_LINKS,
+];
 
 export const PROPOSED_DESCRIPTIONS = {
-  single_pass:
-    'One-time purchase that adds one Single Pass credit to your Sovereign account (sign in with the email you paid with). The credit covers one AI generation, for example one tailored CV optimization or one cover letter or proposal, and the result can be exported as a PDF. No subscription and no automatic renewal. Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded. AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.',
+  single_pass: [
+    'Single Pass. One-time purchase for CV and job-application work.',
+    'Includes',
+    '- One Single Pass credit added to your Sovereign account. Sign in with the email you paid with.',
+    '- One AI generation, for example one tailored CV optimization or one cover letter or proposal.',
+    '- PDF export of the result.',
+    'Spend order',
+    '- If the account still has its free first proposal or first CV, or at least 20 monthly credits, that balance is used before the Single Pass credit.',
+    'Account',
+    '- No subscription and no automatic renewal.',
+    '- Refunds follow https://sovereignapp.pro/refund. Sovereign does not offer a voluntary worldwide money-back promise. Mandatory consumer rights are not excluded.',
+    '- AI output can contain errors, results vary, and no interview, job offer or other outcome is promised.',
+  ].join('\n'),
 
   standard: [
-    'Standard plan for job seekers.',
+    'Standard plan for job seekers. CV improvement and job-application optimization, with job match analysis of your own CV.',
+    'Includes',
     '- 500 credits per month',
     '- AI CV optimization and cover letter or proposal generation (20 credits per generation)',
-    STANDARD_JOB_MATCH + '.',
+    '- CV builder with PDF and DOCX export',
+    STANDARD_JOB_MATCH,
     ...SUBSCRIPTION_FOOTER,
   ].join('\n'),
 
   pro: [
-    'Pro plan for job seekers. Includes everything in the Standard plan.',
+    'Pro plan for job seekers. Includes everything in the Standard plan, including CV improvement and job-application optimization.',
+    'Includes',
     '- 2,500 credits per month',
     '- Job match analysis without the daily restriction of the Standard plan (uses no credits)',
     ...SUBSCRIPTION_FOOTER,
   ].join('\n'),
 
   elite: [
-    'Elite plan for job seekers applying to several roles. Includes everything in the Pro plan.',
+    'Elite plan for job seekers applying to several roles. Includes everything in the Pro plan, including CV improvement and job-application optimization.',
+    'Includes',
     '- 5,000 credits per month',
-    '- Multi-job proposal workspace: add a file with several job postings, compare the postings with your profile and generate a proposal for the postings you choose (20 credits per generated proposal)',
+    '- Multi-job proposal workspace: add a file with several job postings, compare the postings with your profile, list them by an advisory fit estimate, and generate a proposal for the postings you choose (20 credits per generated proposal). The advisory fit estimate orders job postings for the applicant. It does not rank people.',
+    '- CV Document Analyzer: paste one CV and optional job requirements. The report lists what the text states and where it mentions each requirement. It runs in the browser, uses no credits, and does not score the document.',
     '- Interview practice simulator, text and, where your browser supports it, voice. The questions are built-in templates based on your CV and the job description and the feedback is a simple local check. It is not AI-generated and uses no credits.',
     ...SUBSCRIPTION_FOOTER,
   ].join('\n'),
 
   enterprise: [
-    'Sovereign B2B (Enterprise / Agency) is software for analysing CV documents your organization is authorized to process. For each document it produces an evidence report: what the document states and where it mentions each job requirement you entered, with a source excerpt. A requirement with no mention is reported as "no mention found", not as a finding about the person.',
-    'Sovereign does not score, rank, categorize, shortlist or recommend people and does not make or support hiring decisions. It is not a recruitment, staffing or placement service. Your organization decides what to do with each document and is responsible for a lawful basis and for informing the people concerned.',
-    'Includes everything in the Elite plan, plus:',
-    '- Bulk upload of up to 2,000 CV files per upload, one evidence report per document',
-    '- One file with several CVs, up to 50 documents per file',
-    '- Document analysis uses no credits; technical limits are 30 bulk analyses per minute and 6 multi-CV file requests per 10 minutes per user',
-    '- Memory bank of notes you write, activity history and read-only report links you can share and close',
-    '- Team workspace; the seat limit is the organization limit',
-    '- 10,000 credits per month for the Elite generation tools',
-    CREDIT_USE_SHORT,
+    'Enterprise / Agency plan. Agency bulk document processing of CV documents you are authorized to process.',
+    'Includes everything in the Elite plan, plus',
+    '- One evidence report per document: what it states and where it mentions each requirement, with a source excerpt. "No mention found" is not a finding about the person.',
+    '- Sovereign does not score, rank, shortlist or recommend people and does not make hiring decisions. It is not a recruitment, staffing or placement service.',
+    '- The document list can be filtered by processing state and by whether a requirement is mentioned. Filters do not score or rank people.',
+    '- Your organization decides and needs a lawful basis.',
+    '- Bulk upload of up to 2,000 CV files per upload. This is an upload and queue limit.',
+    '- One file with several CVs, up to 50 documents per file.',
+    '- Document analysis uses no credits; technical limits are 30 bulk analyses per minute and 6 multi-CV file requests per 10 minutes per user.',
+    '- Memory bank of notes you write, activity history, read-only report links you can share and close.',
+    '- Team workspace. Seat limit is the organization limit.',
+    '- 10,000 credits per month for the Elite generation tools.',
+    'Credits',
+    'Proposal, cover letter, CV or optimized CV: 20 credits. First proposal and first CV are free. A failed generation is not charged.',
     CREDIT_ALLOCATION,
+    'Account',
     CANCEL_AND_PAUSE_B2B,
     POLICY_LINKS,
   ].join('\n'),

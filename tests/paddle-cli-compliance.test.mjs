@@ -235,7 +235,18 @@ describe('proposed Paddle descriptions are consistent with the product', () => {
 
   test('the B2B text says what it does and what it does not do', () => {
     assert.match(b2b, /evidence report/);
-    assert.match(b2b, /does not score, rank, categorize, shortlist or recommend people/);
+    assert.match(b2b, /Agency bulk document processing/);
+    assert.match(PROPOSED_DESCRIPTIONS.standard, /CV improvement and job-application optimization/);
+    assert.doesNotMatch(PROPOSED_DESCRIPTIONS.standard, /CV Document Analyzer/);
+    assert.match(PROPOSED_DESCRIPTIONS.pro, /CV improvement and job-application optimization/);
+    assert.doesNotMatch(PROPOSED_DESCRIPTIONS.pro, /CV Document Analyzer/);
+    assert.match(PROPOSED_DESCRIPTIONS.elite, /CV Document Analyzer/);
+    assert.match(PROPOSED_DESCRIPTIONS.elite, /advisory fit estimate/);
+    assert.match(PROPOSED_DESCRIPTIONS.elite, /orders job postings for the applicant\. It does not rank people/);
+    assert.match(b2b, /filtered by processing state/);
+    assert.match(b2b, /upload and queue limit/);
+    assert.match(PROPOSED_DESCRIPTIONS.single_pass, /that balance is used before the Single Pass credit/);
+    assert.match(b2b, /does not score, rank, shortlist or recommend people/);
     assert.match(b2b, /not a recruitment, staffing or placement service/i);
     assert.match(b2b, /lawful basis/);
     assert.doesNotMatch(b2b, /automatic(ally)? shortlist|best candidate|top candidates|suitab/i);
