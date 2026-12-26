@@ -31,22 +31,40 @@ function walk(dir, out = []) {
 
 describe('www redirects to the apex', () => {
   const cfg = JSON.parse(read('vercel.json'));
-  test('vercel.json has one permanent host redirect, www to apex, path kept', () => {
+  test('vercel.json permanently redirects www and Production Vercel hosts to the apex, path kept', () => {
     const rules = cfg.redirects.filter((r) => r.has?.some((h) => h.type === 'host'));
-    assert.equal(rules.length, 1);
-    assert.equal(rules[0].has[0].value, 'www.sovereignapp.pro');
-    assert.equal(rules[0].destination, `${CANONICAL}/$1`);
-    assert.equal(rules[0].source, '/(.*)');
-    assert.equal(rules[0].permanent, true);
+    const hosts = rules.map((rule) => rule.has[0].value);
+    assert.deepEqual(hosts, [
+      'www.sovereignapp.pro',
+      'sovere-gn-son-vers-yon-kadiryagiz4411-2809s-projects.vercel.app',
+      'sovere-gn-son-vers-yon-git-main-kadiryagiz4411-2809s-projects.vercel.app',
+      'sovere-gn-son-vers-chml46895-kadiryagiz4411-2809s-projects.vercel.app',
+    ]);
+    for (const rule of rules) {
+      assert.equal(rule.destination, `${CANONICAL}/$1`);
+      assert.equal(rule.source, '/(.*)');
+      assert.equal(rule.permanent, true);
+    }
+    assert.ok(!hosts.some((host) => host.includes('git-') && !host.includes('git-main')), 'preview git hosts must stay off the production redirect list');
   });
 
-  test('the in-browser guard serves the apex and previews, and sends www elsewhere to the apex', () => {
+  test('the in-browser guard serves the apex and previews, and sends Production Vercel hosts and www to the apex', () => {
     const html = read('index.html');
     const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
     assert.ok(!script.includes("host === 'www.sovereignapp.pro'"), 'www must not be treated as a served host');
+    assert.match(script, /productionDeploy/);
+    assert.match(script, /host\.endsWith\('\.vercel\.app'\) && !productionDeploy/);
     assert.match(script, /location\.replace\('https:\/\/sovereignapp\.pro'/);
     assert.ok(!script.includes('location.replace(\'https://www.'));
     assert.match(html, /<link rel="canonical" href="https:\/\/sovereignapp\.pro" \/>/);
+    const main = read('src/main.tsx');
+    assert.match(main, /deployEnv === 'production' && host\.endsWith\('\.vercel\.app'\)/);
+    assert.match(main, /https:\/\/sovereignapp\.pro/);
+    const vite = read('vite.config.ts');
+    assert.match(vite, /transformIndexHtml/);
+    assert.match(vite, /%VITE_VERCEL_ENV%/);
+    assert.match(vite, /VERCEL_ENV/);
+    assert.match(vite, /VERCEL_TARGET_ENV/);
   });
 });
 

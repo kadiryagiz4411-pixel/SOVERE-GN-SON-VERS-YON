@@ -24,6 +24,10 @@ function assertNoBrowserOpenAIKey(mode: string) {
   }
 }
 
+function deploymentEnvValue(name: "VERCEL_ENV" | "VERCEL_TARGET_ENV") {
+  return String(process.env[`VITE_${name}`] || process.env[name] || "");
+}
+
 export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
   base: "/",
   server: {
@@ -36,6 +40,9 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
   // Provide empty-string fallbacks for every VITE_ env var so that the build
   // never crashes when variables are not set in the Vercel project settings.
   define: {
+    // Vercel sets VERCEL_ENV at build time. The browser redirect reads the VITE_ names.
+    'import.meta.env.VITE_VERCEL_ENV': JSON.stringify(deploymentEnvValue("VERCEL_ENV")),
+    'import.meta.env.VITE_VERCEL_TARGET_ENV': JSON.stringify(deploymentEnvValue("VERCEL_TARGET_ENV")),
     'import.meta.env.VITE_SUPABASE_URL':         JSON.stringify(process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ''),
     'import.meta.env.VITE_SUPABASE_ANON_KEY':    JSON.stringify(process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || ''),
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''),
@@ -45,6 +52,14 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
     'import.meta.env.VITE_OWNER_EMAILS':          JSON.stringify(process.env.VITE_OWNER_EMAILS || process.env.OWNER_EMAILS || ''),
   },
   plugins: [
+    {
+      name: "canonical-deploy-env",
+      transformIndexHtml(html: string) {
+        return html
+          .replaceAll("%VITE_VERCEL_ENV%", deploymentEnvValue("VERCEL_ENV"))
+          .replaceAll("%VITE_VERCEL_TARGET_ENV%", deploymentEnvValue("VERCEL_TARGET_ENV"));
+      },
+    },
     {
       name: "growth-local-api",
       configureServer(server) {

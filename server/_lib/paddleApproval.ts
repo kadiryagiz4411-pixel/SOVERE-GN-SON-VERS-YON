@@ -1,6 +1,6 @@
 /**
- * Live checkout stays closed until Paddle has approved both the seller onboarding
- * and the sovereignapp.pro checkout domain. Sandbox checkout is not gated here.
+ * Live checkout stays closed until Paddle reports completed seller onboarding
+ * and an approved sovereignapp.pro checkout domain. Sandbox checkout is not gated here.
  * The check is read-only. A failed or unreadable Paddle response keeps checkout closed.
  * Nothing in this module returns a secret or treats a pending review as approved.
  */
@@ -48,17 +48,18 @@ function approvedSalesDomain(rows: JsonRecord[]): boolean {
   });
 }
 
-/** True only when live Paddle reports an approved sales domain and approved seller onboarding. */
+/** True only when live Paddle reports completed seller onboarding and an approved sales domain. */
 export async function liveSellerCheckoutApproved(): Promise<boolean> {
   const env = checkPaddleEnvironment();
   if (!env.ok) return false;
   if (env.env !== 'production') return true;
   const [domainsBody, verificationsBody] = await Promise.all([
     paddleGet('/checkout-domains?per_page=50'),
-    paddleGet('/verifications?per_page=50'),
+    paddleGet('/verifications?per_page=50&verification_type=onboarding'),
   ]);
   if (!domainsBody || !verificationsBody) return false;
   const onboarding = latestOnboarding(asRows(verificationsBody, 'verifications'));
-  const sellerApproved = String(onboarding?.status || '').trim().toLowerCase() === 'approved';
-  return sellerApproved && approvedSalesDomain(asRows(domainsBody, 'checkout-domains'));
+  // Paddle marks a finished onboarding verification `completed`. `approved` is a checkout-domain status, not an onboarding status.
+  const sellerReady = String(onboarding?.status || '').trim().toLowerCase() === 'completed';
+  return sellerReady && approvedSalesDomain(asRows(domainsBody, 'checkout-domains'));
 }

@@ -40,7 +40,7 @@ export async function completeChatDetailed(apiKey: string, opts: {
     } catch {
       errorData = { raw: raw.slice(0, 800) };
     }
-    console.error('OpenAI API response error:', res.status, safeErrorMessage(JSON.stringify(errorData)));
+    console.error('OpenAI API response error:', res.status);
     const err = new Error(`OpenAI API error: ${res.status} ${res.statusText}`) as Error & {
       response?: { data?: unknown };
     };

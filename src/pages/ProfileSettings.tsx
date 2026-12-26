@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { BYOK_STORAGE_KEY, hasByokKey } from '@/services/aiService';
 import { toast } from 'sonner';
+import { clearGuestDraft } from '@/lib/guestMode';
 import { useSubscription } from '@/hooks/useSubscription';
 import { PauseAccountModal } from '@/components/subscription/PauseAccountModal';
 import { SubscriptionPausedBanner } from '@/components/subscription/SubscriptionPausedBanner';
@@ -573,6 +574,32 @@ const ProfileSettings = () => {
               )}
             </Button>
           </form>
+        </div>
+
+        <div className="mt-6 rounded-xl border border-border bg-card p-6 space-y-3">
+          <h2 className="text-lg font-semibold text-foreground">Browser drafts</h2>
+          <p className="text-sm text-muted-foreground">
+            Clear the recent CV draft, proposal draft, guest draft, CRM notes and upload file name stored in this browser. This does not delete your account or records stored on the server.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              try {
+                localStorage.removeItem('sovereign_last_cv');
+                localStorage.removeItem('sovereign_last_proposal');
+                localStorage.removeItem('sovereign_crm_proposals');
+                sessionStorage.removeItem('sovereign_pending_upload_name');
+                clearGuestDraft();
+                toast.success('Browser drafts cleared.');
+              } catch {
+                toast.error('This browser did not allow the drafts to be cleared.');
+              }
+            }}
+          >
+            Clear browser drafts
+          </Button>
         </div>
 
         {user && (

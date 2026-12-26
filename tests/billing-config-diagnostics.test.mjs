@@ -152,25 +152,57 @@ describe('billing configuration report', () => {
     assert.ok(body.problems.some((p) => p.name === 'PADDLE_PRICE_PRO_ANNUAL'));
   });
 
-  test('live checkout stays closed until seller and domain approval are both approved', async () => {
-    liveEnv();
+  function mockApproval({ onboardingStatus, domains }) {
     globalThis.fetch = async (url) => {
       const href = String(url);
       if (href.includes('/checkout-domains')) {
-        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+        return new Response(JSON.stringify({ data: domains }), { status: 200 });
       }
       if (href.includes('/verifications')) {
         return new Response(JSON.stringify({
-          data: [{ verification_type: 'onboarding', status: 'pending', updated_at: '2026-12-20T02:27:23.409Z' }],
+          data: [{ verification_type: 'onboarding', status: onboardingStatus, updated_at: '2026-12-20T02:27:23.409Z' }],
         }), { status: 200 });
       }
       return new Response(JSON.stringify({ error: 'unmocked' }), { status: 404 });
     };
+  }
+
+  async function approvalBody() {
     const res = await configCheck.fetch(new Request('https://sovereignapp.pro/api/billing/config-check'));
-    const body = await res.json();
+    return res.json();
+  }
+
+  test('live checkout stays closed until seller onboarding is completed and the sales domain is approved', async () => {
+    liveEnv();
+    mockApproval({ onboardingStatus: 'pending', domains: [] });
+    const body = await approvalBody();
     assert.equal(body.checkoutReady, false);
     const approval = body.problems.find((p) => p.name === 'Paddle seller and checkout domain approval');
     assert.equal(approval?.note, 'seller onboarding or checkout domain is not approved');
+  });
+
+  test('completed onboarding does not open checkout while sovereignapp.pro is rejected', async () => {
+    liveEnv();
+    mockApproval({
+      onboardingStatus: 'completed',
+      domains: [
+        { domain: 'sovereignapp.pro', status: 'rejected' },
+        { domain: 'preview.example.vercel.app', status: 'approved' },
+      ],
+    });
+    const body = await approvalBody();
+    assert.equal(body.checkoutReady, false);
+  });
+
+  test('live checkout is ready only when onboarding is completed and sovereignapp.pro is approved', async () => {
+    liveEnv();
+    mockApproval({
+      onboardingStatus: 'completed',
+      domains: [{ domain: 'sovereignapp.pro', status: 'approved' }],
+    });
+    const body = await approvalBody();
+    assert.equal(body.checkoutReady, true);
+    assert.equal(body.problems.some((p) => p.name === 'Paddle seller and checkout domain approval'), false);
   });
 
   test('the route is registered and POST is refused', async () => {

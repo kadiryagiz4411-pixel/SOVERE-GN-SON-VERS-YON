@@ -182,7 +182,7 @@ Generate ${listingCount} personalized job recommendations as a JSON array.`;
         recommendations = JSON.parse(cleaned);
       }
     } catch {
-      console.error("Failed to parse AI response:", content.slice(0, 500));
+      console.error("Failed to parse AI response");
       recommendations = [];
     }
 
@@ -237,7 +237,7 @@ CRITICAL: Return ONLY valid JSON. No markdown.`;
           analysisReport = JSON.parse(cleanedAnalysis);
         }
       } catch {
-        console.error("Failed to parse analysis:", analysisContent.slice(0, 300));
+        console.error("Failed to parse analysis");
       }
     }
 

@@ -61,7 +61,9 @@ export default function TalentPool() {
       }
 
       let effectiveOrgId = profile.org_id ?? SUPERADMIN_ORG.id;
-      if ((profile.isSuperAdmin || hasB2BAccess) && effectiveOrgId === SUPERADMIN_ORG.id) {
+      // Only the owner sentinel may look up a real organization row. A B2B user without org_id
+      // must not load the first organization the client happens to see.
+      if (profile.isSuperAdmin && effectiveOrgId === SUPERADMIN_ORG.id) {
         const { data: firstOrg } = await supabase.from("organizations").select("id, name").limit(1).maybeSingle();
         if (firstOrg) {
           effectiveOrgId = (firstOrg as { id: string }).id;
@@ -69,6 +71,9 @@ export default function TalentPool() {
         } else {
           setOrgName(SUPERADMIN_ORG.name);
         }
+      } else if (!profile.org_id) {
+        navigate("/b2b");
+        return;
       }
       setOrgId(effectiveOrgId);
 

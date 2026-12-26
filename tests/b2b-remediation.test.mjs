@@ -533,4 +533,10 @@ describe('visible wording in the document-analysis surfaces', () => {
   test('the stored-legacy-output note is still shown for older reports', () => {
     assert.match(read('src/components/b2b/DocumentReportList.tsx') + read('src/pages/B2BDashboard.tsx'), /no longer (presented|shown)/i);
   });
+  test('the document library does not pick the first organization for a B2B user without org_id', () => {
+    const src = read('src/pages/TalentPool.tsx');
+    assert.match(src, /profile\.isSuperAdmin && effectiveOrgId === SUPERADMIN_ORG\.id/);
+    assert.match(src, /else if \(!profile\.org_id\)/);
+    assert.doesNotMatch(src, /profile\.isSuperAdmin \|\| hasB2BAccess/);
+  });
 });

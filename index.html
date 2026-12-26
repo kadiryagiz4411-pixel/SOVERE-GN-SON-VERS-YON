@@ -5,15 +5,15 @@
       (function () {
         var host = String(location.hostname || '').toLowerCase();
         // https://sovereignapp.pro is the single canonical production origin.
-        // The apex, local development and Vercel Preview hosts are served as they are;
-        // www (and any other host) is sent to the apex. vercel.json already does the
-        // www redirect on the server; this is the in-browser backstop.
-        if (
-          host === 'sovereignapp.pro' ||
-          host === 'localhost' ||
-          host === '127.0.0.1' ||
-          host.endsWith('.vercel.app')
-        ) {
+        // Preview and local hosts stay on their own origin so Sandbox is not mixed
+        // with Production. A Production *.vercel.app host is sent to the apex, path
+        // and query preserved. vercel.json does the same with a 308 for the known
+        // Production aliases; this is the backstop for a later Production deployment URL.
+        var productionDeploy = '%VITE_VERCEL_ENV%' === 'production' || '%VITE_VERCEL_TARGET_ENV%' === 'production';
+        if (host === 'sovereignapp.pro' || host === 'localhost' || host === '127.0.0.1') {
+          return;
+        }
+        if (host.endsWith('.vercel.app') && !productionDeploy) {
           return;
         }
         location.replace('https://sovereignapp.pro' + location.pathname + location.search + location.hash);

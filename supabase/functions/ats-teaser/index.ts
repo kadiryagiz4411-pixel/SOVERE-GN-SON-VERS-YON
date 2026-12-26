@@ -135,7 +135,7 @@ Rules:
       const json = raw.replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/i, "").trim();
       parsed = JSON.parse(json);
     } catch {
-      console.error("Failed to parse AI JSON:", raw);
+      console.error("Failed to parse AI JSON");
       return new Response(
         JSON.stringify({ error: "Analysis parsing failed. Please retry." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
