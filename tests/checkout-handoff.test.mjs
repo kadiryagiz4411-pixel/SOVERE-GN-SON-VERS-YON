@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
@@ -29,7 +30,10 @@ const USER_A_ACCESS_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.super-secret-supabase-jwt-alic
 const USER_B_ACCESS_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.super-secret-supabase-jwt-bob.sig';
 const HANDOFF_SECRET = 'test-handoff-signing-secret-at-least-32-bytes-long-0123456789';
 const MUTABLE_CHECKOUT_ORIGIN = 'https://pay.sovereignapp.pro';
+const MUTABLE_VERCEL_ALIAS_HOST = 'sovere-gn-son-vers-yon-kadiryagiz4411-2809s-projects.vercel.app';
+const MUTABLE_VERCEL_ALIAS_ORIGIN = `https://${MUTABLE_VERCEL_ALIAS_HOST}`;
 const IMMUTABLE_APPROVED_HOST = 'sovere-gn-son-vers-chml46895-kadiryagiz4411-2809s-projects.vercel.app';
+const IMMUTABLE_B9R_HOST = 'sovere-gn-son-vers-b9rvd8u4q-kadiryagiz4411-2809s-projects.vercel.app';
 const WEBHOOK_SECRET = 'pdl_ntfset_test_handoff_webhook_secret_0123456789abcdef';
 
 const VALID_CONSENT = {
@@ -56,6 +60,7 @@ const savedEnv = {};
 const originalFetch = globalThis.fetch;
 
 const handoffLib = await import('../server/_lib/checkoutHandoff.ts');
+const paddleClientCfg = await import('../src/lib/paddleClientConfig.ts');
 const paddleLib = await import('../server/_lib/paddle.ts');
 const { handleHandoffRequest } = await import('../server/billing/handoff.ts');
 const { handleHandoffRedeemRequest } = await import('../server/billing/handoff-redeem.ts');
@@ -888,5 +893,261 @@ describe('dedicated checkout subdomain isolation (pay.sovereignapp.pro)', () => 
       { replayStore: handoffLib.createMemoryReplayStore(), isHostApproved: async () => true },
     );
     assert.equal(redeem.status, 503);
+  });
+});
+
+describe('mutable Vercel project alias checkout host (sovere-gn-son-vers-yon-...vercel.app)', () => {
+  function runIndexRedirectGuard({ hostname, pathname, search = '', hash = '', vercelEnv = 'production', handoffOrigin = '' }) {
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const rawScript = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
+    const compiled = rawScript
+      .replaceAll('%VITE_VERCEL_ENV%', vercelEnv)
+      .replaceAll('%VITE_VERCEL_TARGET_ENV%', vercelEnv)
+      .replaceAll('%VITE_CHECKOUT_HANDOFF_ORIGIN%', handoffOrigin);
+
+    let redirectedTo = null;
+    const context = vm.createContext({
+      URL,
+      location: {
+        hostname,
+        pathname,
+        search,
+        hash,
+        replace(target) {
+          redirectedTo = target;
+        },
+      },
+    });
+    vm.runInContext(compiled, context);
+    return redirectedTo;
+  }
+
+  test('server and client accept the mutable project alias while continuing to reject immutable deployment hashes (chml46895 & b9rvd8u4q)', () => {
+    assert.equal(handoffLib.isImmutableDeploymentHost(MUTABLE_VERCEL_ALIAS_HOST), false);
+    assert.equal(handoffLib.resolveCheckoutHandoffOrigin(MUTABLE_VERCEL_ALIAS_ORIGIN).ok, true);
+    assert.equal(paddleClientCfg.isImmutableDeploymentHost(MUTABLE_VERCEL_ALIAS_HOST), false);
+    assert.deepEqual(paddleClientCfg.parseMutableCheckoutOrigin(MUTABLE_VERCEL_ALIAS_ORIGIN), {
+      origin: MUTABLE_VERCEL_ALIAS_ORIGIN,
+      hostname: MUTABLE_VERCEL_ALIAS_HOST,
+    });
+
+    for (const immutableHost of [IMMUTABLE_APPROVED_HOST, IMMUTABLE_B9R_HOST]) {
+      assert.equal(handoffLib.isImmutableDeploymentHost(immutableHost), true);
+      const resolved = handoffLib.resolveCheckoutHandoffOrigin(`https://${immutableHost}`);
+      assert.equal(resolved.ok, false);
+      assert.equal(resolved.immutableDeployment, true);
+      assert.equal(paddleClientCfg.isImmutableDeploymentHost(immutableHost), true);
+      assert.equal(paddleClientCfg.parseMutableCheckoutOrigin(`https://${immutableHost}`), null);
+    }
+  });
+
+  test('index.html inline guard and main.tsx helper allow /pay and compliance pages on the configured alias and redirect normal app routes to https://sovereignapp.pro', () => {
+    const allowedPages = ['/', '/pay', '/pricing', '/features', '/terms', '/privacy', '/refund', '/contact'];
+    for (const page of allowedPages) {
+      const redirected = runIndexRedirectGuard({
+        hostname: MUTABLE_VERCEL_ALIAS_HOST,
+        pathname: page,
+        search: page === '/pay' ? '?handoff=v1.abc.def' : '',
+        handoffOrigin: MUTABLE_VERCEL_ALIAS_ORIGIN,
+      });
+      assert.equal(redirected, null, `${page} must open directly on configured alias`);
+      assert.equal(
+        paddleClientCfg.shouldStayOnCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, page, MUTABLE_VERCEL_ALIAS_ORIGIN),
+        true,
+        `main.tsx guard must allow ${page} on configured alias`,
+      );
+    }
+
+    const appRoutes = ['/dashboard', '/auth', '/b2b', '/settings/billing', '/admin', '/cv-builder', '/proposals'];
+    for (const route of appRoutes) {
+      const redirected = runIndexRedirectGuard({
+        hostname: MUTABLE_VERCEL_ALIAS_HOST,
+        pathname: route,
+        search: '?tab=1',
+        hash: '#top',
+        handoffOrigin: MUTABLE_VERCEL_ALIAS_ORIGIN,
+      });
+      assert.equal(
+        redirected,
+        `https://sovereignapp.pro${route}?tab=1#top`,
+        `${route} must still redirect to canonical apex`,
+      );
+      assert.equal(
+        paddleClientCfg.shouldStayOnCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, route, MUTABLE_VERCEL_ALIAS_ORIGIN),
+        false,
+        `main.tsx guard must redirect ${route} to apex`,
+      );
+    }
+
+    // Without matching VITE_CHECKOUT_HANDOFF_ORIGIN, even /pay on the alias redirects to apex.
+    assert.equal(
+      runIndexRedirectGuard({
+        hostname: MUTABLE_VERCEL_ALIAS_HOST,
+        pathname: '/pay',
+        handoffOrigin: MUTABLE_CHECKOUT_ORIGIN,
+      }),
+      'https://sovereignapp.pro/pay',
+    );
+
+    // Immutable deployment hostnames are ALWAYS redirected even if misconfigured in VITE_CHECKOUT_HANDOFF_ORIGIN.
+    assert.equal(
+      runIndexRedirectGuard({
+        hostname: IMMUTABLE_B9R_HOST,
+        pathname: '/pay',
+        handoffOrigin: `https://${IMMUTABLE_B9R_HOST}`,
+      }),
+      'https://sovereignapp.pro/pay',
+    );
+    assert.equal(
+      paddleClientCfg.shouldStayOnCheckoutHost(IMMUTABLE_B9R_HOST, '/pay', `https://${IMMUTABLE_B9R_HOST}`),
+      false,
+    );
+  });
+
+  test('Paddle.js liveCheckoutHostAllowed permits the configured mutable alias and refuses unconfigured, evil, or immutable hosts', () => {
+    assert.equal(paddleClientCfg.isAllowedLiveCheckoutHost('sovereignapp.pro', ''), true);
+    assert.equal(paddleClientCfg.isAllowedLiveCheckoutHost('pay.sovereignapp.pro', ''), true);
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, MUTABLE_VERCEL_ALIAS_ORIGIN),
+      true,
+    );
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, ''),
+      false,
+    );
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, MUTABLE_CHECKOUT_ORIGIN),
+      false,
+    );
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost(IMMUTABLE_B9R_HOST, `https://${IMMUTABLE_B9R_HOST}`),
+      false,
+    );
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost('evil.example', MUTABLE_VERCEL_ALIAS_ORIGIN),
+      false,
+    );
+    assert.equal(
+      paddleClientCfg.isAllowedLiveCheckoutHost(MUTABLE_VERCEL_ALIAS_HOST, `http://${MUTABLE_VERCEL_ALIAS_HOST}`),
+      false,
+    );
+  });
+
+  test('full handoff mint, single-use redeem, Paddle approval gate, config-check and API isolation work on the mutable Vercel alias', async () => {
+    process.env.CHECKOUT_HANDOFF_ORIGIN = MUTABLE_VERCEL_ALIAS_ORIGIN;
+    const issuedAt = 1_800_000_000;
+
+    // 1. Unapproved alias MUST fail closed (503) at mint
+    const unapprovedMint = await handleHandoffRequest(
+      new Request('https://sovereignapp.pro/api/billing/handoff', {
+        method: 'POST',
+        headers: {
+          host: 'sovereignapp.pro',
+          origin: 'https://sovereignapp.pro',
+          authorization: `Bearer ${USER_A_ACCESS_TOKEN}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ planId: 'single_pass', billingCycle: 'once', consent: VALID_CONSENT }),
+      }),
+      { isHostApproved: async () => false, nowSeconds: issuedAt },
+    );
+    assert.equal(unapprovedMint.status, 503);
+
+    // 2. Approved alias mints a 120s signed handoff URL targeted strictly at the alias
+    const mintRes = await handleHandoffRequest(
+      new Request('https://sovereignapp.pro/api/billing/handoff', {
+        method: 'POST',
+        headers: {
+          host: 'sovereignapp.pro',
+          origin: 'https://sovereignapp.pro',
+          authorization: `Bearer ${USER_A_ACCESS_TOKEN}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ planId: 'single_pass', billingCycle: 'once', consent: VALID_CONSENT }),
+      }),
+      { isHostApproved: async (host) => host === MUTABLE_VERCEL_ALIAS_HOST, nowSeconds: issuedAt },
+    );
+    assert.equal(mintRes.status, 200);
+    const mintBody = await mintRes.json();
+    assert.ok(mintBody.handoffUrl.startsWith(`${MUTABLE_VERCEL_ALIAS_ORIGIN}/pay?handoff=v1.`));
+    assert.equal(mintBody.expiresInSeconds, 120);
+
+    // 3. Wrong origin on redeem is rejected (403)
+    const replayStore = handoffLib.createMemoryReplayStore();
+    const badOriginRedeem = await handleHandoffRedeemRequest(
+      new Request(`${MUTABLE_VERCEL_ALIAS_ORIGIN}/api/billing/handoff/redeem`, {
+        method: 'POST',
+        headers: {
+          host: MUTABLE_VERCEL_ALIAS_HOST,
+          origin: 'https://evil.example',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ handoffToken: mintBody.handoffToken }),
+      }),
+      { replayStore, nowSeconds: issuedAt + 5, isHostApproved: async () => true },
+    );
+    assert.equal(badOriginRedeem.status, 403);
+
+    // 4. Valid origin + approved alias redeems once and sets checkout.url to alias/pay
+    let capturedCheckoutUrl = null;
+    const redeemDeps = {
+      replayStore,
+      nowSeconds: issuedAt + 10,
+      isHostApproved: async (host) => host === MUTABLE_VERCEL_ALIAS_HOST,
+      lookupAdminUser: async () => ({ id: USER_A_ID, email: USER_A_EMAIL, emailConfirmed: true }),
+      createTransaction: async (opts) => {
+        capturedCheckoutUrl = opts.checkoutUrl;
+        return { id: 'txn_01mutablealias999999', url: `${MUTABLE_VERCEL_ALIAS_ORIGIN}/pay?_ptxn=txn_01mutablealias999999`, priceId: opts.priceId };
+      },
+    };
+    const okRedeem = await handleHandoffRedeemRequest(
+      new Request(`${MUTABLE_VERCEL_ALIAS_ORIGIN}/api/billing/handoff/redeem`, {
+        method: 'POST',
+        headers: {
+          host: MUTABLE_VERCEL_ALIAS_HOST,
+          origin: MUTABLE_VERCEL_ALIAS_ORIGIN,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ handoffToken: mintBody.handoffToken }),
+      }),
+      redeemDeps,
+    );
+    assert.equal(okRedeem.status, 200);
+    assert.equal(capturedCheckoutUrl, `${MUTABLE_VERCEL_ALIAS_ORIGIN}/pay`);
+    const okBody = await okRedeem.json();
+    assert.equal(okBody.transactionId, 'txn_01mutablealias999999');
+    assert.equal(
+      okBody.returnUrls.success,
+      'https://sovereignapp.pro/welcome?payment=success&plan=single_pass&checkout_id=txn_01mutablealias999999',
+    );
+
+    // 5. Replayed token is rejected (409)
+    const replay = await handleHandoffRedeemRequest(
+      new Request(`${MUTABLE_VERCEL_ALIAS_ORIGIN}/api/billing/handoff/redeem`, {
+        method: 'POST',
+        headers: {
+          host: MUTABLE_VERCEL_ALIAS_HOST,
+          origin: MUTABLE_VERCEL_ALIAS_ORIGIN,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ handoffToken: mintBody.handoffToken }),
+      }),
+      redeemDeps,
+    );
+    assert.equal(replay.status, 409);
+
+    // 6. General/AI/B2B/webhook/checkout API routes are blocked (403) on the alias
+    for (const [route, method] of [['/api/generate-cv', 'POST'], ['/api/billing/checkout', 'POST'], ['/api/billing/webhook', 'POST'], ['/api/batch/evaluate', 'POST']]) {
+      const blocked = await apiIndex.fetch(new Request(`${MUTABLE_VERCEL_ALIAS_ORIGIN}${route}`, {
+        method,
+        headers: { host: MUTABLE_VERCEL_ALIAS_HOST },
+      }));
+      assert.equal(blocked.status, 403, `${route} must be blocked on checkout alias`);
+    }
+    const liveness = await apiIndex.fetch(new Request(`${MUTABLE_VERCEL_ALIAS_ORIGIN}/api`, {
+      method: 'GET',
+      headers: { host: MUTABLE_VERCEL_ALIAS_HOST },
+    }));
+    assert.equal(liveness.status, 200);
   });
 });

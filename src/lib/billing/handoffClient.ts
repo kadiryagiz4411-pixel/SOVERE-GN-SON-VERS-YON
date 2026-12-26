@@ -8,6 +8,7 @@
  */
 import { initializePaddle } from '@paddle/paddle-js';
 import { paddleClientConfig } from '@/lib/paddleClient';
+import { parseMutableCheckoutOrigin } from '@/lib/paddleClientConfig';
 import type { CheckoutConsentPayload } from '@/lib/billing/startCheckout';
 
 export const CANONICAL_RETURN_ORIGIN = 'https://sovereignapp.pro';
@@ -63,17 +64,8 @@ export interface HandoffRedeemResponse {
 }
 
 export function configuredHandoffOrigin(): string {
-  const raw = String(import.meta.env.VITE_CHECKOUT_HANDOFF_ORIGIN || '').trim();
-  if (!raw) return '';
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-      return '';
-    }
-    return parsed.origin;
-  } catch {
-    return '';
-  }
+  const parsed = parseMutableCheckoutOrigin(import.meta.env.VITE_CHECKOUT_HANDOFF_ORIGIN, { allowLocalHttp: true });
+  return parsed ? parsed.origin : '';
 }
 
 export function isOnDedicatedCheckoutHost(): boolean {

@@ -336,9 +336,9 @@ describe('proposed Paddle descriptions are consistent with the product', () => {
   });
 
   test('the proposal document quotes each description verbatim with its hash and says nothing was applied', () => {
-    const doc = read('docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md');
+    const doc = read('docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md').replace(/\r\n/g, '\n');
     for (const [plan, text] of Object.entries(PROPOSED_DESCRIPTIONS)) {
-      assert.ok(doc.includes(text), `${plan} text differs from the module`);
+      assert.ok(doc.includes(text.replace(/\r\n/g, '\n')), `${plan} text differs from the module`);
       assert.ok(doc.includes(sha256(text)), `${plan} hash`);
     }
     assert.match(doc, /NOT APPLIED/);

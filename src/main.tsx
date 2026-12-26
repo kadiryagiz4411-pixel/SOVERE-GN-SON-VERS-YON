@@ -3,15 +3,20 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { APP_VERSION, VERSION_STORAGE_KEY, isPreservedKey } from "./config/version.ts";
+import { shouldStayOnCheckoutHost } from "./lib/paddleClientConfig.ts";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { resetAppState } from "./lib/resetAppState.ts";
 
-// Production *.vercel.app hosts must not stay in the address bar. Preview builds
-// keep their own host so Sandbox checkout is not sent to the live domain.
+// Production *.vercel.app hosts must not stay in the address bar, except when the
+// configured mutable checkout host is serving /pay or public compliance pages.
+// Preview builds keep their own host so Sandbox checkout is not sent to the live domain.
 if (typeof window !== 'undefined') {
   const host = window.location.hostname.toLowerCase();
   const deployEnv = String(import.meta.env.VITE_VERCEL_ENV || import.meta.env.VITE_VERCEL_TARGET_ENV || '').toLowerCase();
-  if (deployEnv === 'production' && host.endsWith('.vercel.app')) {
+  if (
+    deployEnv === 'production' && host.endsWith('.vercel.app')
+    && !shouldStayOnCheckoutHost(host, window.location.pathname, import.meta.env.VITE_CHECKOUT_HANDOFF_ORIGIN)
+  ) {
     window.location.replace('https://sovereignapp.pro' + window.location.pathname + window.location.search + window.location.hash);
   }
 }

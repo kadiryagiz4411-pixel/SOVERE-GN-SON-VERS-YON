@@ -93,14 +93,14 @@ describe('prices, credits and catalog proposal', () => {
   });
 
   test('the catalog proposal is marked unapplied, fits the length limit, and matches the site limits', () => {
-    const doc = read('docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md');
+    const doc = read('docs/compliance/PADDLE_LIVE_CATALOG_PROPOSED_UPDATES.md').replace(/\r\n/g, '\n');
     assert.match(doc, /NOT APPLIED/);
     assert.match(doc, /Revision 10/);
     assert.ok(PROPOSED_DESCRIPTIONS.enterprise.length >= 1900 && PROPOSED_DESCRIPTIONS.enterprise.length <= 1950);
     assert.doesNotMatch(doc, /Owner approval of the exact text above: \*\*given\*\*/);
     for (const text of Object.values(PROPOSED_DESCRIPTIONS)) {
       assert.ok(text.length <= 2048);
-      assert.ok(doc.includes(text));
+      assert.ok(doc.includes(text.replace(/\r\n/g, '\n')));
     }
     assert.match(PROPOSED_DESCRIPTIONS.elite, /compare the postings with your profile/);
     assert.doesNotMatch(PROPOSED_DESCRIPTIONS.elite, /rank the postings/);

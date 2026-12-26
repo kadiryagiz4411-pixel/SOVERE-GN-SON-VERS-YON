@@ -3,7 +3,6 @@
   "cleanUrls": true,
   "redirects": [
     { "source": "/(.*)", "has": [{ "type": "host", "value": "www.sovereignapp.pro" }], "destination": "https://sovereignapp.pro/$1", "permanent": true },
-    { "source": "/(.*)", "has": [{ "type": "host", "value": "sovere-gn-son-vers-yon-kadiryagiz4411-2809s-projects.vercel.app" }], "destination": "https://sovereignapp.pro/$1", "permanent": true },
     { "source": "/(.*)", "has": [{ "type": "host", "value": "sovere-gn-son-vers-yon-git-main-kadiryagiz4411-2809s-projects.vercel.app" }], "destination": "https://sovereignapp.pro/$1", "permanent": true },
     { "source": "/(.*)", "has": [{ "type": "host", "value": "sovere-gn-son-vers-chml46895-kadiryagiz4411-2809s-projects.vercel.app" }], "destination": "https://sovereignapp.pro/$1", "permanent": true },
     { "source": "/checkout", "destination": "/pricing", "permanent": true },

@@ -31,15 +31,19 @@ function walk(dir, out = []) {
 
 describe('www redirects to the apex', () => {
   const cfg = JSON.parse(read('vercel.json'));
-  test('vercel.json permanently redirects www and Production Vercel hosts to the apex, path kept', () => {
+  test('vercel.json permanently redirects www and retired Production Vercel hosts to the apex while leaving the mutable checkout alias directly reachable', () => {
     const rules = cfg.redirects.filter((r) => r.has?.some((h) => h.type === 'host'));
     const hosts = rules.map((rule) => rule.has[0].value);
     assert.deepEqual(hosts, [
       'www.sovereignapp.pro',
-      'sovere-gn-son-vers-yon-kadiryagiz4411-2809s-projects.vercel.app',
       'sovere-gn-son-vers-yon-git-main-kadiryagiz4411-2809s-projects.vercel.app',
       'sovere-gn-son-vers-chml46895-kadiryagiz4411-2809s-projects.vercel.app',
     ]);
+    assert.equal(
+      hosts.includes('sovere-gn-son-vers-yon-kadiryagiz4411-2809s-projects.vercel.app'),
+      false,
+      'stable project alias must stay reachable without a 308 redirect so Paddle checkout and compliance pages can be served on it',
+    );
     for (const rule of rules) {
       assert.equal(rule.destination, `${CANONICAL}/$1`);
       assert.equal(rule.source, '/(.*)');

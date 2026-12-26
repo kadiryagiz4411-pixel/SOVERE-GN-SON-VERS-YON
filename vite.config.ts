@@ -28,6 +28,33 @@ function deploymentEnvValue(name: "VERCEL_ENV" | "VERCEL_TARGET_ENV") {
   return String(process.env[`VITE_${name}`] || process.env[name] || "");
 }
 
+const IMMUTABLE_DEPLOYMENT_HOST_RE = /-[a-z0-9]{9}-[a-z0-9-]+-projects\.[a-z0-9.-]+$/i;
+
+function checkoutHandoffOriginValue(mode: string) {
+  const fileEnv = loadEnv(mode, process.cwd(), "");
+  const raw = String(process.env.VITE_CHECKOUT_HANDOFF_ORIGIN || fileEnv.VITE_CHECKOUT_HANDOFF_ORIGIN || "").trim();
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol !== "https:"
+      || parsed.username
+      || parsed.password
+      || parsed.pathname !== "/"
+      || parsed.search
+      || parsed.hash
+      || !host
+      || IMMUTABLE_DEPLOYMENT_HOST_RE.test(host)
+    ) {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
 export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
   base: "/",
   server: {
@@ -57,7 +84,8 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
       transformIndexHtml(html: string) {
         return html
           .replaceAll("%VITE_VERCEL_ENV%", deploymentEnvValue("VERCEL_ENV"))
-          .replaceAll("%VITE_VERCEL_TARGET_ENV%", deploymentEnvValue("VERCEL_TARGET_ENV"));
+          .replaceAll("%VITE_VERCEL_TARGET_ENV%", deploymentEnvValue("VERCEL_TARGET_ENV"))
+          .replaceAll("%VITE_CHECKOUT_HANDOFF_ORIGIN%", checkoutHandoffOriginValue(mode));
       },
     },
     {

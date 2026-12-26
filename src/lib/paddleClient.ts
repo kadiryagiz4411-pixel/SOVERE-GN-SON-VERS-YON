@@ -5,7 +5,7 @@
  * id returns false so callers can use the hosted URL or the pricing fallback.
  */
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
-import { resolvePaddleClientConfig, type PaddleClientConfig } from './paddleClientConfig';
+import { isAllowedLiveCheckoutHost, resolvePaddleClientConfig, type PaddleClientConfig } from './paddleClientConfig';
 
 let paddlePromise: Promise<Paddle | undefined> | null = null;
 let checkoutLoaded = false;
@@ -108,7 +108,10 @@ function liveCheckoutHostAllowed(): boolean {
   if (!config.ok || config.env !== 'production') return true;
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
-  return host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro' || host === 'pay.sovereignapp.pro';
+  if (host === 'sovereignapp.pro' || host === 'www.sovereignapp.pro' || host === 'pay.sovereignapp.pro') {
+    return true;
+  }
+  return isAllowedLiveCheckoutHost(host, import.meta.env.VITE_CHECKOUT_HANDOFF_ORIGIN);
 }
 
 export async function openPaddleCheckout(opts: { transactionId?: string | null; email?: string | null }): Promise<boolean> {

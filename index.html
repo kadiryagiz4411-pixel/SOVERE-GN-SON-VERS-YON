@@ -7,13 +7,26 @@
         // https://sovereignapp.pro is the single canonical production origin.
         // Preview and local hosts stay on their own origin so Sandbox is not mixed
         // with Production. A Production *.vercel.app host is sent to the apex, path
-        // and query preserved. vercel.json does the same with a 308 for the known
-        // Production aliases; this is the backstop for a later Production deployment URL.
+        // and query preserved, unless it is the configured mutable checkout host on
+        // /pay or a public compliance route. vercel.json does the same with a 308
+        // for retired Production aliases; this is the backstop for later URLs.
         var productionDeploy = '%VITE_VERCEL_ENV%' === 'production' || '%VITE_VERCEL_TARGET_ENV%' === 'production';
         if (host === 'sovereignapp.pro' || host === 'localhost' || host === '127.0.0.1') {
           return;
         }
-        if (host === 'pay.sovereignapp.pro') {
+        var configuredCheckoutHost = '';
+        try {
+          var rawCheckoutOrigin = '%VITE_CHECKOUT_HANDOFF_ORIGIN%';
+          if (rawCheckoutOrigin && rawCheckoutOrigin.indexOf('%') === -1) {
+            var parsedCheckoutOrigin = new URL(rawCheckoutOrigin);
+            var h = String(parsedCheckoutOrigin.hostname || '').toLowerCase();
+            var isImmutable = /-[a-z0-9]{9}-[a-z0-9-]+-projects\.[a-z0-9.-]+$/i.test(h);
+            if (parsedCheckoutOrigin.protocol === 'https:' && !parsedCheckoutOrigin.username && !parsedCheckoutOrigin.password && parsedCheckoutOrigin.pathname === '/' && !parsedCheckoutOrigin.search && !parsedCheckoutOrigin.hash && h && !isImmutable) {
+              configuredCheckoutHost = h;
+            }
+          }
+        } catch (e) {}
+        if (host === 'pay.sovereignapp.pro' || (configuredCheckoutHost && host === configuredCheckoutHost)) {
           var p = (location.pathname || '/').replace(/\/+$/, '') || '/';
           var payAllowed = p === '/pay' || p === '/' || p === '/pricing' || p === '/features' || p === '/terms' || p === '/privacy' || p === '/refund' || p === '/contact';
           if (payAllowed) return;
