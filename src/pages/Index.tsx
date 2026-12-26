@@ -38,20 +38,6 @@ const Index = () => {
       return;
     }
 
-    // Redirect paid-traffic ads to the signup page with UTM params preserved.
-    const hasAdParams =
-      searchParams.get('utm_source') ||
-      searchParams.get('gclid') ||
-      searchParams.get('fbclid') ||
-      searchParams.get('utm_campaign');
-    if (hasAdParams) {
-      const params = new URLSearchParams();
-      params.set('mode', 'signup');
-      searchParams.forEach((v, k) => params.set(k, v));
-      navigate(`/auth?${params.toString()}`, { replace: true });
-      return;
-    }
-
     // Redirect authenticated users to their dashboard once session is ready.
     if (sessionReady && user) {
       navigate('/dashboard', { replace: true });

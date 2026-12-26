@@ -15,6 +15,7 @@ import { OWNER_EMAIL, OWNER_PRIVILEGES } from '@/lib/superadmin';
 import { resolveDisplayTier } from '@/lib/displayTier';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
 import { ADMIN_PROFILE_COLUMNS } from '@/lib/profileQuery';
+import { AdminReviewModeration } from '@/components/admin/AdminReviewModeration';
 
 // ─── System Health Types ──────────────────────────────────────────────────────
 type HealthStatus = 'checking' | 'ok' | 'warn' | 'error';
@@ -671,6 +672,8 @@ const Admin = () => {
             )}
           </CardContent>
         </Card>
+
+        <AdminReviewModeration />
       </div>
     </div>
   );

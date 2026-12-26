@@ -36,6 +36,7 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
 
   const handleScore = () => {
     if (!canScore) return;
+    void trackGrowthEvent('first_job_analysis_started', { source: variant });
     const next = evaluateFitScore(job, proposal);
     setResult(next);
     trackEvent('fit_score_checked', { value: next.score, source: variant });

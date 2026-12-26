@@ -16,7 +16,8 @@ import { TierBadge } from '@/components/ui/TierBadge';
 import { saveProposal, getRecentProposals } from '@/lib/proposals';
 import { getDailyLimit, isPaidPlan, isProPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
 import { COST_PER_ACTION, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
-import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolvePlanStatus, type ProfileLoadState } from '@/lib/dashboardEntitlements';
+import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolvePlanStatus, resolveSinglePassCount, resolveSpendableCredits, type ProfileLoadState } from '@/lib/dashboardEntitlements';
+import { trackGrowthEvent } from '@/lib/growth/client';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { paidOperationError } from '@/lib/paidOperations';
 import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
@@ -116,6 +117,7 @@ type Profile = {
   free_proposals_left?: number | null;
   free_cvs_left?: number | null;
   credits_remaining?: number | null;
+  single_pass_credits?: number | null;
   /** True when this object is the in-memory stand-in used after a failed profile read. Its numbers are NOT real. */
   _fallback?: boolean;
 };
@@ -278,7 +280,9 @@ const Dashboard = () => {
     subscriptionTier: currentPlan,
     subscriptionStatus,
     b2bSubscriptionStatus,
-    remainingCredits: profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0),
+    remainingCredits: profile
+      ? resolveSpendableCredits(resolveRemainingCredits(profile), profile as unknown as Record<string, unknown>)
+      : (remainingCredits ?? 0),
     isTrialActive,
     trialEndsAt,
     user: sessionUser,
@@ -946,7 +950,9 @@ const Dashboard = () => {
     const freeProposals = isGuest ? 0 : freeAllowanceRemaining(profile, 'proposal');
     const usingFreeProposal = !isGuest && !isUnlimited && freeProposals > 0;
     const usingGuestProposal = isGuest && guestCanAct('proposal');
-    const effectiveBalance = profile ? resolveRemainingCredits(profile) : (remainingCredits ?? 0);
+    const effectiveBalance = profile
+      ? resolveSpendableCredits(resolveRemainingCredits(profile), profile as unknown as Record<string, unknown>)
+      : (remainingCredits ?? 0);
     if (!usingFreeProposal && !usingGuestProposal) {
       const blocked = generationPaywall();
       if (blocked.kind !== 'none') {
@@ -962,6 +968,7 @@ const Dashboard = () => {
     // No client-side "daily proposal cap" here: the server never enforced one, and a made-up cap blocked paying users.
     // The real limits are the free allowance and the credit balance, checked above and again by the server.
 
+    void trackGrowthEvent('proposal_improvement_started', { mode: userSegment || 'freelancer' });
     setIsGenerating(true);
     setGenerateError(null);
     setProposalVariants(null);
@@ -1313,7 +1320,12 @@ const Dashboard = () => {
   const isFreelancer = userSegment === 'freelancer';
   // One source for every number on this screen: the profile row read from the database (or the owner marker).
   // The owner is the only account shown as unlimited; nobody else gets "unlimited" from a plan, trial or stored key.
-  const profileCredits = profile && !profile._fallback ? resolveRemainingCredits(profile) : null;
+  const singlePassCount = profile && !profile._fallback
+    ? resolveSinglePassCount(profile as unknown as Record<string, unknown>)
+    : 0;
+  const profileCredits = profile && !profile._fallback
+    ? resolveSpendableCredits(resolveRemainingCredits(profile), profile as unknown as Record<string, unknown>)
+    : null;
   const creditMeter = resolveCreditMeter({
     state: profileState,
     isOwner: isSuperAdmin,
@@ -1352,7 +1364,8 @@ const Dashboard = () => {
   const guestProposalAvailable = !sessionUser && !user && guestCanAct('proposal');
   const guestCvAvailable = !sessionUser && !user && guestCanAct('cv');
   const guestAllowanceAvailable = guestProposalAvailable || guestCvAvailable;
-  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits || guestAllowanceAvailable
+  const hasFreeAccountAllowance = Boolean(freeAllowances && (freeAllowances.proposals + freeAllowances.cvs) > 0);
+  const creditAlert = creditMeter.kind !== 'limited' || bypassesCredits || guestAllowanceAvailable || (creditMeter.level === 'empty' && hasFreeAccountAllowance)
     ? null
     : creditMeter.level === 'empty'
       ? { title: dashboardUiText.creditEmptyTitle, description: dashboardUiText.creditEmptyDesc, className: 'border-destructive/30 bg-destructive/10' }
@@ -1482,12 +1495,15 @@ const Dashboard = () => {
                       </>
                     ) : (
                       <>
-                        <p className={`mt-2 text-2xl font-semibold tabular-nums ${creditMeter.level === 'empty' ? 'text-destructive' : 'text-foreground'}`}>
+                        <p className={`mt-2 text-2xl font-semibold tabular-nums ${creditMeter.level === 'empty' && !hasFreeAccountAllowance ? 'text-destructive' : 'text-foreground'}`}>
                           {creditMeter.balance.toLocaleString()}
                         </p>
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          {dashboardUiText.actionsLeft(creditMeter.actionsLeft, COST_PER_ACTION)}
+                          {creditMeter.level === 'empty' && hasFreeAccountAllowance
+                            ? tt('Free allowance ready to use', 'Ücretsiz kullanım hakkınız hazır')
+                            : dashboardUiText.actionsLeft(creditMeter.actionsLeft, COST_PER_ACTION)}
                           {creditMeter.limit ? ` · ${dashboardUiText.ofLimit(creditMeter.limit)}` : ''}
+                          {singlePassCount > 0 ? ` · ${singlePassCount} Single Pass` : ''}
                         </p>
                         {creditMeter.percent !== null && (
                           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -1535,8 +1551,12 @@ const Dashboard = () => {
                       {dashboardUiText.startGenerating}
                     </Button>
                   </a>
+                  <Button variant="outline" size="lg" onClick={() => setShowCVOptimizer(true)}>
+                    <Wand2 className="w-4 h-4 mr-2" />
+                    {tt('Optimize CV', 'CV Optimize Et')}
+                  </Button>
                   <Link to="/pricing">
-                    <Button variant="outline" size="lg">
+                    <Button variant="ghost" size="lg">
                       <Zap className="w-4 h-4 mr-2" />
                       {dashboardUiText.buyCredits}
                     </Button>

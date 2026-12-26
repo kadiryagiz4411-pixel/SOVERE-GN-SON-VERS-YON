@@ -9,6 +9,7 @@ import {
   Loader2, CheckCircle, Brain, Zap, LineChart,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { trackGrowthEvent } from '@/lib/growth/client';
 
 interface Answer {
   questionId: string;
@@ -313,7 +314,7 @@ const Onboarding = () => {
     if (currentStep > 0) setCurrentStep(prev => prev - 1);
   };
 
-  const handleFinish = async () => {
+  const handleFinish = async (skipped = false) => {
     setIsSaving(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -382,8 +383,13 @@ const Onboarding = () => {
 
       // 3) Trigger async DB re-fetch so the context stays in sync long-term.
       window.dispatchEvent(new Event('sovereign:profile-updated'));
+      void trackGrowthEvent('onboarding_completed', { skipped });
 
-      toast.success(language === 'tr' ? 'Profil oluşturuldu! 🎉' : 'Profile created! 🎉');
+      toast.success(
+        skipped
+          ? (language === 'tr' ? 'Çalışma alanınız hazır!' : 'Your workspace is ready!')
+          : (language === 'tr' ? 'Profil oluşturuldu! 🎉' : 'Profile created! 🎉'),
+      );
 
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -414,9 +420,19 @@ const Onboarding = () => {
             </div>
             <span className="text-sm font-semibold tracking-tight">Sovereign</span>
           </div>
-          <p className="font-mono text-[11px] tracking-[0.18em] text-amber-400">
-            SYS.ONBOARD // STEP {stepCode} OF {totalCode}
-          </p>
+          <div className="flex items-center gap-4">
+            <p className="font-mono text-[11px] tracking-[0.18em] text-amber-400">
+              SYS.ONBOARD // STEP {stepCode} OF {totalCode}
+            </p>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => void handleFinish(true)}
+              className="text-xs font-medium text-zinc-400 underline-offset-4 hover:text-zinc-100 hover:underline disabled:opacity-50"
+            >
+              {l.skip}
+            </button>
+          </div>
         </div>
         <div className="h-px bg-zinc-800">
           <div
@@ -502,7 +518,7 @@ const Onboarding = () => {
               <Button
                 variant="gold"
                 className="h-11 flex-1 rounded-lg text-sm"
-                onClick={handleFinish}
+                onClick={() => void handleFinish(false)}
                 disabled={isSaving}
               >
                 {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-4 w-4" />}

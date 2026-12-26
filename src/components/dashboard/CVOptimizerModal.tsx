@@ -17,7 +17,8 @@ import { useSession } from '@/contexts/SessionContext';
 import { OWNER_EMAIL } from '@/lib/superadmin';
 import { PaidOperationError, runPaidCv } from '@/lib/paidOperations';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { exportCVAsPDF } from '@/lib/cvExport';
+import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
+import { trackGrowthEvent } from '@/lib/growth/client';
 import { authorizePremiumDownload } from '@/lib/downloads';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
 import { CVDiffViewer } from '@/components/dashboard/CVDiffViewer';
@@ -278,6 +279,8 @@ export const CVOptimizerModal = ({
       setShowCreditsModal(true);
       return;
     }
+
+    void trackGrowthEvent('cv_optimization_started', { source: 'dashboard_modal' });
     if (!cvText.trim()) return;
     setIsOptimizing(true);
     setOptimizeError(null);
@@ -334,7 +337,7 @@ export const CVOptimizerModal = ({
       const msg = failure?.message || (err instanceof Error ? err.message : '') || 'CV Optimization failed. Unexpected error.';
       console.error('[SOVEREIGN_ERR] CVOptimizerModal handleUnlockFull:', msg, err);
       const displayMsg = failure?.code === 'credits'
-        ? `${msg} Add a BYOK key in Profile Settings, or review plans. Card payments stay unavailable until payment-provider approval is complete.`
+        ? `${msg} Add a BYOK key in Profile Settings or choose a plan on the Pricing page.`
         : msg;
       setOptimizeError(displayMsg);
       toast.error(`CV Optimization Failed: ${displayMsg}`);
@@ -364,6 +367,16 @@ export const CVOptimizerModal = ({
       await exportCVAsPDF(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: grant.watermarkFree, type: 'cv' });
     } catch {
       toast.error('PDF download failed. Please try again.');
+      return;
+    }
+  };
+
+  const handleDownloadDOCX = async () => {
+    const grant = await authorizePremiumDownload();
+    try {
+      await exportCVAsDOCX(optimizedCV, `optimized-cv-${new Date().toISOString().slice(0, 10)}`, { isPaid: grant.watermarkFree, type: 'cv' });
+    } catch {
+      toast.error('DOCX download failed. Please try again.');
       return;
     }
   };
@@ -639,8 +652,9 @@ export const CVOptimizerModal = ({
               <CVDocumentView text={optimizedCV} title="Optimized CV" maxHeightClass="max-h-[300px]" />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="gold" className="flex-1" onClick={handleDownloadPDF}><Download className="w-4 h-4 mr-2" />{txt.downloadPDF}</Button>
+              <Button variant="outline" className="flex-1" onClick={handleDownloadDOCX}><Download className="w-4 h-4 mr-2" />DOCX</Button>
               <Button variant="outline" className="flex-1" onClick={handleDownloadTxt}><FileText className="w-4 h-4 mr-2" />{txt.downloadTxt}</Button>
             </div>
 

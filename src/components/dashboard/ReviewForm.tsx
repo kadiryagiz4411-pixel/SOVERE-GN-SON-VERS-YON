@@ -1,23 +1,29 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Star, Send, Loader2, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Star, Send, Loader2, Clock, ChevronDown, ChevronUp, ShieldCheck, LifeBuoy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { supabase } from '@/integrations/supabase/client';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { assessReviewSubmission, REVIEW_MODERATION_POLICY_SUMMARY } from '@/lib/reviews/moderation';
 
 const reviewSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters').max(100),
-  role: z.string().max(100).optional(),
-  company: z.string().max(100).optional(),
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
+  role: z.string().trim().max(100).optional(),
+  company: z.string().trim().max(100).optional(),
   rating: z.number().min(1).max(5),
-  content: z.string().min(10, 'Review must be at least 10 characters').max(1000),
+  content: z.string().trim().min(10, 'Review must be at least 10 characters').max(1000),
+  publicConsent: z.boolean().refine((v) => v === true, {
+    message: 'Please confirm that you consent to publishing this review on Sovereign’s public Reviews page.',
+  }),
 });
 
 type ReviewFormData = z.infer<typeof reviewSchema>;
@@ -38,7 +44,8 @@ interface ReviewFormProps {
 }
 
 export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isTr = language === 'tr';
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingReview, setExistingReview] = useState<ExistingReview | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -52,10 +59,10 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
       company: '',
       rating: 5,
       content: '',
+      publicConsent: false,
     },
   });
 
-  // Check for existing review
   useEffect(() => {
     const fetchExistingReview = async () => {
       const { data } = await supabase
@@ -72,19 +79,35 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
           company: data.company || '',
           rating: data.rating,
           content: data.content,
+          publicConsent: true,
         });
       }
     };
 
-    fetchExistingReview();
+    void fetchExistingReview();
   }, [userId, form]);
 
   const onSubmit = async (data: ReviewFormData) => {
+    // Fair policy check: legitimate 1-5 star criticism is always accepted;
+    // only concrete violations (PII exposure, spam links, threats, gibberish) are blocked with guidance.
+    const assessment = assessReviewSubmission({
+      rating: data.rating,
+      content: data.content,
+      name: data.name,
+    });
+    if (assessment.requiresHold) {
+      toast.error(
+        isTr
+          ? `Yorum güvenlik kontrolünden geçemedi (${assessment.flags.join(', ')}). Lütfen kişisel iletişim bilgisi veya spam bağlantı eklemeden deneyin.`
+          : `Please edit before submitting (${assessment.flags.join(', ')}). Remove personal contact details, spam links, or abusive language — honest criticism is always welcome.`,
+      );
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       if (existingReview) {
-        // Update existing review
         const { error } = await supabase
           .from('reviews')
           .update({
@@ -93,21 +116,24 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
             company: data.company || null,
             rating: data.rating,
             content: data.content,
-            is_approved: false, // Reset approval when updated
+            is_approved: false,
           })
           .eq('id', existingReview.id);
 
         if (error) throw error;
-        
+
         setExistingReview({
           ...existingReview,
-          ...data,
+          name: data.name,
+          role: data.role || null,
+          company: data.company || null,
+          rating: data.rating,
+          content: data.content,
           is_approved: false,
         });
-        
-        toast.success(t.reviewForm?.updated || 'Review updated successfully!');
+
+        toast.success(t.reviewForm?.updated || 'Review updated and queued for policy review.');
       } else {
-        // Create new review
         const { data: newReview, error } = await supabase
           .from('reviews')
           .insert({
@@ -123,13 +149,13 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
           .single();
 
         if (error) throw error;
-        
+
         setExistingReview(newReview);
-        toast.success(t.reviewForm?.success || 'Review submitted successfully!');
+        toast.success(t.reviewForm?.success || 'Review submitted and queued for policy review.');
       }
-      
+
       setIsExpanded(false);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Review submission error:', error);
       toast.error(t.reviewForm?.error || 'Failed to submit review');
     } finally {
@@ -141,8 +167,8 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
-      {/* Header - Always visible */}
       <button
+        type="button"
         onClick={() => setIsExpanded(!isExpanded)}
         className="w-full p-4 flex items-center justify-between hover:bg-muted/50 transition-colors"
       >
@@ -157,12 +183,17 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
             {existingReview && !existingReview.is_approved && (
               <p className="text-xs text-amber-500 flex items-center gap-1">
                 <Clock className="w-3 h-3" />
-                {t.reviewForm?.pending || 'Your review is pending approval'}
+                {t.reviewForm?.pending || 'Queued for spam & safety review'}
               </p>
             )}
             {existingReview && existingReview.is_approved && (
               <p className="text-xs text-green-500">
                 {t.reviewForm?.approved || 'Your review is live!'}
+              </p>
+            )}
+            {!existingReview && (
+              <p className="text-xs text-muted-foreground">
+                {isTr ? 'Her puan (1–5 yıldız) dürüstçe değerlendirilir' : 'Honest feedback (1–5 stars) is always welcome'}
               </p>
             )}
           </div>
@@ -174,12 +205,25 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
         )}
       </button>
 
-      {/* Form - Collapsible */}
       {isExpanded && (
-        <div className="p-4 pt-0 border-t border-border">
+        <div className="p-4 pt-3 border-t border-border space-y-4">
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p>{REVIEW_MODERATION_POLICY_SUMMARY}</p>
+              <p>
+                {isTr ? 'Özel destek veya fatura sorunu için ' : 'For private feedback, billing, or support issues, '}
+                <Link to="/contact" className="text-primary underline hover:opacity-80 inline-flex items-center gap-1">
+                  <LifeBuoy className="w-3 h-3" />
+                  {isTr ? 'Destek ile iletişime geçin' : 'contact support directly'}
+                </Link>
+                .
+              </p>
+            </div>
+          </div>
+
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              {/* Star Rating */}
               <FormField
                 control={form.control}
                 name="rating"
@@ -192,6 +236,7 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                           <button
                             key={star}
                             type="button"
+                            aria-label={`${star} star${star > 1 ? 's' : ''}`}
                             onClick={() => field.onChange(star)}
                             onMouseEnter={() => setHoveredStar(star)}
                             onMouseLeave={() => setHoveredStar(0)}
@@ -202,7 +247,7 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                                 'w-6 h-6 transition-colors',
                                 (hoveredStar || currentRating) >= star
                                   ? 'fill-amber-400 text-amber-400'
-                                  : 'text-muted-foreground'
+                                  : 'text-muted-foreground',
                               )}
                             />
                           </button>
@@ -214,7 +259,6 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                 )}
               />
 
-              {/* Name */}
               <FormField
                 control={form.control}
                 name="name"
@@ -222,15 +266,14 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                   <FormItem>
                     <FormLabel>{t.reviewForm?.name || 'Your Name'}</FormLabel>
                     <FormControl>
-                      <Input placeholder="John Doe" {...field} />
+                      <Input placeholder="Alex M." {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              {/* Role & Company */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
                   name="role"
@@ -249,9 +292,9 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                   name="company"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{t.reviewForm?.company || 'Company'}</FormLabel>
+                      <FormLabel>{t.reviewForm?.company || 'Company (optional)'}</FormLabel>
                       <FormControl>
-                        <Input placeholder="Acme Inc." {...field} />
+                        <Input placeholder="Independent" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -259,7 +302,6 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                 />
               </div>
 
-              {/* Content */}
               <FormField
                 control={form.control}
                 name="content"
@@ -268,7 +310,7 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                     <FormLabel>{t.reviewForm?.content || 'Your Review'}</FormLabel>
                     <FormControl>
                       <Textarea
-                        placeholder={t.reviewForm?.contentPlaceholder || 'Share your experience with Sovereign...'}
+                        placeholder={t.reviewForm?.contentPlaceholder || 'Share what worked well and what could be improved...'}
                         className="min-h-[100px] resize-none"
                         {...field}
                       />
@@ -278,13 +320,30 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                 )}
               />
 
-              {/* Submit */}
-              <Button
-                type="submit"
-                variant="gold"
-                className="w-full"
-                disabled={isSubmitting}
-              >
+              <FormField
+                control={form.control}
+                name="publicConsent"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-start space-x-2.5 space-y-0 rounded-lg border border-border/70 p-3">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={(checked) => field.onChange(checked === true)}
+                      />
+                    </FormControl>
+                    <div className="space-y-1 leading-none">
+                      <FormLabel className="text-xs font-normal text-muted-foreground cursor-pointer">
+                        {isTr
+                          ? 'Bu yorumun ve görünen adımın Sovereign’ın herkese açık Yorumlar sayfasında yayınlanmasına izin veriyorum.'
+                          : 'I consent to publishing this review and display name on Sovereign’s public Reviews page.'}
+                      </FormLabel>
+                      <FormMessage />
+                    </div>
+                  </FormItem>
+                )}
+              />
+
+              <Button type="submit" variant="gold" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -293,10 +352,9 @@ export const ReviewForm = ({ userId, userName }: ReviewFormProps) => {
                 ) : (
                   <>
                     <Send className="w-4 h-4 mr-2" />
-                    {existingReview 
+                    {existingReview
                       ? (t.reviewForm?.update || 'Update Review')
-                      : (t.reviewForm?.submit || 'Submit Review')
-                    }
+                      : (t.reviewForm?.submit || 'Submit Public Review')}
                   </>
                 )}
               </Button>

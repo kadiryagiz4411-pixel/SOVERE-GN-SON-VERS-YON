@@ -467,8 +467,13 @@ async function handleAdminMetrics(req: Request): Promise<Response> {
   }
   const counts = counted.counts;
   const landing = counts.landing_viewed || 0;
+  const pricingViews = counts.pricing_viewed || 0;
   const registered = counts.registration_completed || 0;
+  const onboarded = counts.onboarding_completed || 0;
+  const analysesStarted = counts.first_job_analysis_started || 0;
   const activated = counts.first_analysis_completed || 0;
+  const proposalStarts = counts.proposal_improvement_started || 0;
+  const cvOptStarts = counts.cv_optimization_started || 0;
   const checkoutStarted = counts.checkout_initiated || 0;
   const pilots = await listPilots();
   const notes = [
@@ -485,15 +490,21 @@ async function handleAdminMetrics(req: Request): Promise<Response> {
     notes,
     metrics: {
       consentedLandingViews: landing,
+      pricingViews,
       registrations: registered,
       registrationRateFromConsentedLandings: conversionRate(registered, landing),
+      onboardingCompletions: onboarded,
+      firstJobAnalysesStarted: analysesStarted,
       firstAnalysisCompletions: activated,
       activationRateFromRegistrations: conversionRate(activated, registered),
+      proposalImprovementsStarted: proposalStarts,
+      cvOptimizationsStarted: cvOptStarts,
       checkoutInitiations: checkoutStarted,
       checkoutInitiationRateFromRegistrations: conversionRate(checkoutStarted, registered),
       verifiedPaidConversions: null,
       monthlyRecurringRevenue: null,
       cancellations: counts.subscription_cancelled || 0,
+      returningUsers: counts.user_returned || 0,
       inviteRegistrations: counts.invite_registration_completed || 0,
       sharedReportViews: counts.shared_report_viewed || 0,
       pilotRequests: pilots.length,

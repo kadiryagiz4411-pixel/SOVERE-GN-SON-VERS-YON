@@ -47,6 +47,8 @@ import {
 } from '@/lib/guestMode';
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { paywallFromSession, type PaywallKind } from '@/lib/paywall';
+import { resolveSinglePassCount, resolveSpendableCredits } from '@/lib/dashboardEntitlements';
+import { trackGrowthEvent } from '@/lib/growth/client';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
 
 /** Languages the CV generation route actually honors (`server/_lib/outputLanguage.ts`). Other codes fall back to English. */
@@ -76,6 +78,7 @@ const CVBuilder = () => {
   const [plan, setPlan] = useState('free');
   const [creditsBalance, setCreditsBalance] = useState(0);
   const [freeCvsLeft, setFreeCvsLeft] = useState(0);
+  const [singlePassCredits, setSinglePassCredits] = useState(0);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
@@ -111,6 +114,7 @@ const CVBuilder = () => {
   const [uploadedText, setUploadedText] = useState('');
 
   const isPro = appSession.displayTier.isPaid || isPaidPlan(plan);
+  const canOptimizeCv = isPro || freeCvsLeft > 0 || singlePassCredits > 0 || !user;
   const isElite =
     appSession.displayTier.id === 'elite' ||
     appSession.displayTier.id === 'tier_3' ||
@@ -151,8 +155,14 @@ const CVBuilder = () => {
           if (new Date() > new Date(profile.subscription_expires_at)) userPlan = 'free';
         }
         setPlan(userPlan);
-        setCreditsBalance(resolveRemainingCredits(profile as any));
-        setFreeCvsLeft(freeAllowanceRemaining(profile as { free_cvs_left?: unknown } | null, 'cv'));
+        const passes = resolveSinglePassCount(profile as unknown as Record<string, unknown>);
+        setSinglePassCredits(passes);
+        setCreditsBalance(resolveSpendableCredits(resolveRemainingCredits(profile as any), profile as unknown as Record<string, unknown>));
+        const freeCvs = freeAllowanceRemaining(profile as { free_cvs_left?: unknown } | null, 'cv');
+        setFreeCvsLeft(freeCvs);
+        if (!appSession.displayTier.isPaid && !isPaidPlan(userPlan) && freeCvs < 1 && passes < 1) {
+          setActiveTab('form');
+        }
         if (profile?.full_name) setFullName(profile.full_name);
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'CVBuilder init failed', err);
@@ -265,6 +275,7 @@ const CVBuilder = () => {
       existingCvText = uploadedText;
     }
 
+    void trackGrowthEvent('cv_optimization_started', { mode });
     setGenerating(true);
     setGeneratedCV('');
     setGenerateError(null);
@@ -290,7 +301,7 @@ const CVBuilder = () => {
         mode,
         targetRole,
         targetCompany,
-        jobDescription: isPro ? jobDescription : '',
+        jobDescription: canOptimizeCv ? jobDescription : '',
         outputLanguage,
         existingCvText,
         formData: activeTab === 'form' ? formData : undefined,
@@ -560,8 +571,8 @@ const CVBuilder = () => {
             </div>
           </div>
 
-          {/* Job Description (Pro+) */}
-          {isPro && (
+          {/* Job Description (Available for paid plans, Single Pass, and free first CV) */}
+          {canOptimizeCv && (
             <div className="mb-6">
               <label className="text-sm font-medium text-foreground mb-1.5 block">
                 {cv.jobDescription || 'Job Description'} <span className="text-muted-foreground">({cv.jobDescHint || 'for tailored optimization'})</span>
@@ -616,9 +627,9 @@ const CVBuilder = () => {
             </Select>
             {!isPro && (
               <p className="text-xs text-slate-500 mt-1.5">
-                Non-English CV generation requires{' '}
-                <span className="text-violet-400 font-medium">Pro ({monthlyPriceLabel('pro')})</span> or higher.{' '}
-                <Link to="/settings/billing" className="underline hover:text-violet-300">Upgrade →</Link>
+                Non-English CV generation requires a{' '}
+                <span className="text-violet-400 font-medium">paid plan (starting at {monthlyPriceLabel('standard')})</span>.{' '}
+                <Link to="/pricing" className="underline hover:text-violet-300">View plans →</Link>
               </p>
             )}
           </div>
@@ -634,8 +645,8 @@ const CVBuilder = () => {
               </TabsTrigger>
               <TabsTrigger value="upload" className="flex items-center gap-2">
                 <Upload className="w-4 h-4" />
-                {isPro ? (cv.optimizeTab || 'Optimize CV') : (cv.uploadTab || 'Upload')}
-                {!isPro && <Lock className="w-3 h-3" />}
+                {canOptimizeCv ? (cv.optimizeTab || 'Optimize CV') : (cv.uploadTab || 'Upload')}
+                {!canOptimizeCv && <Lock className="w-3 h-3" />}
               </TabsTrigger>
             </TabsList>
 
@@ -693,11 +704,11 @@ const CVBuilder = () => {
 
             {/* Upload/Optimize Tab */}
             <TabsContent value="upload" className="mt-4 space-y-4">
-              {!isPro ? (
+              {!canOptimizeCv ? (
                 <div className="text-center py-12 border border-dashed border-border rounded-xl">
                   <Lock className="w-8 h-8 mx-auto mb-3 text-muted-foreground" />
-                  <p className="text-muted-foreground mb-3">{cv.uploadLocked || 'CV optimization is a Pro feature'}</p>
-                  <CheckoutButton href="/pricing?plan=pro&cycle=monthly" planId="pro" billingCycle="monthly" variant="gold" size="sm">
+                  <p className="text-muted-foreground mb-3">{cv.uploadLocked || 'CV optimization requires a paid plan or Single Pass credit'}</p>
+                  <CheckoutButton href="/pricing?plan=standard&cycle=monthly" planId="standard" billingCycle="monthly" variant="gold" size="sm">
                     {t.pricing.pro.cta}
                   </CheckoutButton>
                 </div>

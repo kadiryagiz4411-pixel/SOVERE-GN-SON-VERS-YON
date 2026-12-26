@@ -342,7 +342,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
 
         {/* Nav */}
         <SidebarNav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
-          <QuickNavUpload />
+          {showAgencyTools ? <QuickNavUpload /> : null}
           {navItems.map((item) => {
             const active = location.pathname === item.to;
             return (

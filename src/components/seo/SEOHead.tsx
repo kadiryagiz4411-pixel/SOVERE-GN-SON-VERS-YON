@@ -34,8 +34,9 @@ export const SEOHead = ({ title, description, canonical, schema, keywords, noind
     setMeta('twitter:title', title);
     setMeta('twitter:description', description);
 
-    // Canonical
+    // Canonical & Open Graph URL
     if (canonical) {
+      setMeta('og:url', canonical, true);
       let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
       if (!link) {
         link = document.createElement('link');

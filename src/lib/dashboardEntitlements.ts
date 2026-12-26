@@ -82,6 +82,28 @@ export function resolveFreeAllowances(profile: Record<string, unknown> | null | 
   };
 }
 
+/**
+ * Single Pass credits stored on the profile (each pass funds one AI generation = COST_PER_ACTION).
+ */
+export function resolveSinglePassCount(profile: Record<string, unknown> | null | undefined): number {
+  if (!profile) return 0;
+  return wholeCount(profile.single_pass_credits);
+}
+
+/**
+ * Total spendable credits on the profile: canonical monthly balance plus Single Pass allowance.
+ * Preserves the legacy unlimited marker (>= 999,999) unchanged.
+ */
+export function resolveSpendableCredits(
+  monthlyBalance: number,
+  profile: Record<string, unknown> | null | undefined,
+): number {
+  const base = Number.isFinite(monthlyBalance) ? Math.max(0, Math.floor(monthlyBalance)) : 0;
+  if (base >= LEGACY_UNLIMITED_MARKER) return base;
+  const passes = resolveSinglePassCount(profile);
+  return base + passes * COST_PER_ACTION;
+}
+
 export type BillingCycleLabel = 'monthly' | 'yearly' | 'none';
 
 /** The billing cycle is known only from a real value; an unset value is "none", never "yearly". */

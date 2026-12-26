@@ -80,7 +80,7 @@ export default function ContactPage() {
               or the link in your receipt email.
             </p>
             <p>
-              Card payments are not available until payment-provider approval is complete. You can still review plans on the{' '}
+              Subscription and Single Pass payments are processed securely by Paddle (our Merchant of Record). Compare plans on the{' '}
               <Link to="/pricing" className="text-primary hover:underline">Pricing</Link> page.
             </p>
           </div>

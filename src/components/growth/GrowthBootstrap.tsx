@@ -27,7 +27,17 @@ export function GrowthBootstrap() {
       void trackGrowthEvent('upgrade_viewed');
     }
     if (location.pathname === '/dashboard') {
-      void trackGrowthEvent('dashboard_first_visit');
+      try {
+        const seenKey = 'sovereign_seen_dashboard';
+        if (localStorage.getItem(seenKey) === '1') {
+          void trackGrowthEvent('user_returned');
+        } else {
+          localStorage.setItem(seenKey, '1');
+          void trackGrowthEvent('dashboard_first_visit');
+        }
+      } catch {
+        void trackGrowthEvent('dashboard_first_visit');
+      }
       void attributeRememberedInvite();
     }
     if (location.pathname === '/auth') {
