@@ -795,4 +795,15 @@ describe('Analytics consent, PII safety, API routing & page wiring', () => {
     assert.equal(cvHeadings.size, 4, 'CV workflow headings must be localized in all 4 languages');
     assert.equal(proposalHeadings.size, 4, 'Proposal workflow headings must be localized in all 4 languages');
   });
+
+  it('does not misparse nav links like "Back to jobs" as education or trailing prose as location', () => {
+    const parsed = analyzeJobText({
+      extractionMode: 'url',
+      sourceUrl: 'https://job-boards.greenhouse.io/example/jobs/123',
+      h1: 'Customer Support Engineer',
+      jobDescription: 'Back to jobs\nCustomer Support Engineer\nThis role is based in Sydney, the role requires a hybrid schedule three days per week.\nRequirements:\n- Strong React, Next.js, and Node.js debugging skills.',
+    });
+    assert.equal(parsed.educationRequirements, 'Not explicitly stated');
+    assert.equal(parsed.location, 'Sydney');
+  });
 });

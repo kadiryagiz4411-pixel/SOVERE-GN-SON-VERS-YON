@@ -849,7 +849,9 @@ function extractExperienceRequirement(text: string, fallback = ''): string {
 
 function extractEducationRequirement(text: string, fallback = ''): string {
   if (fallback) return fallback.slice(0, 180);
-  const match = text.match(/\b((?:bachelor(?:'s)?|master(?:'s)?|phd|bs|ba|ms|mba|degree|diploma|certification)[^\n.;]{0,110})/i);
+  const match = text.match(
+    /\b((?:bachelor(?:'s)?|master(?:'s)?|ph\.?d\.?|mba|degree|diploma|certification)\b[^\n.;]{0,110}|(?:B\.?S\.?|B\.?A\.?|M\.?S\.?)(?:\s*\/\s*(?:B\.?S\.?|B\.?A\.?|M\.?S\.?))?\s+(?:in|degree|or)\b[^\n.;]{0,100})/i,
+  );
   return match ? match[1].replace(/\s+/g, ' ').trim() : 'Not explicitly stated';
 }
 
@@ -993,7 +995,10 @@ export function analyzeJobText(input: {
     potentialChallenges.push('Meeting strict security, privacy, or compliance expectations.');
   }
 
-  const locationFromText = cleanDesc.match(/\b(?:location|based in)[\s:]+([^\n|;]{2,60})/i)?.[1]?.trim() || '';
+  const rawLocationMatch = cleanDesc.match(/\b(?:location|based in)[\s:]+([^\n|.;]{2,60})/i)?.[1]?.trim() || '';
+  const locationFromText = rawLocationMatch
+    .replace(/,\s*(?:the|we|this|you|where|with|and|or|which|our)\b[\s\S]*$/i, '')
+    .trim();
   const location = (input.locationHint || locationFromText || (extractWorkArrangement(cleanDesc, input.workArrangementHint) === 'remote' ? 'Remote' : 'Not specified')).slice(0, 80);
 
   return {
