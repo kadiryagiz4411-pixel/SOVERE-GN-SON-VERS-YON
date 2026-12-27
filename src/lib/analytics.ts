@@ -138,6 +138,12 @@ const SENSITIVE_QUERY_KEYS = new Set([
 const FORBIDDEN_PARAM_KEY =
   /email|full_?name|first_?name|last_?name|user_?name|phone|address|cv_?text|resume_?text|proposal_?text|job_?text|job_?description|document_?text|content|body|password|token|secret|api_?key|cookie|jwt|authorization|handoff|checkout_?id/i;
 
+/**
+ * Narrow allowlist for standardized attribution keys whose name contains a blocked substring
+ * (`utm_content` contains `content`). Values still go through full email/JWT/Bearer/length scrubbing.
+ */
+const EXPLICITLY_ALLOWED_PARAM_KEYS: ReadonlySet<string> = new Set(['utm_content']);
+
 const EMAIL_VALUE_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const JWT_VALUE_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
 const BEARER_VALUE_RE = /^Bearer\s+/i;
@@ -197,7 +203,7 @@ export function sanitizeAnalyticsParams(params?: EventParams): Record<string, st
   for (const [rawKey, rawValue] of Object.entries(params)) {
     if (rawValue === undefined || rawValue === null) continue;
     const key = rawKey.slice(0, 40);
-    if (FORBIDDEN_PARAM_KEY.test(key)) continue;
+    if (!EXPLICITLY_ALLOWED_PARAM_KEYS.has(key) && FORBIDDEN_PARAM_KEY.test(key)) continue;
     if (typeof rawValue === 'string') {
       const trimmed = rawValue.trim();
       if (!trimmed || trimmed.length > 100) continue;
@@ -540,6 +546,103 @@ export function createVercelAnalyticsBeforeSend() {
     if (!cleanUrl) return null;
     return { ...event, url: cleanUrl };
   };
+}
+
+const LANDING_ROUTE_PREFIXES = [
+  '/',
+  '/features',
+  '/enterprise',
+  '/fit-score',
+  '/proposal-checker',
+  '/tools',
+  '/proposals-for',
+  '/get-hired-at',
+  '/how-to-get-job-at',
+  '/resume-for',
+  '/ats-resume-checker',
+  '/best-resume-for',
+  '/upwork-proposal',
+  '/fiverr-proposal',
+  '/best-proposal',
+  '/acceptance-rate',
+  '/proposal/',
+  '/resume/',
+  '/proposal-template/',
+];
+
+export function isLandingAnalyticsPath(pathname: string): boolean {
+  const clean = sanitizeAnalyticsPath(pathname);
+  if (clean === '/') return true;
+  return LANDING_ROUTE_PREFIXES.some(
+    (prefix) => prefix !== '/' && (clean === prefix || clean.startsWith(`${prefix}/`) || clean.startsWith(prefix)),
+  );
+}
+
+/**
+ * Emits consent-gated, deduplicated entry/page analytics for the current route:
+ * `traffic_source`, `landing_page_view`, `pricing_viewed` (only on `/pricing`), and `returning_user`.
+ * Returns the updated `lastPricingVisitKey` so `/pricing` fires at most once per visit even if
+ * consent is updated while staying on `/pricing`.
+ */
+export function trackPageEntryEvents(opts: {
+  pathname: string;
+  search: string;
+  href?: string;
+  referrer?: string;
+  isAuthenticated: boolean;
+  lastPricingVisitKey: string | null;
+}): string | null {
+  if (typeof window === 'undefined') return opts.lastPricingVisitKey;
+  if (isSensitiveAnalyticsHostOrPath(window.location.hostname, opts.pathname)) {
+    return opts.lastPricingVisitKey;
+  }
+
+  const attribution = captureTrafficAttribution(opts.href ?? window.location.href, opts.referrer ?? document.referrer);
+
+  trackEventOncePerSession('traffic_source', 'entry', {
+    utm_source: attribution.source,
+    utm_medium: attribution.medium,
+    utm_campaign: attribution.campaign,
+    utm_term: attribution.term,
+    utm_content: attribution.content,
+    referrer_host: attribution.referrer_host,
+    has_utm: attribution.has_utm,
+    gclid_present: attribution.gclid_present,
+  });
+
+  const cleanPath = sanitizeAnalyticsPath(opts.pathname);
+  if (isLandingAnalyticsPath(cleanPath)) {
+    trackEventOncePerSession('landing_page_view', cleanPath, {
+      landing_path: cleanPath,
+      utm_source: attribution.source,
+      utm_medium: attribution.medium,
+      utm_campaign: attribution.campaign,
+      utm_term: attribution.term,
+      utm_content: attribution.content,
+      referrer_host: attribution.referrer_host,
+    });
+  }
+
+  let nextPricingVisitKey = opts.lastPricingVisitKey;
+  if (cleanPath === '/pricing') {
+    const visitKey = `${cleanPath}:${opts.search}`;
+    if (opts.lastPricingVisitKey !== visitKey) {
+      const params = new URLSearchParams(opts.search);
+      const sent = trackEvent('pricing_viewed', {
+        plan_param: params.get('plan') || 'none',
+        cycle_param: params.get('cycle') || 'none',
+        utm_source: attribution.source,
+      });
+      if (sent) {
+        nextPricingVisitKey = visitKey;
+      }
+    }
+  } else {
+    nextPricingVisitKey = null;
+  }
+
+  trackReturningUserOncePerSession(opts.isAuthenticated);
+  return nextPricingVisitKey;
 }
 
 export const initScrollDepthTracking = () => {

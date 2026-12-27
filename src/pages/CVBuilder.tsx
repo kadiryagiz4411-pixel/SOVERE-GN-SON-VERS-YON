@@ -375,6 +375,7 @@ const CVBuilder = () => {
       } else {
         trackEvent('cv_created', {
           mode,
+          source: 'cv_builder',
           output_language: outputLanguage,
           is_guest: isGuest,
           used_free_allowance: (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true,

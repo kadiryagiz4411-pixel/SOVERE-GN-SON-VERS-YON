@@ -1062,6 +1062,7 @@ const Dashboard = () => {
 
       setGeneratedProposal(proposalText);
       const proposalMeta = {
+        source: 'dashboard',
         segment: userSegment || 'freelancer',
         platform: platformType || 'upwork',
         output_language: outputLanguage || 'en',

@@ -42,6 +42,7 @@ function setupBrowserEnv({
 
   const parsed = new URL(href);
   const calls = [];
+  const listeners = new Map();
   globalThis.localStorage = local;
   globalThis.sessionStorage = session;
   globalThis.document = { referrer };
@@ -57,11 +58,27 @@ function setupBrowserEnv({
     gtag: (...args) => calls.push(args),
     localStorage: local,
     sessionStorage: session,
+    addEventListener: (type, fn) => {
+      const set = listeners.get(type) ?? new Set();
+      set.add(fn);
+      listeners.set(type, set);
+    },
+    removeEventListener: (type, fn) => {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent: (event) => {
+      const set = listeners.get(event.type);
+      if (set) {
+        for (const fn of set) fn(event);
+      }
+      return true;
+    },
   };
   return { calls, local, session };
 }
 
 const analytics = await import('../src/lib/analytics.ts');
+const cookieConsent = await import('../src/lib/cookieConsent.ts');
 const ga4Server = await import('../server/_lib/ga4Measurement.ts');
 const webhookApi = (await import('../server/billing/webhook.ts')).default;
 
@@ -93,25 +110,106 @@ describe('1. Consent Mode v2, Privacy & URL Sanitization', () => {
     assert.equal(calls[0][2].debug_mode, true);
   });
 
-  test('scrubs all PII keys and values (email, name, CV text, JWT, tokens)', () => {
+  test('scrubs all PII keys and values while allowing sanitized utm_content only', () => {
     const clean = analytics.sanitizeAnalyticsParams({
       email: 'alice@example.com',
       full_name: 'Alice Smith',
       cv_text: 'Senior software engineer resume body...',
       proposal_text: 'Dear hiring manager...',
+      content: 'raw document content must stay blocked',
+      cv_content: 'raw cv content must stay blocked',
+      body: 'raw body must stay blocked',
       token: 'secret-token',
       checkout_id: 'chk_12345',
       label: 'alice@example.com',
       source: 'eyJhbGciOiJIUzI1NiJ9.payload.sig',
+      utm_content: 'hero_cta_v2',
       plan_id: 'pro',
       value: 16.99,
       is_guest: false,
     });
     assert.deepEqual(clean, {
+      utm_content: 'hero_cta_v2',
       plan_id: 'pro',
       value: 16.99,
       is_guest: false,
     });
+
+    // Even inside utm_content, PII values (email / JWT) are still scrubbed
+    const piiUtm = analytics.sanitizeAnalyticsParams({
+      utm_content: 'alice@example.com',
+    });
+    assert.deepEqual(piiUtm, {});
+  });
+
+  test('saveConsent dispatches sovereign:consent-updated, emits first-page entry events once on grant, and never emits on deny', () => {
+    const { calls, local } = setupBrowserEnv({
+      href: 'https://sovereignapp.pro/pricing?plan=pro&utm_source=google&utm_medium=cpc&utm_campaign=launch&utm_term=cv&utm_content=hero_v1',
+      referrer: 'https://www.google.com/',
+      consent: null,
+    });
+    // Mark user as previously seen > 24h ago so returning_user is also eligible once consent is granted
+    local.setItem('sovereign_first_seen_at_v1', String(Date.now() - 25 * 60 * 60 * 1000));
+
+    let lastPricingKey = null;
+    const runEntry = () => {
+      lastPricingKey = analytics.trackPageEntryEvents({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        href: window.location.href,
+        referrer: document.referrer,
+        isAuthenticated: false,
+        lastPricingVisitKey: lastPricingKey,
+      });
+    };
+
+    window.addEventListener(cookieConsent.CONSENT_UPDATED_EVENT, () => {
+      if (cookieConsent.readConsent() === 'granted') {
+        runEntry();
+      }
+    });
+
+    // 1. Initial landing before consent -> 0 GA4 custom events
+    runEntry();
+    const customEvents = () => calls.filter((c) => c[0] === 'event');
+    assert.equal(customEvents().length, 0);
+
+    // 2. Reject consent -> still 0 custom events (only consent update call)
+    cookieConsent.saveConsent('denied');
+    assert.equal(customEvents().length, 0);
+
+    // 3. Accept consent on the SAME page (no SPA navigation) -> traffic_source, pricing_viewed, returning_user fire once
+    cookieConsent.saveConsent('granted');
+    const afterGrant = customEvents();
+    assert.deepEqual(
+      afterGrant.map((c) => c[1]),
+      ['traffic_source', 'pricing_viewed', 'returning_user'],
+    );
+    const trafficPayload = afterGrant[0][2];
+    assert.equal(trafficPayload.utm_source, 'google');
+    assert.equal(trafficPayload.utm_medium, 'cpc');
+    assert.equal(trafficPayload.utm_campaign, 'launch');
+    assert.equal(trafficPayload.utm_term, 'cv');
+    assert.equal(trafficPayload.utm_content, 'hero_v1');
+    assert.equal('source' in trafficPayload, false, 'traffic_source must never collide with product surface `source`');
+
+    // 4. Re-granting consent on the same page MUST NOT duplicate any entry event
+    cookieConsent.saveConsent('granted');
+    assert.equal(customEvents().length, 3);
+
+    // 5. Navigating to landing page `/` in SPA preserves UTMs and fires landing_page_view once (no duplicate traffic_source)
+    window.location.href = 'https://sovereignapp.pro/';
+    window.location.pathname = '/';
+    window.location.search = '';
+    runEntry();
+    const afterNav = customEvents();
+    assert.deepEqual(
+      afterNav.map((c) => c[1]),
+      ['traffic_source', 'pricing_viewed', 'returning_user', 'landing_page_view'],
+    );
+    assert.equal(afterNav[3][2].utm_source, 'google');
+    assert.equal(afterNav[3][2].utm_content, 'hero_v1');
+    assert.equal('source' in afterNav[3][2], false);
   });
 
   test('sanitizes sensitive URLs, strips checkout/token query params, preserves UTMs, and blocks /pay', () => {
@@ -245,6 +343,7 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
 
   beforeEach(() => {
     for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
+    ga4Server.resetGa4MeasurementDedupForTests();
   });
 
   afterEach(() => {
@@ -306,7 +405,7 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
       const url = typeof input === 'string' ? input : input.url;
       if (url.startsWith('https://www.google-analytics.com/mp/collect')) {
         ga4Payloads.push(JSON.parse(String(init?.body || '{}')));
-        return new Response('', { status: 204 });
+        return new Response(null, { status: 204 });
       }
       if (url.includes('/rest/v1/billing_events') && (!init?.method || init.method === 'GET')) {
         const match = /event_id=eq\.([^&]+)/.exec(url);
@@ -455,7 +554,7 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
         const url = typeof input === 'string' ? input : input.url;
         if (url.startsWith('https://www.google-analytics.com/mp/collect')) {
           ga4Payloads.push(JSON.parse(String(init?.body || '{}')));
-          return new Response('', { status: 204 });
+          return new Response(null, { status: 204 });
         }
         if (url.includes(`/subscriptions/${subId}`)) {
           return new Response(JSON.stringify({
@@ -556,6 +655,162 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
     assert.equal(orderCompletedFirst[0].events[0].params.transaction_id, 'txn_sub_order_2');
     assert.equal(orderCompletedFirst[0].events[0].params.value, 16.99);
     assert.equal(orderCompletedFirst[0].events[0].params.currency, 'USD');
+
+    // Order 3: subscription.created arrives BEFORE transaction.paid & transaction.completed
+    // MUST emit subscription_started AND still emit exactly one purchase + purchase_completed (no event loss, no duplicate!)
+    const runSubCreatedFirst = async () => {
+      Object.assign(process.env, {
+        PADDLE_ENV: 'production',
+        PADDLE_API_KEY: 'pdl_live_apikey_test',
+        PADDLE_WEBHOOK_SECRET: secret,
+        PADDLE_PRICE_SINGLE_PASS: 'pri_01singlepasstest',
+        PADDLE_PRICE_PRO_MONTHLY: 'pri_01promonthlytest',
+        SUPABASE_URL: 'https://test.supabase.local',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test',
+        GA4_MEASUREMENT_ID: 'G-FBS4JZCR68',
+        GA4_API_SECRET: 'test-ga4-api-secret',
+      });
+      delete process.env.GROWTH_STORE;
+      delete process.env.GROWTH_SUPABASE_STORE;
+
+      const ga4Payloads = [];
+      const seenEvents = new Set();
+      const grantedKeys = new Set();
+
+      globalThis.fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (url.startsWith('https://www.google-analytics.com/mp/collect')) {
+          ga4Payloads.push(JSON.parse(String(init?.body || '{}')));
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes('/subscriptions/sub_order_3')) {
+          return new Response(JSON.stringify({
+            data: {
+              id: 'sub_order_3',
+              status: 'active',
+              customer_id: 'ctm_sub_3',
+              currency_code: 'USD',
+              updated_at: '2026-12-27T18:05:00.000Z',
+              billing_cycle: { interval: 'month', frequency: 1 },
+              current_billing_period: { starts_at: '2026-12-27T18:05:00.000Z', ends_at: '2027-01-27T18:05:00.000Z' },
+              items: [{ price: { id: 'pri_01promonthlytest', product_id: 'pro_test' } }],
+              custom_data: { user_id: '11111111-1111-4111-8111-111111111111', plan_id: 'pro' },
+            },
+          }), { status: 200 });
+        }
+        if (url.includes('/rest/v1/billing_events') && (!init?.method || init.method === 'GET')) {
+          const match = /event_id=eq\.([^&]+)/.exec(url);
+          const evId = match ? decodeURIComponent(match[1]) : '';
+          return new Response(JSON.stringify(seenEvents.has(evId) ? [{ id: 1 }] : []), { status: 200 });
+        }
+        if (url.includes('/rest/v1/billing_events') && init?.method === 'POST') {
+          const row = JSON.parse(String(init.body || '{}'));
+          seenEvents.add(row.event_id);
+          return new Response(JSON.stringify([row]), { status: 201 });
+        }
+        if (url.includes('/auth/v1/admin/users/')) {
+          return new Response(JSON.stringify({
+            id: '11111111-1111-4111-8111-111111111111',
+            email: 'sub-buyer-3@example.com',
+            email_confirmed_at: '2026-12-01T00:00:00Z',
+          }), { status: 200 });
+        }
+        if (url.includes('/rest/v1/profiles')) {
+          return new Response(JSON.stringify([{ id: 'prof-sub-3', user_id: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+        }
+        if (url.includes('/rest/v1/rpc/apply_subscription_entitlements')) {
+          const body = JSON.parse(String(init?.body || '{}'));
+          const key = String(body.grant_key_input || '');
+          const already = grantedKeys.has(key);
+          grantedKeys.add(key);
+          return new Response(JSON.stringify({
+            applied: true,
+            reason: already ? 'duplicate' : 'activation',
+            paused: false,
+          }), { status: 200 });
+        }
+        if (url.includes('/rest/v1/rpc/record_paddle_subscription_details')) {
+          return new Response(JSON.stringify({ updated: true }), { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      };
+
+      const sign = (body) => {
+        const ts = String(Math.floor(Date.now() / 1000));
+        const h1 = crypto.createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex');
+        return `ts=${ts};h1=${h1}`;
+      };
+
+      const deliveries = [
+        {
+          event_id: 'evt_sub3_created',
+          event_type: 'subscription.created',
+          data: { id: 'sub_order_3', status: 'active' },
+        },
+        {
+          event_id: 'evt_sub3_paid',
+          event_type: 'transaction.paid',
+          data: {
+            id: 'txn_sub_order_3',
+            subscription_id: 'sub_order_3',
+            status: 'paid',
+            currency_code: 'USD',
+            customer_id: 'ctm_sub_3',
+            details: { totals: { grand_total: '1699' } },
+            items: [{ price: { id: 'pri_01promonthlytest' } }],
+            custom_data: { user_id: '11111111-1111-4111-8111-111111111111', plan_id: 'pro' },
+          },
+        },
+        {
+          event_id: 'evt_sub3_completed',
+          event_type: 'transaction.completed',
+          data: {
+            id: 'txn_sub_order_3',
+            subscription_id: 'sub_order_3',
+            status: 'completed',
+            currency_code: 'USD',
+            customer_id: 'ctm_sub_3',
+            details: { totals: { grand_total: '1699' } },
+            items: [{ price: { id: 'pri_01promonthlytest' } }],
+            custom_data: { user_id: '11111111-1111-4111-8111-111111111111', plan_id: 'pro' },
+          },
+        },
+        // Even a second transaction.completed for the same txn_id under a different event_id MUST NOT duplicate purchase
+        {
+          event_id: 'evt_sub3_completed_replay',
+          event_type: 'transaction.completed',
+          data: {
+            id: 'txn_sub_order_3',
+            subscription_id: 'sub_order_3',
+            status: 'completed',
+            currency_code: 'USD',
+            customer_id: 'ctm_sub_3',
+            details: { totals: { grand_total: '1699' } },
+            items: [{ price: { id: 'pri_01promonthlytest' } }],
+            custom_data: { user_id: '11111111-1111-4111-8111-111111111111', plan_id: 'pro' },
+          },
+        },
+      ];
+
+      for (const item of deliveries) {
+        const raw = JSON.stringify({ ...item, occurred_at: new Date().toISOString() });
+        const res = await webhookApi.fetch(new Request('https://sovereignapp.pro/api/billing/webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'paddle-signature': sign(raw) },
+          body: raw,
+        }));
+        assert.equal(res.status, 200);
+      }
+      return ga4Payloads;
+    };
+
+    const orderSubFirst = await runSubCreatedFirst();
+    const allNames = orderSubFirst.flatMap((p) => p.events.map((e) => e.name));
+    assert.deepEqual(
+      allNames,
+      ['subscription_started', 'purchase', 'purchase_completed'],
+      'subscription.created -> transaction.paid -> transaction.completed must emit subscription_started once and purchase + purchase_completed once',
+    );
   });
 
   test('Subscription cancellation with null/unmapped tier uses unknown fallback and GA4 outage never fails Paddle webhook', async () => {
@@ -583,7 +838,7 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
       if (url.startsWith('https://www.google-analytics.com/mp/collect')) {
         if (failGa4) throw new Error('GA4 simulated network timeout');
         ga4Payloads.push(JSON.parse(String(init?.body || '{}')));
-        return new Response('', { status: 204 });
+        return new Response(null, { status: 204 });
       }
       if (url.includes('/subscriptions/sub_cancel_')) {
         return new Response(JSON.stringify({
@@ -672,6 +927,7 @@ describe('3. Payment Measurement Integrity (Server-Verified Only)', () => {
 describe('4. Complete 26-Event Journey Source Wiring Audit', () => {
   test('every required journey event is wired to a genuine completion point', () => {
     const tracker = read('src/components/analytics/AnalyticsTracker.tsx');
+    const analyticsSrc = read('src/lib/analytics.ts');
     const auth = read('src/pages/Auth.tsx');
     const onboarding = read('src/pages/Onboarding.tsx');
     const cvBuilder = read('src/pages/CVBuilder.tsx');
@@ -682,11 +938,13 @@ describe('4. Complete 26-Event Journey Source Wiring Audit', () => {
     const checkout = read('src/components/checkout/CheckoutButton.tsx');
     const webhook = read('server/billing/webhook.ts');
 
-    // Traffic & attribution
-    assert.match(tracker, /'traffic_source'/);
-    assert.match(tracker, /'landing_page_view'/);
-    assert.match(tracker, /'pricing_viewed'/);
-    assert.match(tracker, /trackReturningUserOncePerSession/);
+    // Traffic & attribution (consent-updated re-trigger + clean utm_* separation)
+    assert.match(tracker, /CONSENT_UPDATED_EVENT/);
+    assert.match(tracker, /trackPageEntryEvents/);
+    assert.match(analyticsSrc, /'traffic_source'/);
+    assert.match(analyticsSrc, /'landing_page_view'/);
+    assert.match(analyticsSrc, /'pricing_viewed'/);
+    assert.match(analyticsSrc, /trackReturningUserOncePerSession/);
 
     // Registration & onboarding
     assert.match(auth, /trackEvent\('sign_up'/);
@@ -695,26 +953,34 @@ describe('4. Complete 26-Event Journey Source Wiring Audit', () => {
     assert.match(onboarding, /'onboarding_started'/);
     assert.match(onboarding, /'onboarding_completed'/);
 
-    // Product usage
-    assert.match(cvBuilder, /'cv_created'/);
-    assert.match(cvBuilder, /'cv_optimized'/);
-    assert.match(cvBuilder, /'cv_uploaded'/);
-    assert.match(cvBuilder, /'document_exported'/);
-    assert.match(cvModal, /'cv_uploaded'/);
-    assert.match(cvModal, /'cv_optimized'/);
-    assert.match(cvModal, /'job_analysis_completed'/);
-    assert.match(cvModal, /'document_exported'/);
-    assert.match(quick, /'cv_uploaded'/);
+    // Product usage (all 8 product events carry consistent `source` UI surface parameter)
+    assert.match(cvBuilder, /trackEvent\('cv_created',\s*\{[\s\S]*?source:\s*'cv_builder'/);
+    assert.match(cvBuilder, /trackEvent\('cv_optimized',\s*\{[\s\S]*?source:\s*'cv_builder'/);
+    assert.match(cvBuilder, /trackEvent\('cv_uploaded',\s*\{[\s\S]*?source:\s*'cv_builder'/);
+    assert.match(cvBuilder, /trackEvent\('document_exported',\s*\{[\s\S]*?source:\s*'cv_builder'/);
+    assert.match(cvModal, /trackEvent\('cv_uploaded',\s*\{[\s\S]*?source:\s*'dashboard_modal'/);
+    assert.match(cvModal, /trackEvent\('cv_optimized',\s*\{[\s\S]*?source:\s*'dashboard_modal'/);
+    assert.match(cvModal, /trackEvent\('job_analysis_completed',\s*\{[\s\S]*?source:\s*'cv_optimizer_modal'/);
+    assert.match(cvModal, /trackEvent\('document_exported',\s*\{[\s\S]*?source:\s*'dashboard_modal'/);
+    assert.match(quick, /trackEvent\('cv_uploaded',\s*\{[\s\S]*?source:\s*'quick_upload'/);
+    assert.match(dash, /source:\s*'dashboard'/);
     assert.match(dash, /'proposal_generated'/);
     assert.match(dash, /'proposal_refined'/);
-    assert.match(dash, /'job_analysis_completed'/);
-    assert.match(dash, /'document_exported'/);
-    assert.match(fit, /'fit_analysis_completed'/);
-    assert.match(fit, /'job_analysis_completed'/);
+    assert.match(dash, /trackEvent\('job_analysis_completed',\s*\{[\s\S]*?source:\s*'dashboard_proposal'/);
+    assert.match(dash, /trackEvent\('document_exported',\s*\{[\s\S]*?source:\s*'dashboard'/);
+    assert.match(fit, /trackEvent\('fit_analysis_completed',\s*\{[\s\S]*?source:\s*variant/);
+    assert.match(fit, /trackEvent\('job_analysis_completed',\s*\{[\s\S]*?source:\s*variant/);
 
     // Conversion & server-verified billing
     assert.match(checkout, /'plan_selected'/);
     assert.match(checkout, /'checkout_initiated'/);
+    // checkout_initiated MUST NOT fire before unauthenticated handoff / dedicated-host auth redirects
+    const unauthRedirectIdx = checkout.indexOf('if (!session?.access_token)');
+    const firstEmitCallIdx = checkout.indexOf('emitCheckoutInitiated();');
+    assert.ok(
+      unauthRedirectIdx > 0 && firstEmitCallIdx > unauthRedirectIdx,
+      'checkout_initiated must only fire after unauthenticated handoff redirect guard',
+    );
     assert.match(webhook, /recordVerifiedPurchaseAnalytics/);
     assert.match(webhook, /recordVerifiedSubscriptionStartedAnalytics/);
     assert.match(webhook, /recordVerifiedCancellationAnalytics/);

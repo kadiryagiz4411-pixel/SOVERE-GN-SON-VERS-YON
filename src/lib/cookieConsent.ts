@@ -8,6 +8,7 @@
 
 export const CONSENT_STORAGE_KEY = 'sovereign_cookie_consent_v1';
 export const OPEN_COOKIE_SETTINGS_EVENT = 'sovereign:open-cookie-settings';
+export const CONSENT_UPDATED_EVENT = 'sovereign:consent-updated';
 
 export type ConsentChoice = 'granted' | 'denied';
 
@@ -39,6 +40,12 @@ export function saveConsent(choice: ConsentChoice): void {
   }
   const gtag = (window as unknown as { gtag?: GtagFn }).gtag;
   if (typeof gtag === 'function') gtag('consent', 'update', consentParams(choice));
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    const evt = typeof CustomEvent === 'function'
+      ? new CustomEvent(CONSENT_UPDATED_EVENT, { detail: { choice } })
+      : new Event(CONSENT_UPDATED_EVENT);
+    window.dispatchEvent(evt);
+  }
 }
 
 export function openCookieSettings(): void {

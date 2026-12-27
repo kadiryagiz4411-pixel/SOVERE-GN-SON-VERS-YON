@@ -35,6 +35,22 @@ export interface VerifiedCancellationAnalyticsInput {
 }
 
 const VALID_CURRENCY_RE = /^[A-Z]{3}$/;
+const MAX_RECORDED_PURCHASE_TXNS = 500;
+const recordedPurchaseTxns = new Set<string>();
+
+export function resetGa4MeasurementDedupForTests(): void {
+  recordedPurchaseTxns.clear();
+}
+
+function rememberPurchaseTxn(transactionId: string): boolean {
+  if (recordedPurchaseTxns.has(transactionId)) return false;
+  if (recordedPurchaseTxns.size >= MAX_RECORDED_PURCHASE_TXNS) {
+    const oldest = recordedPurchaseTxns.values().next().value;
+    if (oldest) recordedPurchaseTxns.delete(oldest);
+  }
+  recordedPurchaseTxns.add(transactionId);
+  return true;
+}
 
 export function ga4MeasurementConfig(): { measurementId: string; apiSecret: string } | null {
   const apiSecret = firstEnv('GA4_API_SECRET').trim();
@@ -159,6 +175,9 @@ export async function recordVerifiedPurchaseAnalytics(
 
   if (alreadyRecordedTransaction) {
     return { ga4Sent: false, growthRecorded: false };
+  }
+  if (!rememberPurchaseTxn(input.transactionId)) {
+    return { ga4Sent: false, growthRecorded };
   }
 
   const clientId = opaqueAnalyticsClientId(input.userId || input.transactionId);

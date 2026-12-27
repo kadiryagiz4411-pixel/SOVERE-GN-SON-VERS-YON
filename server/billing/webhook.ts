@@ -230,10 +230,15 @@ async function syncSubscription(
         currency: money.currency,
       });
     } else if (
-      (context?.eventType === 'transaction.completed' || context?.eventType === 'transaction.paid')
+      context?.eventType === 'transaction.completed'
       && context.transactionData
-      && applied.reason !== 'duplicate'
+      && status === 'active'
     ) {
+      // Emit subscription purchase strictly on the canonical finalized `transaction.completed`
+      // event (not both `transaction.paid` and `transaction.completed`), after verified
+      // entitlement application (`applied.applied && !applied.paused`). This prevents both
+      // duplicate purchase events across `paid`/`completed` AND event loss when
+      // `subscription.created` arrives before `transaction.completed`.
       const txnId = String(context.transactionData.id || subscriptionId);
       const money = extractVerifiedPaddleMoney(context.transactionData, tier, period);
       await recordVerifiedPurchaseAnalytics({

@@ -88,13 +88,15 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
 
     const startAcceptedCheckout = () => {
       setConsentOpen(false);
-      void trackGrowthEvent('checkout_initiated', { plan: resolvedPlanId });
-      trackEvent('checkout_initiated', {
-        plan_id: resolvedPlanId,
-        billing_cycle: resolvedCycle,
-        value: checkoutValueUsd,
-        currency: 'USD',
-      });
+      const emitCheckoutInitiated = () => {
+        void trackGrowthEvent('checkout_initiated', { plan: resolvedPlanId });
+        trackEvent('checkout_initiated', {
+          plan_id: resolvedPlanId,
+          billing_cycle: resolvedCycle,
+          value: checkoutValueUsd,
+          currency: 'USD',
+        });
+      };
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
@@ -114,6 +116,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
           window.location.assign(buildHandoffAuthRedirectUrl(resolvedPlanId, resolvedCycle));
           return;
         }
+        emitCheckoutInitiated();
         void requestCheckoutHandoff({
           planId: resolvedPlanId,
           billingCycle: resolvedCycle,
@@ -141,6 +144,7 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
         return;
       }
 
+      emitCheckoutInitiated();
       void requestCheckoutSession({
         userId: user?.id,
         email: user?.email,
