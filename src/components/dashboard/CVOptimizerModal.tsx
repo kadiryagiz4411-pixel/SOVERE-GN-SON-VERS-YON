@@ -39,6 +39,7 @@ import { guestCanAct, openGuestGate, recordGuestAction, stashGuestDraft } from '
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { postLiveCv, readGeneratedText } from '@/lib/liveGenerate';
 import { readDocumentText } from '@/lib/documentText';
+import { fileTypeFromName, recordProductActionAndTrackRepeat, trackEvent } from '@/lib/analytics';
 import { analyzeATSMatch } from '@/services/atsService';
 
 type Step = 'input' | 'teaser' | 'full' | 'diff';
@@ -140,6 +141,7 @@ export const CVOptimizerModal = ({
       try {
         const text = await readDocumentText(file);
         setCvText(text);
+        trackEvent('cv_uploaded', { file_type: fileTypeFromName(file.name), source: 'dashboard_modal' });
         toast.success(file.name.endsWith('.pdf') ? 'PDF loaded! Review the text.' : 'File loaded!');
       } catch {
         toast.error('Could not read that file. Please paste the text.');
@@ -174,6 +176,7 @@ export const CVOptimizerModal = ({
           total_flaws: flaws.length,
           top_strength: analysis.matchedKeywords[0] ? `Includes ${analysis.matchedKeywords[0]}` : '',
         });
+        trackEvent('job_analysis_completed', { source: 'cv_optimizer_modal', is_guest: true });
         setStep('teaser');
         return;
       }
@@ -209,6 +212,7 @@ export const CVOptimizerModal = ({
 
       const result = await response.json();
       setTeaserResult(result);
+      trackEvent('job_analysis_completed', { source: 'cv_optimizer_modal', is_guest: false });
       setStep('teaser');
     } catch (err: any) {
       const msg = err?.message || err?.toString() || 'ATS Analysis failed. Unexpected error.';
@@ -247,6 +251,8 @@ export const CVOptimizerModal = ({
         setRewriteDelivered(true);
         setStep('diff');
         recordGuestAction('cv');
+        trackEvent('cv_optimized', { source: 'dashboard_modal', is_guest: true });
+        recordProductActionAndTrackRepeat('cv', 'optimized');
         toast.success('CV optimized.');
       } finally {
         setIsOptimizing(false);
@@ -327,6 +333,8 @@ export const CVOptimizerModal = ({
       if (remaining !== undefined || (typeof data.creditsCharged === 'number' && data.creditsCharged > 0)) {
         onCreditsConsumed?.(remaining);
       }
+      trackEvent('cv_optimized', { source: 'dashboard_modal', is_guest: false });
+      recordProductActionAndTrackRepeat('cv', 'optimized');
       toast.success('CV optimized!');
     } catch (err: unknown) {
       const failure = err instanceof PaidOperationError ? err : null;
@@ -359,6 +367,7 @@ export const CVOptimizerModal = ({
     const a = document.createElement('a');
     a.href = url; a.download = `optimized-cv-${new Date().toISOString().slice(0, 10)}.txt`; a.click();
     URL.revokeObjectURL(url);
+    trackEvent('document_exported', { document_type: 'cv', format: 'txt', source: 'dashboard_modal' });
   };
 
   const handleDownloadPDF = async () => {
@@ -369,6 +378,7 @@ export const CVOptimizerModal = ({
       toast.error('PDF download failed. Please try again.');
       return;
     }
+    trackEvent('document_exported', { document_type: 'cv', format: 'pdf', watermark_free: grant.watermarkFree, source: 'dashboard_modal' });
   };
 
   const handleDownloadDOCX = async () => {
@@ -379,6 +389,7 @@ export const CVOptimizerModal = ({
       toast.error('DOCX download failed. Please try again.');
       return;
     }
+    trackEvent('document_exported', { document_type: 'cv', format: 'docx', watermark_free: grant.watermarkFree, source: 'dashboard_modal' });
   };
 
   const getScoreColor = (s: number) => s >= 80 ? 'text-green-500' : s >= 60 ? 'text-amber-500' : 'text-red-500';

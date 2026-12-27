@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trackGrowthEvent } from '@/lib/growth/client';
+import { trackEvent, trackEventOncePerSession } from '@/lib/analytics';
 import { filterOnboardingQuestions } from '@/lib/onboardingFlow';
 
 interface Answer {
@@ -76,6 +77,10 @@ const Onboarding = () => {
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    trackEventOncePerSession('onboarding_started', 'page');
+  }, []);
 
   const txt = {
     en: {
@@ -387,6 +392,11 @@ const Onboarding = () => {
       // 3) Trigger async DB re-fetch so the context stays in sync long-term.
       window.dispatchEvent(new Event('sovereign:profile-updated'));
       void trackGrowthEvent('onboarding_completed', { skipped });
+      trackEvent('onboarding_completed', {
+        skipped,
+        role: answers.role || 'unspecified',
+        experience: answers.experience || 'unspecified',
+      });
 
       toast.success(
         skipped

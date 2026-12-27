@@ -501,7 +501,7 @@ async function handleAdminMetrics(req: Request): Promise<Response> {
       cvOptimizationsStarted: cvOptStarts,
       checkoutInitiations: checkoutStarted,
       checkoutInitiationRateFromRegistrations: conversionRate(checkoutStarted, registered),
-      verifiedPaidConversions: null,
+      verifiedPaidConversions: counts.checkout_completed ? counts.checkout_completed : null,
       monthlyRecurringRevenue: null,
       cancellations: counts.subscription_cancelled || 0,
       returningUsers: counts.user_returned || 0,

@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { readDocumentText } from '@/lib/documentText';
 import { analyzeFileIntent } from '@/lib/router/smartIntent';
 import { resolveQuickUploadTarget, saveQuickUploadDocument } from '@/lib/quickUploadHandoff';
+import { fileTypeFromName, trackEvent } from '@/lib/analytics';
 
 interface QuickNavUploadProps {
   /** True only for authorized Enterprise/Agency accounts with B2B Evaluator access. */
@@ -34,6 +35,9 @@ export function QuickNavUpload({ isAgency = false }: QuickNavUploadProps) {
       const intent = detected.intent === 'JOB_POSTINGS' ? 'JOB_POSTINGS' : 'CV';
       saveQuickUploadDocument({ fileName: file.name, text, intent });
       window.dispatchEvent(new CustomEvent('sovereign:quick-upload-ready', { detail: { intent } }));
+      if (intent === 'CV') {
+        trackEvent('cv_uploaded', { file_type: fileTypeFromName(file.name), source: 'quick_upload' });
+      }
 
       toast.success(
         intent === 'JOB_POSTINGS'

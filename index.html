@@ -54,8 +54,11 @@
       })();
     </script>
     <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=AW-17960806883"></script>
     <script>
+      window.__sovereignSkipThirdPartyAnalytics =
+        location.hostname === 'pay.sovereignapp.pro' ||
+        location.pathname === '/pay' ||
+        location.pathname.indexOf('/pay/') === 0;
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       // Consent Mode: analytics and advertising storage stay denied until the visitor accepts the
@@ -66,8 +69,14 @@
           gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' });
         }
       } catch (e) {}
-      gtag('js', new Date());
-      gtag('config', 'AW-17960806883');
+      if (!window.__sovereignSkipThirdPartyAnalytics) {
+        var gs = document.createElement('script');
+        gs.async = true;
+        gs.src = 'https://www.googletagmanager.com/gtag/js?id=AW-17960806883';
+        document.head.appendChild(gs);
+        gtag('js', new Date());
+        gtag('config', 'AW-17960806883');
+      }
     </script>
 
     <meta charset="UTF-8" />
@@ -151,11 +160,13 @@
 
     <!-- Google Tag Manager -->
   <script>
-    (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id=GTM-P5K98SVW'+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-P5K98SVW');
+    if (!window.__sovereignSkipThirdPartyAnalytics) {
+      (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+      'https://www.googletagmanager.com/gtm.js?id=GTM-P5K98SVW'+dl;f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-P5K98SVW');
+    }
   </script>
   <!-- End Google Tag Manager -->
 

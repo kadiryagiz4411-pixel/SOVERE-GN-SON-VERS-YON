@@ -20,6 +20,7 @@ import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolve
 import { consumePostAuthRedirect } from '@/lib/authRedirect';
 import { consumeQuickUploadDocument } from '@/lib/quickUploadHandoff';
 import { trackGrowthEvent } from '@/lib/growth/client';
+import { recordProductActionAndTrackRepeat, trackEvent } from '@/lib/analytics';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { paidOperationError } from '@/lib/paidOperations';
 import { postLiveProposal, readGeneratedText } from '@/lib/liveGenerate';
@@ -992,6 +993,7 @@ const Dashboard = () => {
     // The real limits are the free allowance and the credit balance, checked above and again by the server.
 
     void trackGrowthEvent('proposal_improvement_started', { mode: userSegment || 'freelancer' });
+    const wasRefinement = Boolean(generatedProposal.trim());
     setIsGenerating(true);
     setGenerateError(null);
     setProposalVariants(null);
@@ -1059,6 +1061,23 @@ const Dashboard = () => {
       }
 
       setGeneratedProposal(proposalText);
+      const proposalMeta = {
+        segment: userSegment || 'freelancer',
+        platform: platformType || 'upwork',
+        output_language: outputLanguage || 'en',
+        is_guest: isGuest,
+        used_free_allowance: result?.usedFreeAllowance === true,
+      };
+      if (wasRefinement) {
+        trackEvent('proposal_refined', proposalMeta);
+        recordProductActionAndTrackRepeat('proposal', 'refined');
+      } else {
+        trackEvent('proposal_generated', proposalMeta);
+        recordProductActionAndTrackRepeat('proposal', 'generated');
+      }
+      if (result.freelanceScore) {
+        trackEvent('job_analysis_completed', { source: 'dashboard_proposal', segment: userSegment || 'freelancer' });
+      }
       // LocalStorage backup — user never loses content even if Supabase is down.
       try { localStorage.setItem('sovereign_last_proposal', proposalText); } catch { /* storage unavailable */ }
       if (isGuest) {
@@ -1269,6 +1288,7 @@ const Dashboard = () => {
     a.click();
     URL.revokeObjectURL(url);
     setDownloadsUsed(incrementDownloadsUsed());
+    trackEvent('document_exported', { document_type: 'proposal', format: 'txt', source: 'dashboard' });
     toast.success(txt.proposalDownloaded);
   };
 
@@ -1287,6 +1307,7 @@ const Dashboard = () => {
       return;
     }
     setDownloadsUsed(incrementDownloadsUsed());
+    trackEvent('document_exported', { document_type: 'proposal', format: 'pdf', watermark_free: grant.watermarkFree, source: 'dashboard' });
     toast.success(tt('PDF downloaded!', 'PDF indirildi.'));
   };
 
@@ -1305,6 +1326,7 @@ const Dashboard = () => {
       return;
     }
     setDownloadsUsed(incrementDownloadsUsed());
+    trackEvent('document_exported', { document_type: 'proposal', format: 'docx', watermark_free: grant.watermarkFree, source: 'dashboard' });
     toast.success(tt('DOCX downloaded!', 'DOCX indirildi.'));
   };
 

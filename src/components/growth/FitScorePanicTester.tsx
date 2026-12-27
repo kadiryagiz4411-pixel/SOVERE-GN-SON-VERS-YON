@@ -4,7 +4,7 @@ import { AlertTriangle, Sparkles, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { evaluateFitScore, type FitScoreResult } from '@/lib/fitScore';
-import { trackEvent } from '@/lib/analytics';
+import { trackEvent, scoreBucket } from '@/lib/analytics';
 import { ShareReportPanel } from '@/components/growth/ShareReportPanel';
 import { trackGrowthEvent } from '@/lib/growth/client';
 
@@ -40,6 +40,8 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
     const next = evaluateFitScore(job, proposal);
     setResult(next);
     trackEvent('fit_score_checked', { value: next.score, source: variant });
+    trackEvent('fit_analysis_completed', { source: variant, score_bucket: scoreBucket(next.score) });
+    trackEvent('job_analysis_completed', { source: variant });
     void trackGrowthEvent('first_analysis_completed', { source: variant });
   };
 

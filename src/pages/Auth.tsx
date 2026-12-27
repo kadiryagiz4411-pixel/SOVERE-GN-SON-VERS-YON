@@ -15,6 +15,7 @@ import { consumeOauthNext } from '@/lib/guestMode';
 import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
 import { rememberPostAuthRedirect, sanitizePostAuthRedirect } from '@/lib/authRedirect';
 import { attributeRememberedInvite, trackGrowthEvent } from '@/lib/growth/client';
+import { markPendingSignup, trackConfirmedSignupOnce, trackEvent, trackLoginOncePerSession } from '@/lib/analytics';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
 
@@ -429,6 +430,7 @@ const Auth = () => {
           setShowEmailConfirmation(true);
           return;
         }
+        trackLoginOncePerSession('email');
         toast.success(welcomeMsgs[language] || welcomeMsgs.en);
         navigate(afterAuthPath());
       } else {
@@ -451,6 +453,9 @@ const Auth = () => {
           return;
         }
 
+        trackEvent('sign_up', { method: 'email' });
+        markPendingSignup('email');
+
         if (signupSessionNeedsConfirmation(data?.user, Boolean(data?.session))) {
           await supabase.auth.signOut();
           setShowEmailConfirmation(true);
@@ -460,7 +465,10 @@ const Auth = () => {
         if (data?.session) {
           const createMsgs: Record<string, string> = { en: 'Account created! Welcome.', tr: 'Hesap oluşturuldu! Hoş geldiniz.', de: 'Konto erstellt! Willkommen.', fr: 'Compte créé ! Bienvenue.' };
           toast.success(createMsgs[language] || createMsgs.en);
-          void trackGrowthEvent('registration_completed');
+          if (data.user?.id) {
+            trackConfirmedSignupOnce({ userId: data.user.id, method: 'email', emitSignUpAlso: false });
+          }
+          void trackGrowthEvent('registration_completed', { method: 'email' });
           void attributeRememberedInvite();
           navigate(new URLSearchParams(window.location.search).get('intent') === 'rewrite' ? '/dashboard?rewrite=1' : (postAuthPath() || '/onboarding'));
         } else {

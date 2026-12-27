@@ -44,6 +44,12 @@ import {
 import { subscriptionGrantKey } from '../_lib/planCredits.js';
 import { PAST_DUE_GRACE_DAYS } from '../_lib/subscriptionPolicy.js';
 import { safeErrorMessage } from '../_lib/safeLog.js';
+import {
+  extractVerifiedPaddleMoney,
+  recordVerifiedCancellationAnalytics,
+  recordVerifiedPurchaseAnalytics,
+  recordVerifiedSubscriptionStartedAnalytics,
+} from '../_lib/ga4Measurement.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -144,7 +150,10 @@ async function mirrorDetails(
   });
 }
 
-async function syncSubscription(subscriptionId: string): Promise<Outcome> {
+async function syncSubscription(
+  subscriptionId: string,
+  context?: { eventType?: string; eventId?: string; transactionData?: Record<string, unknown> },
+): Promise<Outcome> {
   const sub = await fetchPaddleSubscription(subscriptionId);
   if (!sub) throw new FulfillmentError('subscription not found in Paddle');
 
@@ -210,6 +219,34 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
       // The user paused the account in the app; Paddle's active state does not lift that.
       return { action: 'local_pause_preserved', subscriptionStatus: 'paused', ...buyer };
     }
+    if (context?.eventType === 'subscription.created') {
+      const money = extractVerifiedPaddleMoney(sub, tier, period);
+      await recordVerifiedSubscriptionStartedAnalytics({
+        subscriptionId,
+        userId: buyer.userId,
+        planTier: tier,
+        period,
+        amountCents: money.amountCents,
+        currency: money.currency,
+      });
+    } else if (
+      (context?.eventType === 'transaction.completed' || context?.eventType === 'transaction.paid')
+      && context.transactionData
+      && applied.reason !== 'duplicate'
+    ) {
+      const txnId = String(context.transactionData.id || subscriptionId);
+      const money = extractVerifiedPaddleMoney(context.transactionData, tier, period);
+      await recordVerifiedPurchaseAnalytics({
+        transactionId: txnId,
+        eventId: context.eventId || txnId,
+        userId: buyer.userId,
+        planTier: tier,
+        period,
+        amountCents: money.amountCents,
+        currency: money.currency,
+        isSubscription: false,
+      });
+    }
     return {
       action: 'subscription_applied',
       subscriptionStatus: status,
@@ -230,7 +267,17 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
       version,
       agency: tier === 'B2B_ENTERPRISE',
     });
-    if (result === 'updated') await mirrorDetails(buyer.userId, subscriptionId, version, sub, priceId);
+    if (result === 'updated') {
+      await mirrorDetails(buyer.userId, subscriptionId, version, sub, priceId);
+      if (status === 'canceled') {
+        await recordVerifiedCancellationAnalytics({
+          subscriptionId,
+          eventId: context?.eventId || version,
+          userId: buyer.userId,
+          planTier: tier ?? null,
+        });
+      }
+    }
     // past_due starts the 7-day grace period; the database stamps profiles.past_due_since (once, never extended by a
     // repeated event) and access continues until then. A paid period (status active) clears it.
     return {
@@ -243,12 +290,12 @@ async function syncSubscription(subscriptionId: string): Promise<Outcome> {
 
   throw new FulfillmentError(`unknown subscription status "${status}"`);
 }
-async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcome> {
+async function fulfillTransaction(data: Record<string, unknown>, eventType?: string, eventId?: string): Promise<Outcome> {
   const status = String(data.status || '').toLowerCase();
   if (status !== 'paid' && status !== 'completed') return { ignored: 'transaction_not_paid', transactionStatus: status };
 
   const subscriptionId = String(data.subscription_id || '');
-  if (subscriptionId) return syncSubscription(subscriptionId);
+  if (subscriptionId) return syncSubscription(subscriptionId, { eventType, eventId, transactionData: data });
 
   const custom = asRecord(data.custom_data);
   const priceId = firstItemPriceId(data);
@@ -264,6 +311,19 @@ async function fulfillTransaction(data: Record<string, unknown>): Promise<Outcom
   const passCustomerId = String(data.customer_id || '') || null;
   const buyer = await resolveBuyer({ custom, customerId: passCustomerId });
   const result = await grantSinglePassOnce({ provider: PROVIDER, transactionId, customerId: passCustomerId, ...buyer });
+  if (result === 'granted') {
+    const money = extractVerifiedPaddleMoney(data, 'single_pass', 'once');
+    await recordVerifiedPurchaseAnalytics({
+      transactionId,
+      eventId: eventId || transactionId,
+      userId: buyer.userId,
+      planTier: 'single_pass',
+      period: 'once',
+      amountCents: money.amountCents,
+      currency: money.currency,
+      isSubscription: false,
+    });
+  }
   return { action: `single_pass_${result}`, transactionId, ...buyer };
 }
 
@@ -374,18 +434,18 @@ async function handleCustomer(data: Record<string, unknown>): Promise<Outcome> {
   const updated = await updatePendingEmailForCustomer(customerId, email);
   return { action: 'customer_noted', pendingPurchasesUpdated: updated };
 }
-async function processEvent(type: string, data: Record<string, unknown>): Promise<Outcome> {
+async function processEvent(type: string, data: Record<string, unknown>, eventId?: string): Promise<Outcome> {
   if (type.startsWith('subscription.')) {
     const subscriptionId = String(data.id || '');
     if (!subscriptionId) throw new FulfillmentError('subscription id missing');
-    return syncSubscription(subscriptionId);
+    return syncSubscription(subscriptionId, { eventType: type, eventId });
   }
-  if (type === 'transaction.paid' || type === 'transaction.completed') return fulfillTransaction(data);
+  if (type === 'transaction.paid' || type === 'transaction.completed') return fulfillTransaction(data, type, eventId);
   if (type === 'adjustment.created' || type === 'adjustment.updated') return handleAdjustment(data);
   if (type === 'customer.created' || type === 'customer.updated') return handleCustomer(data);
   if (type === 'transaction.payment_failed') {
     const subscriptionId = String(data.subscription_id || '');
-    return subscriptionId ? syncSubscription(subscriptionId) : { ignored: 'checkout_payment_failed' };
+    return subscriptionId ? syncSubscription(subscriptionId, { eventType: type, eventId }) : { ignored: 'checkout_payment_failed' };
   }
   // Verified but not one of ours: acknowledge so Paddle stops retrying, and write nothing at all.
   return { ignored: type, unsupportedEvent: true };
@@ -411,7 +471,7 @@ async function handlePaddleWebhook(req: Request, rawBody: string): Promise<Respo
     if (await billingEventExists(PROVIDER, eventId)) {
       return json({ received: true, duplicate: true, eventId });
     }
-    const outcome = await processEvent(type, asRecord(payload.data));
+    const outcome = await processEvent(type, asRecord(payload.data), eventId);
     const { userId: _userId, email: _email, unsupportedEvent, ...summary } = outcome;
     if (unsupportedEvent) return json({ received: true, event: type, eventId, ...summary });
     await recordBillingEvent({ provider: PROVIDER, eventId, eventType: type, userId: outcome.userId, email: outcome.email });

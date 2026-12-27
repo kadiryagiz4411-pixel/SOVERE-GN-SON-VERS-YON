@@ -22,6 +22,7 @@ import { BOOT_TIMEOUT_EVENT, BOOT_TIMEOUT_MS, emitBootTimeout, resetAppState } f
 import { unlockBodyScroll } from "@/lib/unlockScroll";
 import { SEOHead } from "@/components/seo/SEOHead";
 import { GrowthBootstrap } from "@/components/growth/GrowthBootstrap";
+import { AnalyticsTracker } from "@/components/analytics/AnalyticsTracker";
 
 // ── ENV Configuration Banner ─────────────────────────────────────────────────
 // Shown as a fixed top bar whenever VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY
@@ -421,6 +422,7 @@ const App = () => {
                     <PaddleTransactionBridge />
                     <FailSafe />
                     <GrowthBootstrap />
+                    <AnalyticsTracker />
                     <AppRoutes />
                     <GuestGateHost />
                     <DevSandbox />

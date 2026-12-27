@@ -50,6 +50,7 @@ import { paywallFromSession, type PaywallKind } from '@/lib/paywall';
 import { resolveSinglePassCount, resolveSpendableCredits } from '@/lib/dashboardEntitlements';
 import { consumeQuickUploadDocument } from '@/lib/quickUploadHandoff';
 import { trackGrowthEvent } from '@/lib/growth/client';
+import { fileTypeFromName, recordProductActionAndTrackRepeat, trackEvent } from '@/lib/analytics';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
 
 /** Languages the CV generation route actually honors (`server/_lib/outputLanguage.ts`). Other codes fall back to English. */
@@ -363,6 +364,26 @@ const CVBuilder = () => {
         return;
       }
       setGeneratedCV(cvText);
+      if (mode === 'optimize') {
+        trackEvent('cv_optimized', {
+          source: 'cv_builder',
+          output_language: outputLanguage,
+          is_guest: isGuest,
+          used_free_allowance: (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true,
+        });
+        recordProductActionAndTrackRepeat('cv', 'optimized');
+      } else {
+        trackEvent('cv_created', {
+          mode,
+          output_language: outputLanguage,
+          is_guest: isGuest,
+          used_free_allowance: (result as { usedFreeAllowance?: boolean }).usedFreeAllowance === true,
+        });
+        recordProductActionAndTrackRepeat('cv', 'created');
+      }
+      if (result.acceptanceScore) {
+        trackEvent('fit_analysis_completed', { source: 'cv_builder' });
+      }
       if (isGuest) {
         recordGuestAction('cv');
         stashGuestDraft({ kind: 'cv', path: '/cv-builder', cvText });
@@ -423,6 +444,7 @@ const CVBuilder = () => {
       );
     }
     incrementDownloadsUsed();
+    trackEvent('document_exported', { document_type: 'cv', format: 'pdf', watermark_free: grant.watermarkFree, source: 'cv_builder' });
     toast.success(cv.pdfDownloaded || 'PDF downloaded!');
   };
 
@@ -450,6 +472,7 @@ const CVBuilder = () => {
       );
     }
     incrementDownloadsUsed();
+    trackEvent('document_exported', { document_type: 'cv', format: 'docx', watermark_free: grant.watermarkFree, source: 'cv_builder' });
     toast.success(cv.docxDownloaded || 'DOCX downloaded!');
   };
 
@@ -751,12 +774,13 @@ const CVBuilder = () => {
                   <DocumentDropzone
                     label={language === 'tr' ? 'CV dosyasını bırakın' : 'Drop your CV'}
                     hint={language === 'tr' ? 'PDF, DOCX veya TXT. En fazla 10 MB.' : 'PDF, DOCX, or TXT. Max 10 MB.'}
-                    onText={(text) => {
+                    onText={(text, file) => {
                       if (!text) {
                         setUploadedText('');
                         return;
                       }
                       setUploadedText(text);
+                      trackEvent('cv_uploaded', { file_type: fileTypeFromName(file.name), source: 'cv_builder' });
                       toast.success(language === 'tr' ? 'Dosya okundu. Metni kontrol edin.' : 'File read. Review the text before optimizing.');
                     }}
                     onError={(message) => toast.error(message)}

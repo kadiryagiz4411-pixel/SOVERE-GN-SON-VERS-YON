@@ -20,6 +20,8 @@ import { openPaddleCheckout } from '@/lib/paddleClient';
 import { getGuestState } from '@/lib/guestMode';
 import { CheckoutConsentDialog } from '@/components/checkout/CheckoutConsentDialog';
 import { trackGrowthEvent } from '@/lib/growth/client';
+import { trackEvent } from '@/lib/analytics';
+import { PLAN_PRICES_USD } from '@/config/money';
 import { CHECKOUT_CONSENT_VERSION } from '@/config/legal';
 import {
   CHECKOUT_SUPPORT_HINT,
@@ -62,11 +64,24 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
       : (billingCycle || inferred.billingCycle || 'monthly');
     const safeHref = attachCheckoutIdentity(href || getBillingFallbackUrl(resolvedPlanId, resolvedCycle), user?.email, user?.id);
 
+    const checkoutValueUsd = (() => {
+      if (resolvedPlanId === 'single_pass') return PLAN_PRICES_USD.single_pass.oneTime / 100;
+      const tier = PLAN_PRICES_USD[resolvedPlanId as 'standard' | 'pro' | 'elite' | 'enterprise'];
+      if (!tier) return undefined;
+      return (resolvedCycle === 'yearly' ? tier.annual : tier.monthly) / 100;
+    })();
+
     const handleClick: React.MouseEventHandler<HTMLAnchorElement> = (event) => {
       onClick?.(event);
       if (event.defaultPrevented) return;
       if (!overlay) return;
       event.preventDefault();
+      trackEvent('plan_selected', {
+        plan_id: resolvedPlanId,
+        billing_cycle: resolvedCycle,
+        value: checkoutValueUsd,
+        currency: 'USD',
+      });
       // Explicit Terms of Service + Refund Policy acceptance is required before any checkout is created.
       setConsentOpen(true);
     };
@@ -74,6 +89,12 @@ export const CheckoutButton = React.forwardRef<HTMLAnchorElement, CheckoutButton
     const startAcceptedCheckout = () => {
       setConsentOpen(false);
       void trackGrowthEvent('checkout_initiated', { plan: resolvedPlanId });
+      trackEvent('checkout_initiated', {
+        plan_id: resolvedPlanId,
+        billing_cycle: resolvedCycle,
+        value: checkoutValueUsd,
+        currency: 'USD',
+      });
       const open = (url: string) => openHostedCheckout(url, user?.email, user?.id);
 
       setBusy(true);
