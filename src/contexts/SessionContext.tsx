@@ -15,6 +15,7 @@ import { planFeatureRank } from '@/lib/planRank';
 import { firstPaidPlanLabel, resolveDisplayTier, type DisplayTier } from '@/lib/displayTier';
 import { syncPreOnboardingMemory } from '@/utils/syncOnboardingMemory';
 import { COST_PER_ACTION, resolveRemainingCredits } from '@/lib/credits';
+import { resolveSpendableCredits } from '@/lib/dashboardEntitlements';
 import { QUEUE_REFILL_EVENT, refillApplyQueue, requestQueueRefill } from '@/lib/queueRefill';
 import { STARTUP_TIMEOUT_MS, withTimeout } from '@/lib/withTimeout';
 import { BOOT_TIMEOUT_EVENT } from '@/lib/resetAppState';
@@ -156,14 +157,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const creditsRead = !error && Boolean(data);
       const planRank = planFeatureRank(data ?? null);
       const remaining = resolveRemainingCredits(data);
-      const passCredits = Number(data?.single_pass_credits ?? 0) || 0;
+      const spendable = resolveSpendableCredits(remaining, data as Record<string, unknown> | null);
       const rawLimit = Number(data?.monthly_credit_limit);
       const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 0;
       const hasKey = data?.has_byok_key === true;
 
       if (creditsRead) {
         setCreditsBalance(remaining);
-        setRemainingCredits(remaining + (passCredits > 0 ? COST_PER_ACTION * passCredits : 0));
+        setRemainingCredits(spendable);
         setMonthlyCreditLimit(limit);
         setCreditsStatus('ready');
       } else {

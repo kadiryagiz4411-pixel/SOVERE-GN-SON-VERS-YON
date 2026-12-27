@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trackGrowthEvent } from '@/lib/growth/client';
+import { filterOnboardingQuestions } from '@/lib/onboardingFlow';
 
 interface Answer {
   questionId: string;
@@ -296,22 +297,24 @@ const Onboarding = () => {
   txt.fr.questions = txt.en.questions;
 
   const l = txt[language as keyof typeof txt] || txt.en;
-  const totalSteps = l.questions.length;
-  const currentQuestion = l.questions[currentStep];
-  const progress = ((currentStep + 1) / totalSteps) * 100;
+  const activeQuestions = filterOnboardingQuestions(l.questions, answers.role);
+  const totalSteps = activeQuestions.length;
+  const safeStep = Math.min(currentStep, Math.max(0, totalSteps - 1));
+  const currentQuestion = activeQuestions[safeStep];
+  const progress = ((safeStep + 1) / totalSteps) * 100;
 
   const handleSelect = (value: string) => {
     setAnswers(prev => ({ ...prev, [currentQuestion.id]: value }));
   };
 
   const handleNext = () => {
-    if (currentStep < totalSteps - 1) {
-      setCurrentStep(prev => prev + 1);
+    if (safeStep < totalSteps - 1) {
+      setCurrentStep(safeStep + 1);
     }
   };
 
   const handleBack = () => {
-    if (currentStep > 0) setCurrentStep(prev => prev - 1);
+    if (safeStep > 0) setCurrentStep(safeStep - 1);
   };
 
   const handleFinish = async (skipped = false) => {
@@ -404,9 +407,9 @@ const Onboarding = () => {
 
   const Icon = currentQuestion.icon;
   const selectedValue = answers[currentQuestion.id];
-  const isLastStep = currentStep === totalSteps - 1;
+  const isLastStep = safeStep === totalSteps - 1;
 
-  const stepCode = pad2(currentStep + 1);
+  const stepCode = pad2(safeStep + 1);
   const totalCode = pad2(totalSteps);
   const RIcon = RATIONALE_ICONS[currentQuestion.id] || Icon;
 

@@ -16,7 +16,7 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
 import { CV_EXTRA_PRICE } from '@/lib/cvCredits';
-import { INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
+import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
 import { readDocumentText } from '@/lib/documentText';
@@ -48,6 +48,7 @@ import {
 import { GuestRemainingBadge } from '@/components/auth/GuestRemainingBadge';
 import { paywallFromSession, type PaywallKind } from '@/lib/paywall';
 import { resolveSinglePassCount, resolveSpendableCredits } from '@/lib/dashboardEntitlements';
+import { consumeQuickUploadDocument } from '@/lib/quickUploadHandoff';
 import { trackGrowthEvent } from '@/lib/growth/client';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
 
@@ -114,7 +115,7 @@ const CVBuilder = () => {
   const [uploadedText, setUploadedText] = useState('');
 
   const isPro = appSession.displayTier.isPaid || isPaidPlan(plan);
-  const canOptimizeCv = isPro || freeCvsLeft > 0 || singlePassCredits > 0 || !user;
+  const canOptimizeCv = isPro || freeCvsLeft > 0 || singlePassCredits > 0 || creditsBalance >= COST_PER_ACTION || !user;
   const isElite =
     appSession.displayTier.id === 'elite' ||
     appSession.displayTier.id === 'tier_3' ||
@@ -135,6 +136,11 @@ const CVBuilder = () => {
         if (!session?.user?.id) {
           const draft = readGuestDraft();
           if (draft?.cvText) setGeneratedCV(draft.cvText);
+          const quickDoc = consumeQuickUploadDocument('CV');
+          if (quickDoc?.text) {
+            setUploadedText(quickDoc.text);
+            setActiveTab('upload');
+          }
           return;
         }
         setUser(session.user);
@@ -157,10 +163,32 @@ const CVBuilder = () => {
         setPlan(userPlan);
         const passes = resolveSinglePassCount(profile as unknown as Record<string, unknown>);
         setSinglePassCredits(passes);
-        setCreditsBalance(resolveSpendableCredits(resolveRemainingCredits(profile as any), profile as unknown as Record<string, unknown>));
+        const spendable = resolveSpendableCredits(resolveRemainingCredits(profile as any), profile as unknown as Record<string, unknown>);
+        setCreditsBalance(spendable);
         const freeCvs = freeAllowanceRemaining(profile as { free_cvs_left?: unknown } | null, 'cv');
         setFreeCvsLeft(freeCvs);
-        if (!appSession.displayTier.isPaid && !isPaidPlan(userPlan) && freeCvs < 1 && passes < 1) {
+        const hasOptimizeAccess =
+          appSession.displayTier.isPaid ||
+          isPaidPlan(userPlan) ||
+          freeCvs > 0 ||
+          passes > 0 ||
+          spendable >= COST_PER_ACTION;
+
+        const quickDoc = consumeQuickUploadDocument('CV');
+        if (quickDoc?.text) {
+          if (hasOptimizeAccess) {
+            setUploadedText(quickDoc.text);
+            setActiveTab('upload');
+          } else {
+            setFreeText(quickDoc.text);
+            setActiveTab('freetext');
+          }
+          toast.success(
+            language === 'tr'
+              ? `${quickDoc.fileName} yüklendi. Metni inceleyip devam edebilirsiniz.`
+              : `Loaded ${quickDoc.fileName}. Review the text and continue.`,
+          );
+        } else if (!hasOptimizeAccess) {
           setActiveTab('form');
         }
         if (profile?.full_name) setFullName(profile.full_name);
@@ -301,7 +329,7 @@ const CVBuilder = () => {
         mode,
         targetRole,
         targetCompany,
-        jobDescription: canOptimizeCv ? jobDescription : '',
+        jobDescription,
         outputLanguage,
         existingCvText,
         formData: activeTab === 'form' ? formData : undefined,
@@ -560,13 +588,13 @@ const CVBuilder = () => {
             </div>
             <div>
               <label className="text-sm font-medium text-foreground mb-1.5 block">
-                {cv.targetCompany || 'Target Company'} {!isPro && <Lock className="w-3 h-3 inline text-muted-foreground" />}
+                {cv.targetCompany || 'Target Company'} {!canOptimizeCv && <Lock className="w-3 h-3 inline text-muted-foreground" />}
               </label>
               <Input
-                placeholder={isPro ? "e.g. Google" : (cv.proFeature || 'Pro feature')}
+                placeholder={canOptimizeCv ? "e.g. Google" : (cv.proFeature || 'Paid plan or Single Pass')}
                 value={targetCompany}
                 onChange={(e) => setTargetCompany(e.target.value)}
-                disabled={!isPro}
+                disabled={!canOptimizeCv}
               />
             </div>
           </div>

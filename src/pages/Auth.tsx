@@ -13,6 +13,7 @@ import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
 import { consumeOauthNext } from '@/lib/guestMode';
 import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
+import { rememberPostAuthRedirect, sanitizePostAuthRedirect } from '@/lib/authRedirect';
 import { attributeRememberedInvite, trackGrowthEvent } from '@/lib/growth/client';
 
 type AuthMode = 'signin' | 'signup' | 'forgot-password';
@@ -222,8 +223,7 @@ const Auth = () => {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.includes('://')) {
       return null;
     }
-    if (path.startsWith('/redeem')) return '/dashboard';
-    return path;
+    return sanitizePostAuthRedirect(path);
   };
 
   const hasRecoveryParams = () => hasPasswordRecoveryPending();
@@ -434,6 +434,8 @@ const Auth = () => {
       } else {
         // signup. The referral / affiliate program was discontinued: no referral code is read or attached.
         try { localStorage.removeItem('affiliate_ref'); } catch { /* private mode */ }
+        // Preserve validated post-auth intent (e.g. /pricing?plan=single_pass) across email confirmation.
+        rememberPostAuthRedirect(postAuthPath());
         const { data, error } = await supabase.auth.signUp({
           email: formData.email,
           password: formData.password,

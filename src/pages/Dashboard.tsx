@@ -17,6 +17,8 @@ import { saveProposal, getRecentProposals } from '@/lib/proposals';
 import { getDailyLimit, isPaidPlan, isProPlan, canAccessFeature, PLAN_PRICES, isElitePlan, getDownloadLimit, CREDIT_COSTS } from '@/lib/plans';
 import { COST_PER_ACTION, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { resolveBillingCycle, resolveCreditMeter, resolveFreeAllowances, resolvePlanStatus, resolveSinglePassCount, resolveSpendableCredits, type ProfileLoadState } from '@/lib/dashboardEntitlements';
+import { consumePostAuthRedirect } from '@/lib/authRedirect';
+import { consumeQuickUploadDocument } from '@/lib/quickUploadHandoff';
 import { trackGrowthEvent } from '@/lib/growth/client';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { paidOperationError } from '@/lib/paidOperations';
@@ -713,6 +715,19 @@ const Dashboard = () => {
         }
         setUser(session.user);
 
+        // Resume any safe pre-signup intent (e.g. `/pricing?plan=single_pass`) saved before email confirmation.
+        const savedRedirect = consumePostAuthRedirect();
+        if (savedRedirect) {
+          navigate(savedRedirect, { replace: true });
+          return;
+        }
+
+        // Consume a job brief handed off from QuickNavUpload (if any).
+        const quickJob = consumeQuickUploadDocument('JOB_POSTINGS');
+        if (quickJob?.text) {
+          setJobDescription(quickJob.text);
+        }
+
         const profileData = await fetchOrCreateProfile(session.user.id, session.user.email);
         setProfile(profileData);
 
@@ -1303,8 +1318,11 @@ const Dashboard = () => {
 
   // Show segment selector if not chosen yet
   if (!userSegment) {
+    const segmentSpendable = profile
+      ? resolveSpendableCredits(resolveRemainingCredits(profile), profile as unknown as Record<string, unknown>)
+      : (remainingCredits || 0);
     return (
-      <AppShell user={user ?? sessionUser} plan={currentPlan} creditsBalance={resolveRemainingCredits(profile) || remainingCredits || 0}>
+      <AppShell user={user ?? sessionUser} plan={currentPlan} creditsBalance={segmentSpendable || remainingCredits || 0}>
         <div className="min-h-screen bg-background">
           {!sessionUser && !user && (
             <div className="border-b border-amber-400/20 bg-amber-500/10 px-4 py-2 text-center text-sm text-amber-100">
@@ -1323,8 +1341,9 @@ const Dashboard = () => {
   const singlePassCount = profile && !profile._fallback
     ? resolveSinglePassCount(profile as unknown as Record<string, unknown>)
     : 0;
+  const monthlyCredits = profile && !profile._fallback ? resolveRemainingCredits(profile) : null;
   const profileCredits = profile && !profile._fallback
-    ? resolveSpendableCredits(resolveRemainingCredits(profile), profile as unknown as Record<string, unknown>)
+    ? resolveSpendableCredits(monthlyCredits ?? 0, profile as unknown as Record<string, unknown>)
     : null;
   const creditMeter = resolveCreditMeter({
     state: profileState,
@@ -1495,20 +1514,30 @@ const Dashboard = () => {
                       </>
                     ) : (
                       <>
-                        <p className={`mt-2 text-2xl font-semibold tabular-nums ${creditMeter.level === 'empty' && !hasFreeAccountAllowance ? 'text-destructive' : 'text-foreground'}`}>
+                        <p className={`mt-2 text-2xl font-semibold tabular-nums ${creditMeter.level === 'empty' && !hasFreeAccountAllowance && singlePassCount < 1 ? 'text-destructive' : 'text-foreground'}`}>
                           {creditMeter.balance.toLocaleString()}
                         </p>
                         <p className="mt-1 text-[11px] text-muted-foreground">
                           {creditMeter.level === 'empty' && hasFreeAccountAllowance
-                            ? tt('Free allowance ready to use', 'Ücretsiz kullanım hakkınız hazır')
+                            ? tt(
+                                `Free allowance ready · ${COST_PER_ACTION} credits / generation after free runs`,
+                                `Ücretsiz hak hazır · Ücretsiz hak sonrası ${COST_PER_ACTION} kredi / üretim`,
+                              )
                             : dashboardUiText.actionsLeft(creditMeter.actionsLeft, COST_PER_ACTION)}
                           {creditMeter.limit ? ` · ${dashboardUiText.ofLimit(creditMeter.limit)}` : ''}
-                          {singlePassCount > 0 ? ` · ${singlePassCount} Single Pass` : ''}
                         </p>
+                        {singlePassCount > 0 && (
+                          <p className="mt-1 text-[11px] font-medium text-amber-400" data-testid="dashboard-single-pass-badge">
+                            {tt(
+                              `Monthly: ${(monthlyCredits ?? 0).toLocaleString()} · Single Pass: ${singlePassCount} (${singlePassCount * COST_PER_ACTION} credits)`,
+                              `Aylık: ${(monthlyCredits ?? 0).toLocaleString()} · Single Pass: ${singlePassCount} (${singlePassCount * COST_PER_ACTION} kredi)`,
+                            )}
+                          </p>
+                        )}
                         {creditMeter.percent !== null && (
                           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
                             <div
-                              className={`h-full rounded-full transition-all ${creditMeter.level === 'empty' ? 'bg-destructive' : creditMeter.level === 'low' ? 'bg-amber-500' : 'bg-primary'}`}
+                              className={`h-full rounded-full transition-all ${creditMeter.level === 'empty' && !hasFreeAccountAllowance ? 'bg-destructive' : creditMeter.level === 'low' ? 'bg-amber-500' : 'bg-primary'}`}
                               style={{ width: `${creditMeter.percent}%` }}
                             />
                           </div>

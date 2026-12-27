@@ -29,7 +29,7 @@ export async function readDocumentText(file: File): Promise<string> {
 
 async function readDocx(file: File): Promise<string> {
   const JSZip = (await import('jszip')).default;
-  const zip = await JSZip.loadAsync(file);
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const xml = await zip.file('word/document.xml')?.async('string');
   if (!xml) throw new Error('This DOCX has no readable document.');
   const text = xml

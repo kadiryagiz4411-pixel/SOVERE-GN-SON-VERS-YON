@@ -42,17 +42,17 @@ test('Dashboard uses resolveSpendableCredits and protects Free allowance users f
   assert.match(src, /trackGrowthEvent\('proposal_improvement_started'/);
 });
 
-test('CVBuilder unlocks upload/optimize and jobDescription for Free first CV and Single Pass users', () => {
+test('CVBuilder unlocks upload/optimize and jobDescription for Free first CV, Single Pass, and credit-holding users', () => {
   const src = read('src/pages/CVBuilder.tsx');
-  assert.match(src, /const canOptimizeCv = isPro \|\| freeCvsLeft > 0 \|\| singlePassCredits > 0 \|\| !user;/);
-  assert.match(src, /jobDescription: canOptimizeCv \? jobDescription : ''/);
+  assert.match(src, /const canOptimizeCv = isPro \|\| freeCvsLeft > 0 \|\| singlePassCredits > 0 \|\| creditsBalance >= COST_PER_ACTION \|\| !user;/);
+  assert.match(src, /mode,\s*targetRole,\s*targetCompany,\s*jobDescription,\s*outputLanguage,/);
   assert.match(src, /trackGrowthEvent\('cv_optimization_started'/);
   assert.doesNotMatch(src, /Non-English CV generation requires\s*<span[^>]*>Pro \(/);
 });
 
-test('AppShell gates QuickNavUpload to Enterprise/Agency tools only so freelancers do not hit an Enterprise paywall trap', () => {
+test('AppShell passes showAgencyTools to QuickNavUpload so B2C users route to CV Builder instead of Enterprise Evaluator', () => {
   const src = read('src/components/AppShell.tsx');
-  assert.match(src, /\{showAgencyTools \? <QuickNavUpload \/> : null\}/);
+  assert.match(src, /<QuickNavUpload isAgency=\{showAgencyTools\} \/>/);
 });
 
 test('Onboarding renders a Skip button and tracks onboarding_completed', () => {

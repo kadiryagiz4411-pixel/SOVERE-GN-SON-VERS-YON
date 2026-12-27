@@ -404,7 +404,7 @@ function escapeXml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function buildDocxParagraphs(sections: DocumentSection[], paper = false): string {
+export function buildDocxParagraphs(sections: DocumentSection[], paper = false): string {
   let xml = '';
   const font = 'Times New Roman';
   const fill = paper ? 'FFFFFF' : '0B0F17';
@@ -449,7 +449,7 @@ function buildDocxParagraphs(sections: DocumentSection[], paper = false): string
   return xml;
 }
 
-function buildDocxHeader(opts: ExportOptions): string {
+export function buildDocxHeader(opts: ExportOptions): string {
   const name = opts.fullName ? escapeXml(opts.fullName) : '';
   const brandLabel = opts.type === 'proposal' ? 'SOVEREIGN \u00B7 PROPOSAL' : 'SOVEREIGN \u00B7 CV';
   const font = 'Times New Roman';
@@ -512,7 +512,7 @@ function buildDocxHeader(opts: ExportOptions): string {
   return headerXml;
 }
 
-function buildDocxFooter(showWatermark: boolean): string {
+export function buildDocxFooter(showWatermark: boolean): string {
   if (!showWatermark) return '';
   return `<w:p>
     <w:pPr>
