@@ -748,6 +748,34 @@ const EXTRA_TECH_SKILLS = [
   'ga4', 'google analytics', 'google ads', 'meta ads', 'semrush', 'ahrefs',
 ];
 
+const JD_BOILERPLATE_TERMS = new Set([
+  'responsibilities', 'requirements', 'qualifications', 'deliverables',
+  'questions', 'budget', 'timeline', 'deadline', 'overview', 'summary',
+  'description', 'benefits', 'compensation', 'salary', 'location',
+  'remote', 'hybrid', 'onsite', 'preferred', 'bonus', 'plus', 'about',
+  'company', 'apply', 'role', 'position', 'candidate', 'candidates',
+  'team', 'teams', 'work', 'years', 'experience', 'strong', 'skills',
+  'using', 'including', 'across', 'within', 'production', 'fixed',
+  'price', 'weeks', 'months', 'build', 'building', 'deliver', 'delivering',
+  'scalable', 'services', 'service', 'project', 'projects', 'client',
+  'clients', 'similar', 'solve', 'solved', 'challenge', 'challenges',
+  'collaborate', 'collaboration', 'opportunity', 'looking', 'seeking',
+  'ideal', 'must', 'have', 'nice', 'good', 'great', 'high', 'quality',
+]);
+
+function filterAtsOverlapTerms(terms: string[], companyName: string): string[] {
+  const companyTokens = new Set(
+    companyName
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length >= 2),
+  );
+  return terms.filter((term) => {
+    const low = term.toLowerCase();
+    return low.length >= 3 && !JD_BOILERPLATE_TERMS.has(low) && !companyTokens.has(low);
+  });
+}
+
 function extractExtendedTechSkills(text: string): string[] {
   const base = extractRequiredSkills(text);
   const extra = EXTRA_TECH_SKILLS.filter((skill) => textContainsSkill(text, skill));
@@ -943,7 +971,8 @@ export function analyzeJobText(input: {
     /^(?:deliverables|scope|project scope|milestones|expected outputs)/i,
   ).slice(0, 6);
 
-  const overlapTerms = compareDocumentTerms(`${jobTitle}\n${cleanDesc}`, `${jobTitle}\n${cleanDesc}`).required;
+  const rawOverlapTerms = compareDocumentTerms(`${jobTitle}\n${cleanDesc}`, `${jobTitle}\n${cleanDesc}`).required;
+  const overlapTerms = filterAtsOverlapTerms(rawOverlapTerms, companyName);
   const atsKeywords = normalizeSkillList([...techSkills, ...softSkills, ...overlapTerms]).slice(0, 24);
 
   const paragraphs = cleanDesc.split(/\n{2,}/).map((p) => p.replace(/\s+/g, ' ').trim()).filter((p) => p.length >= 25);

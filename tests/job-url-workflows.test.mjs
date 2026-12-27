@@ -543,6 +543,7 @@ describe('CV workflow — saved CV isolation, comparison, truthfulness & export'
     assert.ok(comparison.matchedSkills.some((s) => s.toLowerCase() === 'typescript'));
     assert.ok(comparison.matchedSkills.some((s) => s.toLowerCase() === 'react'));
     assert.ok(comparison.missingKeywords.some((k) => /AWS|Kubernetes/i.test(k)));
+    assert.ok(!comparison.missingKeywords.some((k) => /^(responsibilities|requirements|acme)$/i.test(k)));
     assert.ok(comparison.atsReadabilityChecks.length >= 3);
     assert.ok(comparison.needsConfirmation.length >= 1);
   });
