@@ -33,6 +33,7 @@ export function QuickNavUpload({ isAgency = false }: QuickNavUploadProps) {
       const detected = analyzeFileIntent(text);
       const intent = detected.intent === 'JOB_POSTINGS' ? 'JOB_POSTINGS' : 'CV';
       saveQuickUploadDocument({ fileName: file.name, text, intent });
+      window.dispatchEvent(new CustomEvent('sovereign:quick-upload-ready', { detail: { intent } }));
 
       toast.success(
         intent === 'JOB_POSTINGS'

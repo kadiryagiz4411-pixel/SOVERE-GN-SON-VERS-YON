@@ -116,6 +116,12 @@ const CVBuilder = () => {
 
   const isPro = appSession.displayTier.isPaid || isPaidPlan(plan);
   const canOptimizeCv = isPro || freeCvsLeft > 0 || singlePassCredits > 0 || creditsBalance >= COST_PER_ACTION || !user;
+  const isEnterprise =
+    appSession.displayTier.id === 'enterprise' ||
+    appSession.displayTier.id === 'superadmin' ||
+    appSession.hasB2BAccess ||
+    plan === 'enterprise' ||
+    plan === 'B2B_ENTERPRISE';
   const isElite =
     appSession.displayTier.id === 'elite' ||
     appSession.displayTier.id === 'tier_3' ||
@@ -614,20 +620,20 @@ const CVBuilder = () => {
             </div>
           )}
 
-          {/* Language Selector. gated: Pro+ required for non-English */}
+          {/* Language Selector. gated: paid plan required for non-English */}
           <div className="mb-6">
             <label className="text-sm font-medium text-foreground mb-1.5 flex items-center gap-2">
               <Globe className="w-4 h-4" /> {cv.outputLanguage || 'Output Language'}
               {!isPro && (
-                <span className="text-xs text-slate-500 border border-slate-700 rounded px-1.5 py-0.5">🔒 Pro</span>
+                <span className="text-xs text-slate-500 border border-slate-700 rounded px-1.5 py-0.5">🔒 Paid</span>
               )}
             </label>
             <Select
               value={outputLanguage}
               onValueChange={(val) => {
                 if (val !== 'en' && !isPro) {
-                  // Block non-English for free/standard users — show via GatedButton trigger
-                  toast.error('Multi-language CV generation requires a Pro plan or higher.');
+                  // Block non-English for free users — show upgrade hint
+                  toast.error('Multi-language CV generation requires a paid plan.');
                   return;
                 }
                 setOutputLanguage(val);
@@ -742,25 +748,6 @@ const CVBuilder = () => {
                 </div>
               ) : (
                 <>
-                  <UniversalBatchUpload
-                    mode="parse"
-                    hideJobContext
-                    ctaLabel="Upload existing CV"
-                    onBatchComplete={(data: BatchCompleteData) => {
-                      const first = data.parsedCandidates[0];
-                      if (!first) return;
-                      setFullName(first.fullName);
-                      setEmail(first.email || '');
-                      setLocation(first.location || '');
-                      setSummary(first.summary);
-                      setSkills(first.skills.join(', '));
-                      setEducation(first.education || '');
-                      setExperience(first.workHistory.map(w => `${w.role} @ ${w.company} (${w.period})`).join('\n'));
-                      setUploadedText(first.rawContent || first.summary);
-                      setActiveTab('form');
-                      toast.success(`Parsed ${first.fullName} into the builder`);
-                    }}
-                  />
                   <DocumentDropzone
                     label={language === 'tr' ? 'CV dosyasını bırakın' : 'Drop your CV'}
                     hint={language === 'tr' ? 'PDF, DOCX veya TXT. En fazla 10 MB.' : 'PDF, DOCX, or TXT. Max 10 MB.'}
@@ -780,6 +767,32 @@ const CVBuilder = () => {
                     placeholder={cv.pasteHint || 'Or paste your existing CV text here...'}
                     className="min-h-[250px]"
                   />
+                  {isEnterprise && (
+                    <div className="pt-4 border-t border-border space-y-2" data-testid="enterprise-multi-cv-import">
+                      <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        {language === 'tr' ? 'Agency / Enterprise — Çoklu CV İçe Aktar' : 'Agency / Enterprise — Multi-CV Batch Import'}
+                      </p>
+                      <UniversalBatchUpload
+                        mode="parse"
+                        hideJobContext
+                        ctaLabel="Upload multi-CV batch"
+                        onBatchComplete={(data: BatchCompleteData) => {
+                          const first = data.parsedCandidates[0];
+                          if (!first) return;
+                          setFullName(first.fullName);
+                          setEmail(first.email || '');
+                          setLocation(first.location || '');
+                          setSummary(first.summary);
+                          setSkills(first.skills.join(', '));
+                          setEducation(first.education || '');
+                          setExperience(first.workHistory.map(w => `${w.role} @ ${w.company} (${w.period})`).join('\n'));
+                          setUploadedText(first.rawContent || first.summary);
+                          setActiveTab('form');
+                          toast.success(`Parsed ${first.fullName} into the builder`);
+                        }}
+                      />
+                    </div>
+                  )}
                 </>
               )}
             </TabsContent>

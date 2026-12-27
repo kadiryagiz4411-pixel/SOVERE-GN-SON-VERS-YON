@@ -722,12 +722,6 @@ const Dashboard = () => {
           return;
         }
 
-        // Consume a job brief handed off from QuickNavUpload (if any).
-        const quickJob = consumeQuickUploadDocument('JOB_POSTINGS');
-        if (quickJob?.text) {
-          setJobDescription(quickJob.text);
-        }
-
         const profileData = await fetchOrCreateProfile(session.user.id, session.user.email);
         setProfile(profileData);
 
@@ -812,6 +806,20 @@ const Dashboard = () => {
     void checkAuth();
     return () => window.clearTimeout(watchdog);
   }, [navigate, searchParams, sessionReady, session?.user?.id]);
+
+  // Consume QuickNavUpload job briefs for both guests and signed-in users,
+  // including when the user is already on /dashboard.
+  useEffect(() => {
+    const consumeQuickJob = () => {
+      const quickJob = consumeQuickUploadDocument('JOB_POSTINGS');
+      if (quickJob?.text) {
+        setJobDescription(quickJob.text);
+      }
+    };
+    consumeQuickJob();
+    window.addEventListener('sovereign:quick-upload-ready', consumeQuickJob);
+    return () => window.removeEventListener('sovereign:quick-upload-ready', consumeQuickJob);
+  }, [searchParams]);
 
   const handleSegmentSelect = useCallback((segment: UserSegment) => {
     setUserSegment((prev) => {

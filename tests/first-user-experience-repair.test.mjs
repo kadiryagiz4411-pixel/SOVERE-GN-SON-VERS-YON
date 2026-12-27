@@ -290,3 +290,34 @@ test('H. Free user with proposal & CV allowances sees no empty-credit alert and 
   // Separate Monthly vs Single Pass display
   assert.match(dashSrc, /Monthly: \$\{\(monthlyCredits \?\? 0\)\.toLocaleString\(\)\} · Single Pass:/);
 });
+
+// ─── I. Multi-CV (B2B/Enterprise) vs Single-CV (B2C) UX separation ───────────
+
+test('I. CVBuilder separates B2C single-CV upload from Enterprise multi-CV batch import without touching dedicated B2B pages', () => {
+  const cvSrc = read('src/pages/CVBuilder.tsx');
+  // Enterprise/Agency check gates UniversalBatchUpload inside CVBuilder
+  assert.match(cvSrc, /const isEnterprise =/);
+  assert.match(cvSrc, /\{isEnterprise && \(\s*<div[^>]*data-testid="enterprise-multi-cv-import"/);
+  // Single-CV DocumentDropzone appears before the Enterprise-only batch block
+  const singleIdx = cvSrc.indexOf('<DocumentDropzone');
+  const batchIdx = cvSrc.indexOf('<UniversalBatchUpload');
+  assert.ok(singleIdx > 0 && batchIdx > singleIdx, 'Single-CV DocumentDropzone must appear before Enterprise-only UniversalBatchUpload');
+  // Output language lock badge & toast match paid-plan pricing (not Pro-only)
+  assert.doesNotMatch(cvSrc, /requires a Pro plan or higher/);
+  assert.match(cvSrc, /🔒 Paid/);
+  // Dedicated B2B pages keep UniversalBatchUpload untouched
+  for (const b2bPage of ['src/pages/CandidatePoolPage.tsx', 'src/pages/EvaluatorModule.tsx', 'src/pages/AnalyzerModule.tsx']) {
+    assert.match(read(b2bPage), /<UniversalBatchUpload/, `${b2bPage} must retain UniversalBatchUpload`);
+  }
+});
+
+// ─── J. Quick Upload same-page & guest JOB_POSTINGS handoff on Dashboard ──────
+
+test('J. QuickNavUpload dispatches ready event and Dashboard consumes JOB_POSTINGS for both guests and same-page uploads', () => {
+  const quickSrc = read('src/components/upload/QuickNavUpload.tsx');
+  assert.match(quickSrc, /sovereign:quick-upload-ready/);
+
+  const dashSrc = read('src/pages/Dashboard.tsx');
+  assert.match(dashSrc, /window\.addEventListener\('sovereign:quick-upload-ready',\s*consumeQuickJob\)/);
+  assert.match(dashSrc, /consumeQuickUploadDocument\('JOB_POSTINGS'\)/);
+});
