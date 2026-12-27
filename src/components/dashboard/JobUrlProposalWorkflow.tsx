@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
-  CheckCircle2,
   Copy,
   Download,
   Edit3,
@@ -26,14 +25,15 @@ import {
   Wand2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLanguage } from '@/i18n/LanguageContext';
 import {
-  PROPOSAL_ANALYSIS_PROGRESS_STEPS,
   analyzeJobListing,
   validateClientJobUrl,
   type JobAnalysisResult,
   type ProposalExperienceMatch,
   type UserProfileForMatch,
 } from '@/lib/jobWorkflow';
+import { getProposalWorkflowCopy, type ProposalLivePhase } from '@/lib/jobWorkflowText';
 import { listSavedCvs, type SavedCvRecord } from '@/lib/savedCvStore';
 import { PaidOperationError, runPaidProposal } from '@/lib/paidOperations';
 import { newRequestId, postLiveOptimizeProposal } from '@/lib/liveGenerate';
@@ -78,24 +78,24 @@ export function JobUrlProposalWorkflow({
   onInsufficientCredits,
   onRequireAuth,
 }: JobUrlProposalWorkflowProps) {
+  const { language } = useLanguage();
+  const copy = getProposalWorkflowCopy(language);
+
   const [jobUrl, setJobUrl] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [progressStepIdx, setProgressStepIdx] = useState(0);
+  const [livePhase, setLivePhase] = useState<ProposalLivePhase>('idle');
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [manualJobDescription, setManualJobDescription] = useState('');
 
-  // Saved CV background selector for authenticated users
   const [savedCvs, setSavedCvs] = useState<SavedCvRecord[]>([]);
   const [selectedCvId, setSelectedCvId] = useState<string>('');
 
-  // Analysis & Experience match
   const [stage, setStage] = useState<Stage>('input');
   const [analysis, setAnalysis] = useState<JobAnalysisResult | null>(null);
   const [experienceMatch, setExperienceMatch] = useState<ProposalExperienceMatch | null>(null);
 
-  // Proposal generation & editor
   const [generating, setGenerating] = useState(false);
   const [refining, setRefining] = useState<string | null>(null);
   const [generateError, setGenerateError] = useState<string | null>(null);
@@ -113,15 +113,6 @@ export function JobUrlProposalWorkflow({
       setSelectedCvId(list[0].id);
     }
   }, [userId, selectedCvId]);
-
-  useEffect(() => {
-    if (!analyzing) return;
-    setProgressStepIdx(0);
-    const interval = window.setInterval(() => {
-      setProgressStepIdx((prev) => (prev < PROPOSAL_ANALYSIS_PROGRESS_STEPS.length - 1 ? prev + 1 : prev));
-    }, 900);
-    return () => window.clearInterval(interval);
-  }, [analyzing]);
 
   const selectedCv = savedCvs.find((item) => item.id === selectedCvId) || null;
 
@@ -149,7 +140,7 @@ export function JobUrlProposalWorkflow({
       setFallbackOpen(false);
       setFallbackReason(null);
     } else if (manualJobDescription.trim().length < 40) {
-      setUrlError('Please paste the full job or project description (at least 40 characters) so Sovereign can analyze it.');
+      setUrlError(copy.errDescriptionShort);
       return;
     }
 
@@ -159,6 +150,7 @@ export function JobUrlProposalWorkflow({
     }
 
     setAnalyzing(true);
+    setLivePhase(mode === 'url' ? 'fetching_job' : 'analyzing_job');
     try {
       const result = await analyzeJobListing({
         mode,
@@ -184,6 +176,7 @@ export function JobUrlProposalWorkflow({
         return;
       }
 
+      setLivePhase('analyzing_job');
       setAnalysis(result.analysis);
       setExperienceMatch(result.experienceMatch);
       setManualJobDescription(result.analysis.jobDescription);
@@ -195,15 +188,15 @@ export function JobUrlProposalWorkflow({
         jobDescription: result.analysis.jobDescription,
         platformType: result.analysis.isUpworkJob ? 'upwork' : platformType,
       });
-      toast.success(`Analyzed "${result.analysis.jobTitle}". Review your matched experience below.`);
     } finally {
       setAnalyzing(false);
+      setLivePhase('idle');
     }
   };
 
   const handleGenerateProposal = async (isRetry = false) => {
     if (!analysis) {
-      setGenerateError('Analyze a job listing first.');
+      setGenerateError(copy.errAnalyzeFirst);
       return;
     }
     if (!userId && !guestCanAct('proposal')) {
@@ -218,6 +211,7 @@ export function JobUrlProposalWorkflow({
     const requestId = isRetry && lastRequestId ? lastRequestId : newRequestId();
     setLastRequestId(requestId);
     setGenerating(true);
+    setLivePhase('generating_proposal');
     setGenerateError(null);
     setSavedToHistory(false);
 
@@ -237,7 +231,7 @@ export function JobUrlProposalWorkflow({
           jobDescription: analysis.jobDescription,
           pageUrl: analysis.sourceUrl || undefined,
           platformType: resolvedPlatform,
-          outputLanguage,
+          outputLanguage: outputLanguage || language,
           culturalTone,
           customProfession: profilePayload.profession || undefined,
           userProfile: {
@@ -288,12 +282,11 @@ export function JobUrlProposalWorkflow({
       trackEvent('proposal_generated', {
         source: 'dashboard_proposal',
         platform: resolvedPlatform,
-        output_language: outputLanguage,
+        output_language: outputLanguage || language,
         is_guest: !userId,
         used_free_allowance: data.usedFreeAllowance === true,
       });
       recordProductActionAndTrackRepeat('proposal', 'generated');
-      toast.success('Job-specific proposal generated. Review and customize before sending.');
     } catch (err) {
       if (err instanceof PaidOperationError) {
         if (err.code === 'credits') {
@@ -305,16 +298,18 @@ export function JobUrlProposalWorkflow({
         }
         setGenerateError(err.message);
       } else {
-        setGenerateError(err instanceof Error ? err.message : 'Could not generate proposal. Your job analysis is preserved.');
+        setGenerateError(err instanceof Error ? err.message : copy.errAnalyzeFirst);
       }
     } finally {
       setGenerating(false);
+      setLivePhase('idle');
     }
   };
 
   const handleRefine = async (style: 'shorten' | 'expand' | 'executive' | 'direct' | 'warm') => {
     if (!proposalText.trim() || !analysis) return;
     setRefining(style);
+    setLivePhase('refining');
     try {
       const res = await postLiveOptimizeProposal({
         type: 'tone-optimization',
@@ -322,10 +317,10 @@ export function JobUrlProposalWorkflow({
         refinementStyle: style,
         proposal: proposalText,
         jobDescription: analysis.jobDescription,
-        outputLanguage,
+        outputLanguage: outputLanguage || language,
       });
       if (!res.ok || typeof res.data?.result !== 'string' || !res.data.result.trim()) {
-        toast.error(res.error || 'Could not refine the proposal right now. Your draft is preserved.');
+        toast.error(res.error || copy.errAnalyzeFirst);
         return;
       }
       setProposalText(res.data.result.trim());
@@ -337,9 +332,10 @@ export function JobUrlProposalWorkflow({
         platform: analysis.platform,
       });
       recordProductActionAndTrackRepeat('proposal', 'refined');
-      toast.success(`Proposal updated (${style}).`);
+      toast.success(copy.toastRefined);
     } finally {
       setRefining(null);
+      setLivePhase('idle');
     }
   };
 
@@ -348,18 +344,15 @@ export function JobUrlProposalWorkflow({
     try {
       await navigator.clipboard.writeText(proposalText);
       setCopied(true);
-      toast.success('Proposal copied to clipboard.');
+      toast.success(copy.toastCopied);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error('Could not access clipboard. Select and copy the text manually.');
+      toast.error(copy.errCopyFailed);
     }
   };
 
   const handleSaveHistory = async () => {
-    if (!userId) {
-      toast.error('Sign in to save proposals to your history.');
-      return;
-    }
+    if (!userId) return;
     if (!proposalText.trim() || !analysis) return;
     setSaving(true);
     try {
@@ -368,9 +361,9 @@ export function JobUrlProposalWorkflow({
         : `${analysis.jobTitle}\n\n${analysis.jobDescription}`;
       await saveProposal(userId, jdWithSource, proposalText.trim());
       setSavedToHistory(true);
-      toast.success('Saved to your proposal history.');
+      toast.success(copy.toastSaved);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not save to proposal history.');
+      toast.error(err instanceof Error ? err.message : copy.errAnalyzeFirst);
     } finally {
       setSaving(false);
     }
@@ -378,6 +371,7 @@ export function JobUrlProposalWorkflow({
 
   const handleExport = async (format: 'pdf' | 'docx') => {
     if (!proposalText.trim()) return;
+    setLivePhase('exporting');
     try {
       const grant = await authorizePremiumDownload();
       const slug = (analysis?.jobTitle || 'job-proposal')
@@ -398,13 +392,13 @@ export function JobUrlProposalWorkflow({
         watermark_free: grant.watermarkFree,
         source: 'dashboard_proposal',
       });
-      toast.success(`Proposal exported as ${format.toUpperCase()}.`);
+      toast.success(copy.toastExported(format));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Could not export ${format.toUpperCase()}.`);
+      toast.error(err instanceof Error ? err.message : copy.errCopyFailed);
+    } finally {
+      setLivePhase('idle');
     }
   };
-
-  const stepIndex = stage === 'editor' ? 4 : stage === 'analysis' ? 2 : 1;
 
   return (
     <section
@@ -412,22 +406,13 @@ export function JobUrlProposalWorkflow({
       data-testid="job-url-proposal-workflow"
       className="mb-6 overflow-hidden rounded-2xl border border-stone-200 bg-white text-black shadow-sm"
     >
-      <div className="h-1.5 bg-amber-400" />
-      <div className="p-5 sm:p-6 space-y-5">
-        {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900 mb-2">
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-              Guided Job-to-Proposal Workflow
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-black">
-              Create a proposal for a specific job
-            </h2>
-            <p className="mt-1 text-sm text-stone-600 max-w-2xl">
-              Paste the job listing URL. Sovereign will analyze the project and create a proposal based on your actual experience and skills.
-            </p>
-          </div>
+      <div className="h-1 bg-amber-400" />
+      <div className="p-4 sm:p-6 space-y-4">
+        {/* Compact Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-black">
+            {copy.heading}
+          </h2>
           {stage !== 'input' && (
             <Button
               type="button"
@@ -437,55 +422,30 @@ export function JobUrlProposalWorkflow({
               className="border-stone-300 bg-white text-black hover:bg-stone-100 shrink-0"
             >
               <ArrowLeft className="h-4 w-4 mr-1.5" />
-              {stage === 'editor' ? 'Revisit Job Analysis' : 'Change Job URL'}
+              {stage === 'editor' ? copy.revisitAnalysis : copy.changeJobUrl}
             </Button>
           )}
         </div>
 
-        {/* Guided Steps */}
-        <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          {[
-            { num: 1, label: 'Paste Job URL' },
-            { num: 2, label: 'Analyze & Match' },
-            { num: 3, label: 'Generate Proposal' },
-            { num: 4, label: 'Edit & Save / Copy' },
-          ].map((item) => {
-            const active = stepIndex === item.num || (stage === 'analysis' && item.num === 3);
-            const done = stepIndex > item.num;
-            return (
-              <li
-                key={item.num}
-                className={`flex items-center gap-2 rounded-lg border px-3 py-2 font-medium ${
-                  active
-                    ? 'border-amber-400 bg-amber-50 text-black'
-                    : done
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                      : 'border-stone-200 bg-stone-50 text-stone-500'
-                }`}
-              >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                    active
-                      ? 'bg-amber-400 text-black'
-                      : done
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-stone-200 text-stone-600'
-                  }`}
-                >
-                  {done ? <Check className="h-3 w-3" /> : item.num}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </li>
-            );
-          })}
-        </ol>
+        {/* Live stage-driven status pill */}
+        {livePhase !== 'idle' && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="proposal-live-status"
+            className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
+          >
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600 shrink-0" />
+            <span>{copy.phaseStatus[livePhase]}</span>
+          </div>
+        )}
 
-        {/* STAGE 1: JOB URL INPUT */}
+        {/* INPUT STAGE */}
         {stage === 'input' && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="space-y-2">
               <label htmlFor="proposal-job-url-input" className="text-sm font-semibold text-black block">
-                Paste the job listing URL
+                {copy.jobUrlLabel}
               </label>
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
@@ -509,70 +469,34 @@ export function JobUrlProposalWorkflow({
                   className="h-11 bg-amber-400 text-black font-semibold hover:bg-amber-300 px-6 shrink-0"
                 >
                   {analyzing ? (
-                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Analyzing…</>
+                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {copy.analyzing}</>
                   ) : (
-                    <><Target className="h-4 w-4 mr-2" /> Analyze Job</>
+                    <><Target className="h-4 w-4 mr-2" /> {copy.analyzeJob}</>
                   )}
                 </Button>
               </div>
-              <p className="text-xs text-stone-500">
-                Works with public career pages, project briefs, and Upwork links (with instant manual fallback if a site blocks automated access).
-              </p>
             </div>
 
             {userId && savedCvs.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs">
                 <FileText className="h-3.5 w-3.5 text-amber-600" />
-                <span className="font-medium text-stone-700">Experience source CV:</span>
+                <span className="font-medium text-stone-700">{copy.experienceSourceCv}:</span>
                 <select
-                  aria-label="Select saved CV for experience matching"
+                  aria-label={copy.experienceSourceCv}
                   value={selectedCvId}
                   onChange={(e) => setSelectedCvId(e.target.value)}
                   className="rounded border border-stone-300 bg-white px-2 py-1 text-xs text-black"
                 >
-                  <option value="">Profile skills & experience only</option>
+                  <option value="">{copy.profileOnly}</option>
                   {savedCvs.map((cv) => (
-                    <option key={cv.id} value={cv.id}>
-                      {cv.label}
-                    </option>
+                    <option key={cv.id} value={cv.id}>{cv.label}</option>
                   ))}
                 </select>
               </div>
             )}
 
-            {analyzing && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2" role="status" aria-live="polite">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-900">
-                  Analyzing project & matching your experience
-                </p>
-                <ul className="space-y-1.5">
-                  {PROPOSAL_ANALYSIS_PROGRESS_STEPS.map((label, idx) => (
-                    <li
-                      key={label}
-                      className={`flex items-center gap-2 text-xs ${
-                        idx < progressStepIdx
-                          ? 'text-emerald-800 font-medium'
-                          : idx === progressStepIdx
-                            ? 'text-black font-semibold'
-                            : 'text-stone-400'
-                      }`}
-                    >
-                      {idx < progressStepIdx ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      ) : idx === progressStepIdx ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600" />
-                      ) : (
-                        <span className="h-3.5 w-3.5 rounded-full border border-stone-300 inline-block" />
-                      )}
-                      {label}…
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
             {urlError && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800">
+              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
                 <span>{urlError}</span>
               </div>
@@ -581,24 +505,20 @@ export function JobUrlProposalWorkflow({
             {fallbackOpen && (
               <div
                 data-testid="proposal-job-url-fallback"
-                className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-3"
+                className="rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 space-y-2.5"
               >
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" />
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-black">
-                      Automatic extraction was unavailable for this link
-                    </p>
-                    <p className="text-xs text-stone-700">
-                      {fallbackReason || 'Your URL is preserved. Paste the job or project description below to continue through the exact same analysis and proposal pipeline.'}
-                    </p>
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-black">{copy.fallbackTitle}</p>
+                    <p className="text-xs text-stone-700">{fallbackReason || copy.fallbackDefaultReason}</p>
                   </div>
                 </div>
                 <Textarea
                   value={manualJobDescription}
                   onChange={(e) => setManualJobDescription(e.target.value)}
-                  placeholder="Paste the client brief, deliverables, required skills, and any client questions here…"
-                  className="min-h-[170px] border-stone-300 bg-white text-black placeholder:text-stone-400"
+                  placeholder={copy.fallbackPlaceholder}
+                  className="min-h-[150px] border-stone-300 bg-white text-black placeholder:text-stone-400"
                 />
                 <div className="flex justify-end">
                   <Button
@@ -608,7 +528,7 @@ export function JobUrlProposalWorkflow({
                     className="bg-black text-white hover:bg-stone-800"
                   >
                     {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Target className="h-4 w-4 mr-2" />}
-                    Analyze Pasted Brief
+                    {copy.analyzePastedBrief}
                   </Button>
                 </div>
               </div>
@@ -616,24 +536,23 @@ export function JobUrlProposalWorkflow({
           </div>
         )}
 
-        {/* STAGE 2: PROJECT SUMMARY & TRUTHFUL EXPERIENCE MATCH */}
+        {/* ANALYSIS STAGE */}
         {stage === 'analysis' && analysis && experienceMatch && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Project Summary */}
-              <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-3">
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge className="bg-black text-white hover:bg-black">
-                    {analysis.isUpworkJob ? 'Upwork Job' : analysis.platform}
+                    {analysis.isUpworkJob ? copy.upworkBadge : analysis.platform}
                   </Badge>
                   {analysis.budget && (
                     <Badge variant="outline" className="border-amber-400 bg-amber-50 text-amber-950">
-                      Budget: {analysis.budget}
+                      {copy.budgetLabel}: {analysis.budget}
                     </Badge>
                   )}
                   {analysis.deadline && (
                     <Badge variant="outline" className="border-stone-300 text-stone-700">
-                      Timeline: {analysis.deadline}
+                      {copy.timelineLabel}: {analysis.deadline}
                     </Badge>
                   )}
                 </div>
@@ -644,7 +563,7 @@ export function JobUrlProposalWorkflow({
                 {analysis.deliverables.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                      Deliverables & Scope
+                      {copy.deliverablesHeading}
                     </p>
                     <ul className="space-y-1 text-xs text-stone-700">
                       {analysis.deliverables.slice(0, 4).map((d, i) => (
@@ -656,7 +575,7 @@ export function JobUrlProposalWorkflow({
                 {analysis.clientQuestions.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900 mb-1">
-                      Client Questions to Address
+                      {copy.clientQuestionsHeading}
                     </p>
                     <ul className="space-y-1 text-xs text-stone-800">
                       {analysis.clientQuestions.map((q, i) => (
@@ -668,7 +587,7 @@ export function JobUrlProposalWorkflow({
                 {analysis.proposalInstructions.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                      Proposal Instructions
+                      {copy.instructionsHeading}
                     </p>
                     <ul className="space-y-1 text-xs text-stone-700">
                       {analysis.proposalInstructions.map((inst, i) => (
@@ -679,15 +598,14 @@ export function JobUrlProposalWorkflow({
                 )}
               </div>
 
-              {/* Truthful User Experience Match */}
-              <div className="rounded-xl border border-amber-300 bg-amber-50/50 p-4 space-y-3">
+              <div className="rounded-xl border border-amber-300 bg-amber-50/50 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-amber-950">
-                    Your Matched Experience (Truthful Only)
+                    {copy.matchedExperienceHeading}
                   </p>
                   {userId && savedCvs.length > 0 && (
                     <select
-                      aria-label="Switch saved CV"
+                      aria-label={copy.experienceSourceCv}
                       value={selectedCvId}
                       onChange={(e) => {
                         const nextId = e.target.value;
@@ -697,7 +615,7 @@ export function JobUrlProposalWorkflow({
                       }}
                       className="rounded border border-stone-300 bg-white px-2 py-0.5 text-[11px] text-black"
                     >
-                      <option value="">Profile only</option>
+                      <option value="">{copy.profileOnly}</option>
                       {savedCvs.map((cv) => (
                         <option key={cv.id} value={cv.id}>{cv.label}</option>
                       ))}
@@ -717,7 +635,7 @@ export function JobUrlProposalWorkflow({
                 {experienceMatch.strongestSellingPoints.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-700 mb-1">
-                      Strongest Truthful Selling Points
+                      {copy.sellingPointsHeading}
                     </p>
                     <ul className="space-y-1 text-xs text-stone-800">
                       {experienceMatch.strongestSellingPoints.map((pt, i) => (
@@ -729,16 +647,12 @@ export function JobUrlProposalWorkflow({
                 {experienceMatch.experienceGaps.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-600 mb-1">
-                      Gaps Not Claimed (Honest Scope)
+                      {copy.gapsHeading}
                     </p>
-                    <p className="text-xs text-stone-600">
-                      {experienceMatch.experienceGaps.join(', ')}
-                    </p>
+                    <p className="text-xs text-stone-600">{experienceMatch.experienceGaps.join(', ')}</p>
                   </div>
                 )}
-                <p className="text-[11px] text-stone-600">
-                  Sovereign never invents past clients, portfolio items, years of experience, or achievements.
-                </p>
+                <p className="text-[11px] text-stone-600">{copy.truthfulnessNote}</p>
               </div>
             </div>
 
@@ -753,36 +667,34 @@ export function JobUrlProposalWorkflow({
                   onClick={() => void handleGenerateProposal(true)}
                   className="border-red-300 bg-white text-red-800 hover:bg-red-100 shrink-0"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 mr-1" /> Retry
+                  <RotateCcw className="h-3.5 w-3.5 mr-1" /> {copy.retry}
                 </Button>
               </div>
             )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-              <p className="text-xs text-stone-600">
-                Uses your standard proposal allowance (free first proposal, Single Pass, or 20 credits). You always review and submit manually.
-              </p>
+              <p className="text-xs text-stone-600">{copy.allowanceNote}</p>
               <Button
                 type="button"
                 size="lg"
+                aria-label="Generate Job-Specific Proposal"
                 onClick={() => void handleGenerateProposal(false)}
                 disabled={generating}
                 className="bg-amber-400 text-black font-bold hover:bg-amber-300 px-8 shrink-0"
               >
                 {generating ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Generating Proposal…</>
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {copy.generatingProposal}</>
                 ) : (
-                  <><Sparkles className="h-4 w-4 mr-2" /> Generate Job-Specific Proposal</>
+                  <><Sparkles className="h-4 w-4 mr-2" /> {copy.generateProposal}</>
                 )}
               </Button>
             </div>
           </div>
         )}
 
-        {/* STAGE 3: EDITABLE PROPOSAL EDITOR */}
+        {/* EDITOR STAGE */}
         {stage === 'editor' && proposalText && (
           <div className="space-y-4">
-            {/* Refinement & View Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
@@ -792,7 +704,7 @@ export function JobUrlProposalWorkflow({
                   onClick={() => setEditorMode('edit')}
                   className={editorMode === 'edit' ? 'bg-black text-white hover:bg-stone-800' : 'border-stone-300 bg-white text-black hover:bg-stone-100'}
                 >
-                  <Edit3 className="h-3.5 w-3.5 mr-1.5" /> Edit
+                  <Edit3 className="h-3.5 w-3.5 mr-1.5" /> {copy.edit}
                 </Button>
                 <Button
                   type="button"
@@ -801,9 +713,9 @@ export function JobUrlProposalWorkflow({
                   onClick={() => setEditorMode('preview')}
                   className={editorMode === 'preview' ? 'bg-black text-white hover:bg-stone-800' : 'border-stone-300 bg-white text-black hover:bg-stone-100'}
                 >
-                  <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
+                  <Eye className="h-3.5 w-3.5 mr-1.5" /> {copy.preview}
                 </Button>
-                <span className="mx-1 h-4 w-px bg-stone-200" />
+                <span className="mx-1 h-4 w-px bg-stone-200 hidden sm:inline-block" />
                 <Button
                   type="button"
                   size="sm"
@@ -813,7 +725,7 @@ export function JobUrlProposalWorkflow({
                   className="border-stone-300 bg-white text-black hover:bg-stone-100"
                 >
                   {refining === 'shorten' ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Minimize2 className="h-3.5 w-3.5 mr-1" />}
-                  Shorten
+                  {copy.shorten}
                 </Button>
                 <Button
                   type="button"
@@ -824,7 +736,7 @@ export function JobUrlProposalWorkflow({
                   className="border-stone-300 bg-white text-black hover:bg-stone-100"
                 >
                   {refining === 'expand' ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Maximize2 className="h-3.5 w-3.5 mr-1" />}
-                  Expand
+                  {copy.expand}
                 </Button>
                 <Button
                   type="button"
@@ -835,7 +747,7 @@ export function JobUrlProposalWorkflow({
                   className="border-stone-300 bg-white text-black hover:bg-stone-100"
                 >
                   {refining === 'executive' ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Wand2 className="h-3.5 w-3.5 mr-1" />}
-                  Refine Tone
+                  {copy.refineTone}
                 </Button>
               </div>
 
@@ -849,7 +761,7 @@ export function JobUrlProposalWorkflow({
                   className="border-stone-300 bg-white text-black hover:bg-stone-100"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${generating ? 'animate-spin' : ''}`} />
-                  Regenerate
+                  {copy.regenerate}
                 </Button>
                 <Button
                   type="button"
@@ -858,7 +770,7 @@ export function JobUrlProposalWorkflow({
                   className="bg-amber-400 text-black font-semibold hover:bg-amber-300"
                 >
                   {copied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
-                  {copied ? 'Copied' : 'Copy Proposal'}
+                  {copied ? copy.copied : copy.copyProposal}
                 </Button>
               </div>
             </div>
@@ -877,7 +789,6 @@ export function JobUrlProposalWorkflow({
               <ProposalDocumentView text={proposalText} />
             )}
 
-            {/* Footer actions: Save to History, Export, Manual Upwork Open */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200">
               <div className="flex flex-wrap items-center gap-2">
                 {userId && (
@@ -890,7 +801,7 @@ export function JobUrlProposalWorkflow({
                     className="border-stone-300 bg-white text-black hover:bg-stone-100"
                   >
                     {saving ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1.5" />}
-                    {savedToHistory ? 'Saved to History' : 'Save to Proposal History'}
+                    {savedToHistory ? copy.savedToHistory : copy.saveToHistory}
                   </Button>
                 )}
                 <Button
@@ -922,7 +833,7 @@ export function JobUrlProposalWorkflow({
                   className="border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
                 >
                   <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                  Open Job on Upwork (Manual Submit)
+                  {copy.openOnUpwork}
                 </Button>
               )}
             </div>

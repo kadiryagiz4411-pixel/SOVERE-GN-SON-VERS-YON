@@ -30,6 +30,7 @@ import {
   saveTailoredCv,
 } from '../src/lib/savedCvStore.ts';
 import { validateClientJobUrl } from '../src/lib/jobWorkflow.ts';
+import { getCvWorkflowCopy, getProposalWorkflowCopy } from '../src/lib/jobWorkflowText.ts';
 import {
   resetAnalyticsDedupForTests,
   trackEvent,
@@ -762,5 +763,36 @@ describe('Analytics consent, PII safety, API routing & page wiring', () => {
     assert.match(proposalWorkflow, /openUpworkJob/);
     assert.match(proposalWorkflow, /saveProposal/);
     assert.match(proposalWorkflow, /postLiveOptimizeProposal/);
+  });
+
+  it('keeps CV and Proposal Job-URL UIs wizard-free, localized in en/tr/de/fr, and driven by real processing stages', () => {
+    const cvWorkflow = readRepoFile('src/components/cv/JobUrlCvWorkflow.tsx');
+    const proposalWorkflow = readRepoFile('src/components/dashboard/JobUrlProposalWorkflow.tsx');
+
+    for (const [name, src] of [['JobUrlCvWorkflow.tsx', cvWorkflow], ['JobUrlProposalWorkflow.tsx', proposalWorkflow]]) {
+      assert.match(src, /useLanguage/, `${name} must adapt to current interface language`);
+      assert.doesNotMatch(src, /Guided Job-to-/, `${name} must not render tutorial/guided workflow banners`);
+      assert.doesNotMatch(src, /<ol\b/, `${name} must not render numbered wizard progress steps`);
+      assert.doesNotMatch(src, /setInterval\(/, `${name} must use real processing phases, not fake interval timers`);
+      assert.match(src, /livePhase/, `${name} must track real processing phase`);
+    }
+
+    const langs = ['en', 'tr', 'de', 'fr'];
+    const cvHeadings = new Set();
+    const proposalHeadings = new Set();
+    for (const lang of langs) {
+      const cvCopy = getCvWorkflowCopy(lang);
+      const prCopy = getProposalWorkflowCopy(lang);
+      assert.ok(cvCopy.heading.length > 0);
+      assert.ok(cvCopy.phaseStatus.fetching_job.length > 0);
+      assert.ok(cvCopy.phaseStatus.tailoring_cv.length > 0);
+      assert.ok(prCopy.heading.length > 0);
+      assert.ok(prCopy.phaseStatus.fetching_job.length > 0);
+      assert.ok(prCopy.phaseStatus.generating_proposal.length > 0);
+      cvHeadings.add(cvCopy.heading);
+      proposalHeadings.add(prCopy.heading);
+    }
+    assert.equal(cvHeadings.size, 4, 'CV workflow headings must be localized in all 4 languages');
+    assert.equal(proposalHeadings.size, 4, 'Proposal workflow headings must be localized in all 4 languages');
   });
 });
