@@ -806,4 +806,134 @@ describe('Analytics consent, PII safety, API routing & page wiring', () => {
     assert.equal(parsed.educationRequirements, 'Not explicitly stated');
     assert.equal(parsed.location, 'Sydney');
   });
+
+  it('uses Sovereign dark surface design tokens (no white or pure-black panels) across newly added workflows', () => {
+    const cvWorkflow = readRepoFile('src/components/cv/JobUrlCvWorkflow.tsx');
+    const proposalWorkflow = readRepoFile('src/components/dashboard/JobUrlProposalWorkflow.tsx');
+    const agencyWorkspace = readRepoFile('src/components/b2b/AgencyJobUrlWorkspace.tsx');
+
+    for (const [name, src] of [
+      ['JobUrlCvWorkflow.tsx', cvWorkflow],
+      ['JobUrlProposalWorkflow.tsx', proposalWorkflow],
+      ['AgencyJobUrlWorkspace.tsx', agencyWorkspace],
+    ]) {
+      assert.doesNotMatch(src, /\bbg-white\b/, `${name} must not use white backgrounds`);
+      assert.doesNotMatch(src, /\bbg-stone-\d+\b/, `${name} must not use light stone backgrounds`);
+      assert.doesNotMatch(src, /\bbg-(?:amber|emerald|red)-50\b/, `${name} must not use light pastel alert backgrounds`);
+      assert.doesNotMatch(src, /\bbg-black\b(?!\/)/, `${name} must not use pure black backgrounds`);
+    }
+
+    for (const [name, src] of [
+      ['JobUrlCvWorkflow.tsx', cvWorkflow],
+      ['JobUrlProposalWorkflow.tsx', proposalWorkflow],
+    ]) {
+      assert.match(src, /\bbg-card\b/, `${name} must use Sovereign bg-card surface token`);
+      assert.match(src, /\bborder-border\b/, `${name} must use Sovereign border-border token`);
+      assert.match(src, /\bbg-primary\b/, `${name} must preserve Sovereign gold primary accent`);
+    }
+    assert.match(cvWorkflow, /paper=\{false\}/, 'CVDocumentView inside JobUrlCvWorkflow must use Sovereign dark frame');
+  });
+
+  it('infers company from ATS URL slug, parses real-world ATS headings, deduplicates JSON-LD locations, and supports TR/DE/FR listings', () => {
+    const ghParsed = analyzeJobText({
+      extractionMode: 'url',
+      sourceUrl: 'https://job-boards.greenhouse.io/vercel/jobs/6230763004',
+      finalUrl: 'https://example-custom-careers.com/jobs/6230763004',
+      titleHint: 'Customer Support Engineer',
+      jobDescription: [
+        'The Role:',
+        '- Debug customer Next.js deployments and serverless functions',
+        'What you need:',
+        '- Strong TypeScript, React, and HTTP debugging skills',
+        '- 3+ years supporting developer platforms',
+        'Bonus if you:',
+        '- Experience with Edge Middleware and caching',
+      ].join('\n'),
+    });
+    assert.equal(ghParsed.companyName, 'Vercel');
+    assert.equal(ghParsed.responsibilities.length, 1);
+    assert.equal(ghParsed.requiredQualifications.length, 2);
+    assert.equal(ghParsed.preferredQualifications.length, 1);
+
+    const htmlWithDupLoc = `<html><head><script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      title: 'Senior Backend Engineer',
+      hiringOrganization: { '@type': 'Organization', name: 'Planet Labs' },
+      jobLocation: { '@type': 'Place', address: { addressLocality: 'Berlin', addressRegion: 'BERLIN', addressCountry: 'DE' } },
+      description: '<p>Build distributed Python and PostgreSQL data pipelines for Earth observation imagery, collaborate with platform engineering teams across Berlin and San Francisco, and maintain reliable cloud infrastructure.</p>',
+    })}</script></head><body></body></html>`;
+    const extracted = extractJobFromHtml(htmlWithDupLoc, 'https://example.com/jobs/planet', 'https://example.com/jobs/planet');
+    assert.ok(extracted, 'extractJobFromHtml should return structured analysis for JSON-LD JobPosting');
+    assert.equal(extracted.location, 'Berlin, DE');
+
+    const trParsed = analyzeJobText({
+      jobDescription: [
+        'Kıdemli Backend Yazılım Mühendisi - Acme Teknoloji',
+        'Konum: İstanbul, Türkiye (Hibrit)',
+        'İş Tanımı:',
+        '- Node.js ve TypeScript ile mikroservis geliştirmek',
+        'Aranan Nitelikler:',
+        '- Bilgisayar Mühendisliği Lisans mezunu',
+        '- En az 5 yıl backend deneyimi',
+        '- İleri düzey İngilizce ve Türkçe bilgisi',
+        'Tercih Sebebi:',
+        '- Redis ve GraphQL deneyimi',
+      ].join('\n'),
+    });
+    assert.equal(trParsed.location, 'İstanbul, Türkiye (Hibrit)');
+    assert.equal(trParsed.workArrangement, 'hybrid');
+    assert.equal(trParsed.seniority, 'Senior');
+    assert.equal(trParsed.responsibilities.length, 1);
+    assert.equal(trParsed.requiredQualifications.length, 3);
+    assert.equal(trParsed.preferredQualifications.length, 1);
+    assert.match(trParsed.experienceRequirements, /5 yıl/i);
+    assert.match(trParsed.educationRequirements, /Lisans/i);
+
+    const deParsed = analyzeJobText({
+      jobDescription: [
+        'Senior Entwickler',
+        'Standort: München, Deutschland (Vor Ort)',
+        'Ihre Aufgaben:',
+        '- Entwicklung mit React und TypeScript',
+        'Ihr Profil:',
+        '- Abgeschlossenes Studium der Informatik',
+        '- Mindestens 4 Jahre Berufserfahrung',
+      ].join('\n'),
+    });
+    assert.equal(deParsed.workArrangement, 'onsite');
+    assert.equal(deParsed.responsibilities.length, 1);
+    assert.equal(deParsed.requiredQualifications.length, 2);
+
+    const frParsed = analyzeJobText({
+      jobDescription: [
+        'Développeur Backend Confirmé',
+        'Lieu: Paris, France (Télétravail)',
+        'Vos missions:',
+        '- Concevoir des APIs Python',
+        'Profil recherché:',
+        '- Bac+5 en informatique',
+        '- Au moins 3 ans en backend',
+      ].join('\n'),
+    });
+    assert.equal(frParsed.workArrangement, 'remote');
+    assert.equal(frParsed.seniority, 'Mid-level');
+    assert.equal(frParsed.responsibilities.length, 1);
+    assert.equal(frParsed.requiredQualifications.length, 2);
+  });
+
+  it('normalizes bare public job board domains to https:// while still rejecting non-URLs, local hosts, and unsafe schemes', () => {
+    const srvBare = validateJobUrlSyntax('jobs.ashbyhq.com/linear/123');
+    assert.equal(srvBare.ok, true);
+    if (srvBare.ok) assert.equal(srvBare.url.href, 'https://jobs.ashbyhq.com/linear/123');
+
+    const cliBare = validateClientJobUrl('jobs.ashbyhq.com/linear/123');
+    assert.equal(cliBare.ok, true);
+    if (cliBare.ok) assert.equal(cliBare.normalized, 'https://jobs.ashbyhq.com/linear/123');
+
+    for (const bad of ['not-a-url', 'localhost:3000/job', 'javascript:alert(1)', 'file:///etc/passwd', 'ftp://example.com/job']) {
+      assert.equal(validateJobUrlSyntax(bad).ok, false, `server must reject ${bad}`);
+      assert.equal(validateClientJobUrl(bad).ok, false, `client must reject ${bad}`);
+    }
+  });
 });

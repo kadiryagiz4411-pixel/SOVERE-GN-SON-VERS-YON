@@ -124,7 +124,7 @@ export const PROPOSAL_ANALYSIS_PROGRESS_STEPS = [
 ] as const;
 
 /** Client-side pre-check so obvious typos get instant feedback; the server enforces full SSRF rules. */
-export function validateClientJobUrl(raw: string): { ok: true; normalized: string } | { ok: false; message: string } {
+export function validateClientJobUrl(raw: string): { ok: true; normalized: string; url: string } | { ok: false; message: string } {
   const trimmed = String(raw || '').trim();
   if (!trimmed) {
     return { ok: false, message: 'Paste the job listing URL (for example, https://company.com/careers/job-title).' };
@@ -132,9 +132,13 @@ export function validateClientJobUrl(raw: string): { ok: true; normalized: strin
   if (/[\s\r\n]/.test(trimmed)) {
     return { ok: false, message: 'URLs cannot contain spaces. Paste the job listing link only.' };
   }
+  const candidate = !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    && /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:\/|\?|#|$)/.test(trimmed)
+    ? `https://${trimmed}`
+    : trimmed;
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(candidate);
   } catch {
     return { ok: false, message: 'Enter a valid link starting with https:// or http://.' };
   }
@@ -145,7 +149,7 @@ export function validateClientJobUrl(raw: string): { ok: true; normalized: strin
   if (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '::1') {
     return { ok: false, message: 'Local or private network links cannot be analyzed.' };
   }
-  return { ok: true, normalized: parsed.href };
+  return { ok: true, normalized: parsed.href, url: parsed.href };
 }
 
 export async function analyzeJobListing(input: {

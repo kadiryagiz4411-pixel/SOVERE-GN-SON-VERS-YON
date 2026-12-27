@@ -305,9 +305,16 @@ export function validateJobUrlSyntax(rawUrl: string): UrlValidationResult {
     };
   }
 
+  // Auto-prepend https:// when the user pastes a bare public domain URL like "jobs.lever.co/company/role"
+  // without touching explicit schemes (ftp:, file:, javascript:) or bare non-domain strings.
+  const candidate = !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    && /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:\/|\?|#|$)/.test(trimmed)
+    ? `https://${trimmed}`
+    : trimmed;
+
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(candidate);
   } catch {
     return {
       ok: false,
@@ -601,7 +608,19 @@ function extractJobPostingJsonLd(html: string): JsonLdJobPosting | null {
       const locationStr = typeof addr === 'string'
         ? addr.trim()
         : addr && typeof addr === 'object'
-          ? [addr.addressLocality, addr.addressRegion, addr.addressCountry].map((v) => String(v || '').trim()).filter(Boolean).join(', ')
+          ? (() => {
+            const seen = new Set<string>();
+            const parts: string[] = [];
+            for (const rawPart of [addr.addressLocality, addr.addressRegion, addr.addressCountry]) {
+              const part = String(rawPart || '').trim();
+              if (!part) continue;
+              const key = part.toLowerCase();
+              if (seen.has(key)) continue;
+              seen.add(key);
+              parts.push(part);
+            }
+            return parts.join(', ');
+          })()
           : '';
 
       const locType = String(item.jobLocationType || '').toLowerCase();
@@ -793,7 +812,7 @@ function extractSectionLines(text: string, headingRe: RegExp, maxItems = 8): str
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const items: string[] = [];
   let capturing = false;
-  const anyHeading = /^(?:about(?:\s+the)?\s+(?:role|company|us|team|project)|overview|summary|responsibilities|what\s+you(?:'ll| will)\s+do|key\s+responsibilities|your\s+role|duties|requirements|required\s+qualifications|qualifications|must\s+have|what\s+we(?:'re| are)\s+looking\s+for|minimum\s+qualifications|preferred|nice\s+to\s+have|bonus|plus|benefits|compensation|salary|deliverables|scope|project\s+scope|questions|screening\s+questions|how\s+to\s+apply|proposal\s+instructions)[\s:]*$/i;
+  const anyHeading = /^(?:about(?:\s+the)?\s+(?:role|company|us|team|project)|about\s+you|who\s+you\s+are|overview|summary|responsibilities|what\s+you(?:'ll| will)\s+do|key\s+responsibilities|core\s+responsibilities|your\s+role|the\s+role|your\s+impact|duties|requirements|required\s+qualifications|qualifications|must\s+have|what\s+we(?:'re| are)\s+looking\s+for|what\s+you(?:'ll)?\s+bring|what\s+you\s+need|what\s+we\s+require|what\s+we\s+value|minimum\s+(?:qualifications|requirements)|preferred(?:\s+qualifications)?|nice\s+to\s+have|bonus(?:\s+if\s+you)?|plus|benefits|compensation|salary|deliverables|scope|project\s+scope|questions|screening\s+questions|how\s+to\s+apply|proposal\s+instructions|[iİıI]ş\s+tan[ıi]m[ıi]|görev\s+tan[ıi]m[ıi]|sorumluluklar|neler\s+yapacaks[ıi]n|aranan\s+nitelikler|genel\s+nitelikler|nitelikler|gereksinimler|beklentiler|tercih\s+sebebi|art[ıi]\s+nitelikler|ihre\s+aufgaben|deine\s+aufgaben|aufgaben|ihr\s+profil|dein\s+profil|anforderungen|qualifikationen|wünschenswert|von\s+vorteil|vos\s+missions|missions|responsabilités|profil\s+recherché|compétences\s+requises|prérequis|atouts)[\s:]*$/i;
 
   for (const line of lines) {
     const cleanHeading = line.replace(/^#+\s*/, '').replace(/:$/, '').trim();
@@ -817,12 +836,12 @@ function extractSectionLines(text: string, headingRe: RegExp, maxItems = 8): str
 }
 
 function extractSeniorityFromSegment(segment: string): string | null {
-  if (/\b(?:principal|staff|distinguished|director|vp|head of|cto|chief)\b/i.test(segment)) return 'Staff / Principal / Leadership';
-  if (/\b(?:tech lead|team lead|engineering lead|architect)\b/i.test(segment)) return 'Lead / Architect';
-  if (/\b(?:senior|sr\.?)\b/i.test(segment)) return 'Senior';
+  if (/\b(?:principal|staff|distinguished|director|vp|head of|cto|chief|direktör|müdür)\b/i.test(segment)) return 'Staff / Principal / Leadership';
+  if (/\b(?:tech lead|team lead|engineering lead|architect|tak[ıi]m lideri)\b/i.test(segment)) return 'Lead / Architect';
+  if (/\b(?:senior|sr\.?)\b|(?<![a-zA-Z0-9])k[ıi]demli(?![a-zA-Z0-9])/i.test(segment)) return 'Senior';
   if (/\b(?:lead)\b/i.test(segment)) return 'Lead / Architect';
-  if (/\b(?:mid[- ]level|intermediate|mid)\b/i.test(segment)) return 'Mid-level';
-  if (/\b(?:junior|jr\.?|entry[- ]level|graduate|intern)\b/i.test(segment)) return 'Junior / Entry-level';
+  if (/\b(?:mid[- ]level|intermediate|mid)\b|(?<![a-zA-Z0-9])confirm[eé](?![a-zA-Z0-9])/i.test(segment)) return 'Mid-level';
+  if (/\b(?:junior|jr\.?|entry[- ]level|graduate|intern|working student|werkstudent|praktikant|stajyer|yeni mezun|uzman yard[ıi]mc[ıi]s[ıi]|stagiaire)\b|(?<![a-zA-Z0-9])d[eé]butant(?![a-zA-Z0-9])/i.test(segment)) return 'Junior / Entry-level';
   return null;
 }
 
@@ -832,35 +851,46 @@ function extractSeniority(title: string, text: string): string {
 
 function extractWorkArrangement(text: string, hint: WorkArrangement = 'unspecified'): WorkArrangement {
   if (hint !== 'unspecified') return hint;
-  if (/\b(?:fully\s+remote|100%\s+remote|remote[- ]first|work\s+from\s+home|remote\s+(?:position|role|job|worldwide|us|eu))\b/i.test(text)) {
+  if (/\b(?:fully\s+remote|100%\s+remote|remote[- ]first|work\s+from\s+home|remote\s+(?:position|role|job|worldwide|us|eu)|uzaktan|evden\s+çalışma|télétravail)\b/i.test(text)) {
     return 'remote';
   }
-  if (/\bhybrid\b/i.test(text)) return 'hybrid';
-  if (/\b(?:on[- ]?site|in[- ]?office|in[- ]?person)\b/i.test(text)) return 'onsite';
+  if (/\b(?:hybrid|hibrit|hybride)\b/i.test(text)) return 'hybrid';
+  if (/\b(?:on[- ]?site|in[- ]?office|in[- ]?person|ofisten|yerinde|vor\s+ort|sur\s+site|présentiel)\b/i.test(text)) return 'onsite';
   if (/\bremote\b/i.test(text.slice(0, 800))) return 'remote';
   return 'unspecified';
 }
 
 function extractExperienceRequirement(text: string, fallback = ''): string {
   if (fallback) return fallback.slice(0, 180);
-  const match = text.match(/\b(\d+\s*(?:\+|to|-|–)?\s*\d*\s+years?\s+(?:of\s+)?[^\n.;]{3,90})/i);
+  const match = text.match(/\b((?:en\s+az\s+|mindestens\s+|au\s+moins\s+)?\d+\s*(?:\+|to|-|–)?\s*\d*\s+(?:years?|yıl|sene|jahre[n]?|ans?)\b[^\n.;]{0,90})/i);
   return match ? match[1].replace(/\s+/g, ' ').trim() : 'Not explicitly stated';
 }
 
 function extractEducationRequirement(text: string, fallback = ''): string {
   if (fallback) return fallback.slice(0, 180);
   const match = text.match(
-    /\b((?:bachelor(?:'s)?|master(?:'s)?|ph\.?d\.?|mba|degree|diploma|certification)\b[^\n.;]{0,110}|(?:B\.?S\.?|B\.?A\.?|M\.?S\.?)(?:\s*\/\s*(?:B\.?S\.?|B\.?A\.?|M\.?S\.?))?\s+(?:in|degree|or)\b[^\n.;]{0,100})/i,
+    /\b((?:bachelor(?:'s)?|master(?:'s)?|ph\.?d\.?|mba|degree|diploma|certification|lisans|yüksek\s+lisans|ön\s+lisans|üniversite\s+mezunu|doktora|studium|hochschulabschluss|bac\+\d|diplôme)\b[^\n.;]{0,110}|(?:B\.?S\.?|B\.?A\.?|M\.?S\.?)(?:\s*\/\s*(?:B\.?S\.?|B\.?A\.?|M\.?S\.?))?\s+(?:in|degree|or)\b[^\n.;]{0,100})/i,
   );
   return match ? match[1].replace(/\s+/g, ' ').trim() : 'Not explicitly stated';
 }
 
 function extractLanguages(text: string): string[] {
-  const candidates = [
-    'English', 'Turkish', 'German', 'French', 'Spanish', 'Portuguese',
-    'Italian', 'Dutch', 'Polish', 'Arabic', 'Japanese', 'Korean', 'Mandarin',
+  const candidates: Array<[string, RegExp]> = [
+    ['English', /(?<![a-zA-Z])(?:english|[iİıI]ngilizce|englisch|anglais)(?![a-zA-Z])/i],
+    ['Turkish', /(?<![a-zA-Z])(?:turkish|t[üu]rk[çc]e|t[üu]rkisch|turc)(?![a-zA-Z])/i],
+    ['German', /(?<![a-zA-Z])(?:german|almanca|deutsch|allemand)(?![a-zA-Z])/i],
+    ['French', /(?<![a-zA-Z])(?:french|frans[ıi]zca|franz[öo]sisch|fran[çc]ais)(?![a-zA-Z])/i],
+    ['Spanish', /(?<![a-zA-Z])(?:spanish|[iİıI]spanyolca|spanisch|espagnol)(?![a-zA-Z])/i],
+    ['Portuguese', /(?<![a-zA-Z])(?:portuguese|portekizce|portugiesisch|portugais)(?![a-zA-Z])/i],
+    ['Italian', /(?<![a-zA-Z])(?:italian|[iİıI]talyanca|italienisch|italien)(?![a-zA-Z])/i],
+    ['Dutch', /(?<![a-zA-Z])(?:dutch|hollandaca|niederl[äa]ndisch|n[ée]erlandais)(?![a-zA-Z])/i],
+    ['Polish', /(?<![a-zA-Z])(?:polish|leh[çc]e|polnisch|polonais)(?![a-zA-Z])/i],
+    ['Arabic', /(?<![a-zA-Z])(?:arabic|arap[çc]a|arabisch|arabe)(?![a-zA-Z])/i],
+    ['Japanese', /(?<![a-zA-Z])(?:japanese|japonca|japanisch|japonais)(?![a-zA-Z])/i],
+    ['Korean', /(?<![a-zA-Z])(?:korean|korece|koreanisch|cor[ée]en)(?![a-zA-Z])/i],
+    ['Mandarin', /(?<![a-zA-Z])(?:mandarin|chinese|[çc]ince|chinesisch|chinois)(?![a-zA-Z])/i],
   ];
-  const found = candidates.filter((lang) => new RegExp(`\\b${lang}\\b`, 'i').test(text));
+  const found = candidates.filter(([, re]) => re.test(text)).map(([name]) => name);
   return found.length ? found.slice(0, 5) : ['Not specified'];
 }
 
@@ -920,6 +950,27 @@ function inferTitleAndCompany(text: string, metaTitle = '', h1 = '', siteName = 
   };
 }
 
+function inferCompanyFromAtsUrl(url: string | null): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (
+      (host === 'job-boards.greenhouse.io' || host === 'boards.greenhouse.io' || host === 'jobs.lever.co' || host === 'jobs.ashbyhq.com' || host === 'apply.workable.com')
+      && parts.length >= 1
+    ) {
+      const slug = parts[0].replace(/[-_]+/g, ' ').trim();
+      if (slug && !/^(?:jobs|careers|embed|apply|v\d+)$/i.test(slug)) {
+        return slug.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 60);
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export function analyzeJobText(input: {
   jobDescription: string;
   sourceUrl?: string | null;
@@ -943,7 +994,12 @@ export function analyzeJobText(input: {
   const platform = detectJobPlatform(finalUrl || url, cleanDesc);
   const inferred = inferTitleAndCompany(cleanDesc, input.titleHint || '', input.titleHint || '', input.companyHint || '');
   const jobTitle = (input.titleHint || inferred.jobTitle).trim().slice(0, 120) || 'Target Role';
-  const companyName = (input.companyHint || inferred.companyName).trim().slice(0, 80) || 'Not specified';
+  const rawCompany = (input.companyHint || inferred.companyName).trim();
+  const companyName = (
+    rawCompany && rawCompany !== 'Not specified'
+      ? rawCompany
+      : inferCompanyFromAtsUrl(finalUrl) || inferCompanyFromAtsUrl(url) || 'Not specified'
+  ).slice(0, 80);
 
   const techSkills = normalizeSkillList([
     ...(input.skillsHint || []),
@@ -953,19 +1009,19 @@ export function analyzeJobText(input: {
 
   const parsedResp = extractSectionLines(
     cleanDesc,
-    /^(?:responsibilities|key responsibilities|what you(?:'ll| will) do|your role|duties|in this role)/i,
+    /^(?:responsibilities|key responsibilities|core responsibilities|what you(?:'ll| will) do|your role|the role|duties|in this role|your impact|[iİıI]ş tan[ıi]m[ıi]|görev tan[ıi]m[ıi]|sorumluluklar|neler yapacaks[ıi]n|ihre aufgaben|aufgaben|deine aufgaben|missions|vos missions|responsabilités)/i,
   );
   const responsibilities = [...new Set([...(input.responsibilitiesHint || []), ...parsedResp])].slice(0, 8);
 
   const parsedReq = extractSectionLines(
     cleanDesc,
-    /^(?:requirements|required qualifications|qualifications|must have|minimum qualifications|what we(?:'re| are) looking for|what you bring)/i,
+    /^(?:requirements|required qualifications|qualifications|must have|minimum qualifications|minimum requirements|what we(?:'re| are) looking for|what you(?:'ll)? bring|what you need|what we require|who you are|about you|you(?:'ll| will) be a great fit|aranan nitelikler|gereksinimler|nitelikler|genel nitelikler|beklentiler|ihr profil|anforderungen|qualifikationen|dein profil|profil recherché|compétences requises|prérequis)/i,
   );
   const requiredQualifications = [...new Set([...(input.qualificationsHint || []), ...parsedReq])].slice(0, 8);
 
   const preferredQualifications = extractSectionLines(
     cleanDesc,
-    /^(?:preferred(?: qualifications)?|nice to have|bonus|plus|good to have)/i,
+    /^(?:preferred(?: qualifications)?|nice to have|bonus(?: if you)?|plus|good to have|what we value|tercih sebebi|artı nitelikler|wünschenswert|von vorteil|atouts|un plus)/i,
   ).slice(0, 6);
 
   const deliverables = extractSectionLines(
@@ -995,7 +1051,7 @@ export function analyzeJobText(input: {
     potentialChallenges.push('Meeting strict security, privacy, or compliance expectations.');
   }
 
-  const rawLocationMatch = cleanDesc.match(/\b(?:location|based in)[\s:]+([^\n|.;]{2,60})/i)?.[1]?.trim() || '';
+  const rawLocationMatch = cleanDesc.match(/\b(?:location|based in|konum|lokasyon|şehir|standort|arbeitsort|lieu|localisation)[\s:]+([^\n|.;]{2,60})/i)?.[1]?.trim() || '';
   const locationFromText = rawLocationMatch
     .replace(/,\s*(?:the|we|this|you|where|with|and|or|which|our)\b[\s\S]*$/i, '')
     .trim();

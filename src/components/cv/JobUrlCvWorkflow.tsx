@@ -222,12 +222,15 @@ export function JobUrlCvWorkflow({
       return;
     }
 
+    let normalizedUrl = jobUrl.trim();
     if (mode === 'url') {
-      const check = validateClientJobUrl(jobUrl);
+      const check = validateClientJobUrl(normalizedUrl);
       if (check.ok === false) {
         setUrlError(check.message);
         return;
       }
+      normalizedUrl = check.url;
+      setJobUrl(normalizedUrl);
       setFallbackOpen(false);
       setFallbackReason(null);
     } else if (manualJobDescription.trim().length < 40) {
@@ -241,7 +244,7 @@ export function JobUrlCvWorkflow({
       const result = await analyzeJobListing({
         mode,
         workflow: 'cv',
-        url: jobUrl.trim() || undefined,
+        url: normalizedUrl || undefined,
         jobDescription: mode === 'manual' ? manualJobDescription.trim() : undefined,
         cvText: cvText.trim(),
       });
@@ -432,13 +435,13 @@ export function JobUrlCvWorkflow({
     <section
       aria-label="Create a CV tailored to a job"
       data-testid="job-url-cv-workflow"
-      className="mb-8 overflow-hidden rounded-2xl border border-stone-200 bg-white text-black shadow-sm"
+      className="mb-8 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm"
     >
-      <div className="h-1 bg-amber-400" />
+      <div className="h-1 bg-primary" />
       <div className="p-4 sm:p-6 space-y-5">
         {/* Compact Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-black">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
             {copy.heading}
           </h2>
           {stage !== 'input' && (
@@ -447,7 +450,7 @@ export function JobUrlCvWorkflow({
               variant="outline"
               size="sm"
               onClick={() => setStage(stage === 'result' ? 'comparison' : 'input')}
-              className="border-stone-300 bg-white text-black hover:bg-stone-100 shrink-0"
+              className="border-border bg-background/60 text-foreground hover:bg-muted shrink-0"
             >
               <ArrowLeft className="h-4 w-4 mr-1.5" />
               {stage === 'result' ? copy.backToAnalysis : copy.editCvOrUrl}
@@ -461,9 +464,9 @@ export function JobUrlCvWorkflow({
             role="status"
             aria-live="polite"
             data-testid="cv-live-status"
-            className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
+            className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-foreground"
           >
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-600 shrink-0" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
             <span>{copy.phaseStatus[livePhase]}</span>
           </div>
         )}
@@ -474,13 +477,13 @@ export function JobUrlCvWorkflow({
             {/* CV Upload / Saved CV */}
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-black">{copy.cvLabel}</span>
+                <span className="text-sm font-semibold text-foreground">{copy.cvLabel}</span>
                 {cvText.trim().length >= 20 && (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setShowRawCv((v) => !v)}
-                      className="text-xs font-medium text-stone-600 underline underline-offset-2 hover:text-black"
+                      className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
                     >
                       {showRawCv ? copy.hideCvText : copy.reviewCvText}
                     </button>
@@ -490,7 +493,7 @@ export function JobUrlCvWorkflow({
                         size="sm"
                         variant="outline"
                         onClick={handleSaveCurrentOriginalCv}
-                        className="h-7 text-xs border-stone-300 bg-white text-black hover:bg-stone-100"
+                        className="h-7 text-xs border-border bg-background/60 text-foreground hover:bg-muted"
                       >
                         <Save className="h-3 w-3 mr-1" /> {copy.saveOriginalCv}
                       </Button>
@@ -501,16 +504,16 @@ export function JobUrlCvWorkflow({
 
               {userId && savedCvs.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-stone-500">{copy.savedCvsHeading}:</span>
+                  <span className="text-xs font-medium text-muted-foreground">{copy.savedCvsHeading}:</span>
                   {savedCvs.slice(0, 6).map((item) => {
                     const isSelected = selectedSavedCvId === item.id;
                     return (
                       <div
                         key={item.id}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
                           isSelected
-                            ? 'border-amber-500 bg-amber-100 text-black font-semibold'
-                            : 'border-stone-200 bg-white text-stone-800 hover:border-amber-400'
+                            ? 'border-primary/60 bg-primary/15 text-foreground font-semibold'
+                            : 'border-border bg-background/60 text-foreground hover:border-primary/40'
                         }`}
                       >
                         <button
@@ -518,9 +521,9 @@ export function JobUrlCvWorkflow({
                           onClick={() => handleSelectSavedCv(item)}
                           className="inline-flex items-center gap-1.5 text-left"
                         >
-                          <FileText className="h-3.5 w-3.5 text-amber-600" />
+                          <FileText className="h-3.5 w-3.5 text-primary" />
                           <span className="max-w-[160px] truncate">{item.label}</span>
-                          <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                             {item.kind === 'tailored' ? copy.tailoredBadge : copy.originalBadge}
                           </span>
                         </button>
@@ -532,7 +535,7 @@ export function JobUrlCvWorkflow({
                             setSavedCvs(listSavedCvs(userId));
                             if (selectedSavedCvId === item.id) setSelectedSavedCvId(null);
                           }}
-                          className="ml-0.5 rounded p-0.5 text-stone-400 hover:bg-stone-200 hover:text-stone-700"
+                          className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -555,15 +558,15 @@ export function JobUrlCvWorkflow({
               />
 
               {cvText.trim().length >= 20 ? (
-                <div className="rounded-xl border border-emerald-300 bg-emerald-50/60 p-3.5">
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-black">
+                        <p className="truncate text-sm font-semibold text-foreground">
                           {cvSourceLabel || copy.cvReady}
                         </p>
-                        <p className="text-xs text-stone-600">{copy.wordsExtracted(wordCount)}</p>
+                        <p className="text-xs text-muted-foreground">{copy.wordsExtracted(wordCount)}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -572,7 +575,7 @@ export function JobUrlCvWorkflow({
                         size="sm"
                         variant="outline"
                         onClick={() => fileInputRef.current?.click()}
-                        className="border-stone-300 bg-white text-black hover:bg-stone-100"
+                        className="border-border bg-background/60 text-foreground hover:bg-muted"
                       >
                         <RefreshCw className="h-3.5 w-3.5 mr-1" /> {copy.replace}
                       </Button>
@@ -581,7 +584,7 @@ export function JobUrlCvWorkflow({
                         size="sm"
                         variant="outline"
                         onClick={handleRemoveCv}
-                        className="border-stone-300 bg-white text-stone-700 hover:bg-red-50 hover:text-red-700"
+                        className="border-border bg-background/60 text-muted-foreground hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
                       >
                         <Trash2 className="h-3.5 w-3.5 mr-1" /> {copy.remove}
                       </Button>
@@ -604,30 +607,30 @@ export function JobUrlCvWorkflow({
                   }}
                   className={`flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${
                     dragOver
-                      ? 'border-amber-500 bg-amber-50'
-                      : 'border-stone-300 bg-stone-50/70 hover:border-amber-400 hover:bg-amber-50/40'
+                      ? 'border-primary bg-primary/10'
+                      : 'border-border bg-background/40 hover:border-primary/50 hover:bg-primary/5'
                   }`}
                 >
-                  <Upload className="mb-1.5 h-5 w-5 text-amber-600" />
-                  <span className="text-sm font-semibold text-black">
+                  <Upload className="mb-1.5 h-5 w-5 text-primary" />
+                  <span className="text-sm font-semibold text-foreground">
                     {uploadBusy ? copy.dropzoneReading : copy.dropzoneIdle}
                   </span>
-                  <span className="mt-0.5 text-xs text-stone-500">{copy.dropzoneHint}</span>
-                  <span className="mt-2.5 inline-flex h-8 items-center rounded-lg bg-amber-400 px-3.5 text-xs font-semibold text-black">
+                  <span className="mt-0.5 text-xs text-muted-foreground">{copy.dropzoneHint}</span>
+                  <span className="mt-2.5 inline-flex h-8 items-center rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground">
                     {copy.chooseFile}
                   </span>
                 </button>
               )}
 
               {uploadBusy && (
-                <div className="h-1.5 overflow-hidden rounded-full bg-stone-200">
-                  <div className="h-full bg-amber-400 transition-all" style={{ width: `${uploadProgress}%` }} />
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full bg-primary transition-all" style={{ width: `${uploadProgress}%` }} />
                 </div>
               )}
 
               {uploadError && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
                   <span>{uploadError}</span>
                 </div>
               )}
@@ -641,19 +644,19 @@ export function JobUrlCvWorkflow({
                     onSyncFields?.({ uploadedText: e.target.value });
                   }}
                   placeholder={copy.pasteCvPlaceholder}
-                  className="min-h-[140px] border-stone-300 bg-white text-black placeholder:text-stone-400"
+                  className="min-h-[140px] border-border bg-background text-foreground placeholder:text-muted-foreground"
                 />
               )}
             </div>
 
             {/* Job URL Input */}
-            <div className="space-y-2.5 border-t border-stone-200 pt-4">
-              <label htmlFor="cv-job-url-input" className="text-sm font-semibold text-black block">
+            <div className="space-y-2.5 border-t border-border pt-4">
+              <label htmlFor="cv-job-url-input" className="text-sm font-semibold text-foreground block">
                 {copy.jobUrlLabel}
               </label>
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
-                  <Link2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+                  <Link2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="cv-job-url-input"
                     type="url"
@@ -664,14 +667,14 @@ export function JobUrlCvWorkflow({
                     }}
                     placeholder="https://company.com/careers/job-title"
                     aria-label="Paste the job listing URL"
-                    className="pl-9 h-11 border-stone-300 bg-white text-black placeholder:text-stone-400"
+                    className="pl-9 h-11 border-border bg-background text-foreground placeholder:text-muted-foreground"
                   />
                 </div>
                 <Button
                   type="button"
                   onClick={() => void runAnalysis('url')}
                   disabled={analyzing}
-                  className="h-11 bg-amber-400 text-black font-semibold hover:bg-amber-300 px-6 shrink-0"
+                  className="h-11 bg-primary text-primary-foreground font-semibold hover:bg-primary/90 px-6 shrink-0"
                 >
                   {analyzing ? (
                     <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {copy.analyzing}</>
@@ -682,8 +685,8 @@ export function JobUrlCvWorkflow({
               </div>
 
               {urlError && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
                   <span>{urlError}</span>
                 </div>
               )}
@@ -691,27 +694,27 @@ export function JobUrlCvWorkflow({
               {fallbackOpen && (
                 <div
                   data-testid="cv-job-url-fallback"
-                  className="rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 space-y-2.5"
+                  className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                    <AlertCircle className="h-4 w-4 shrink-0 text-primary mt-0.5" />
                     <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-black">{copy.fallbackTitle}</p>
-                      <p className="text-xs text-stone-700">{fallbackReason || copy.fallbackDefaultReason}</p>
+                      <p className="text-sm font-semibold text-foreground">{copy.fallbackTitle}</p>
+                      <p className="text-xs text-muted-foreground">{fallbackReason || copy.fallbackDefaultReason}</p>
                     </div>
                   </div>
                   <Textarea
                     value={manualJobDescription}
                     onChange={(e) => setManualJobDescription(e.target.value)}
                     placeholder={copy.fallbackPlaceholder}
-                    className="min-h-[150px] border-stone-300 bg-white text-black placeholder:text-stone-400"
+                    className="min-h-[150px] border-border bg-background text-foreground placeholder:text-muted-foreground"
                   />
                   <div className="flex justify-end">
                     <Button
                       type="button"
                       onClick={() => void runAnalysis('manual')}
                       disabled={analyzing}
-                      className="bg-black text-white hover:bg-stone-800"
+                      className="bg-primary text-primary-foreground font-semibold hover:bg-primary/90"
                     >
                       {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Target className="h-4 w-4 mr-2" />}
                       {copy.analyzePastedJob}
@@ -727,49 +730,49 @@ export function JobUrlCvWorkflow({
         {stage === 'comparison' && analysis && comparison && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-1.5">
+              <div className="lg:col-span-2 rounded-xl border border-border bg-background/60 p-4 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge className="bg-black text-white hover:bg-black">{analysis.seniority}</Badge>
-                  <Badge variant="outline" className="border-stone-300 text-stone-700">
+                  <Badge className="bg-primary/15 text-primary border border-primary/30 hover:bg-primary/20">{analysis.seniority}</Badge>
+                  <Badge variant="outline" className="border-border text-muted-foreground">
                     {analysis.workArrangement !== 'unspecified' ? analysis.workArrangement : analysis.location}
                   </Badge>
-                  <Badge variant="outline" className="border-stone-300 text-stone-700">
+                  <Badge variant="outline" className="border-border text-muted-foreground">
                     {analysis.extractionMode === 'url' ? copy.extractedFromUrl : copy.manualJobText}
                   </Badge>
                 </div>
-                <h3 className="text-lg font-bold text-black">{analysis.jobTitle}</h3>
-                <p className="text-sm text-stone-700">
+                <h3 className="text-lg font-bold text-foreground">{analysis.jobTitle}</h3>
+                <p className="text-sm text-muted-foreground">
                   {analysis.companyName} · {analysis.location}
                 </p>
                 {analysis.experienceRequirements !== 'Not explicitly stated' && (
-                  <p className="text-xs text-stone-600">
-                    <strong>{copy.experienceLabel}:</strong> {analysis.experienceRequirements}
+                  <p className="text-xs text-muted-foreground">
+                    <strong className="text-foreground">{copy.experienceLabel}:</strong> {analysis.experienceRequirements}
                   </p>
                 )}
                 {analysis.educationRequirements !== 'Not explicitly stated' && (
-                  <p className="text-xs text-stone-600">
-                    <strong>{copy.educationLabel}:</strong> {analysis.educationRequirements}
+                  <p className="text-xs text-muted-foreground">
+                    <strong className="text-foreground">{copy.educationLabel}:</strong> {analysis.educationRequirements}
                   </p>
                 )}
               </div>
 
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col justify-between">
+              <div className="rounded-xl border border-primary/30 bg-gradient-to-br from-primary/10 to-card p-4 flex flex-col justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-amber-900">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">
                     {copy.fitScoreHeading}
                   </p>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span className="text-4xl font-extrabold text-black">{comparison.fitScoreEstimate}%</span>
-                    <span className="text-xs font-semibold text-amber-900">{comparison.fitLabel}</span>
+                    <span className="text-4xl font-extrabold text-foreground">{comparison.fitScoreEstimate}%</span>
+                    <span className="text-xs font-semibold text-primary">{comparison.fitLabel}</span>
                   </div>
                 </div>
-                <p className="mt-2.5 text-[11px] leading-relaxed text-stone-700">{comparison.fitDisclaimer}</p>
+                <p className="mt-2.5 text-[11px] leading-relaxed text-muted-foreground">{comparison.fitDisclaimer}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-900">
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
                   {copy.matchingSkillsHeading}
                 </p>
                 {comparison.matchedSkills.length > 0 ? (
@@ -777,17 +780,17 @@ export function JobUrlCvWorkflow({
                     {comparison.matchedSkills.map((skill) => (
                       <span
                         key={skill}
-                        className="rounded-md bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-900"
+                        className="rounded-md border border-emerald-500/25 bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-300"
                       >
                         {skill}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-stone-600">{copy.limitedOverlap}</p>
+                  <p className="text-xs text-muted-foreground">{copy.limitedOverlap}</p>
                 )}
                 {comparison.matchingExperienceHighlights.length > 0 && (
-                  <ul className="mt-1.5 space-y-1 text-xs text-stone-700">
+                  <ul className="mt-1.5 space-y-1 text-xs text-muted-foreground">
                     {comparison.matchingExperienceHighlights.slice(0, 3).map((line, i) => (
                       <li key={i}>• {line}</li>
                     ))}
@@ -795,8 +798,8 @@ export function JobUrlCvWorkflow({
                 )}
               </div>
 
-              <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-800">
+              <div className="rounded-xl border border-border bg-background/60 p-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground">
                   {copy.missingKeywordsHeading}
                 </p>
                 {comparison.missingKeywords.length > 0 || comparison.weaklyRepresentedKeywords.length > 0 ? (
@@ -804,7 +807,7 @@ export function JobUrlCvWorkflow({
                     {comparison.weaklyRepresentedKeywords.map((kw) => (
                       <span
                         key={`w-${kw}`}
-                        className="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900"
+                        className="rounded-md border border-primary/30 bg-primary/15 px-2 py-1 text-xs font-medium text-primary"
                       >
                         {kw} ({copy.weakTag})
                       </span>
@@ -812,28 +815,28 @@ export function JobUrlCvWorkflow({
                     {comparison.missingKeywords.map((kw) => (
                       <span
                         key={`m-${kw}`}
-                        className="rounded-md bg-stone-200 px-2 py-1 text-xs font-medium text-stone-800"
+                        className="rounded-md border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground"
                       >
                         {kw}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-emerald-800">{copy.allKeywordsPresent}</p>
+                  <p className="text-xs text-emerald-400">{copy.allKeywordsPresent}</p>
                 )}
-                <p className="text-[11px] text-stone-600 pt-1">{copy.truthfulnessNote}</p>
+                <p className="text-[11px] text-muted-foreground pt-1">{copy.truthfulnessNote}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-800">
+              <div className="rounded-xl border border-border bg-background/60 p-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground">
                   {copy.improvementsHeading}
                 </p>
-                <ul className="space-y-1.5 text-xs text-stone-700">
+                <ul className="space-y-1.5 text-xs text-muted-foreground">
                   {comparison.improvementOpportunities.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -841,18 +844,18 @@ export function JobUrlCvWorkflow({
                     .filter((c) => c.status === 'improve')
                     .map((c, idx) => (
                       <li key={`ats-${idx}`} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-stone-400" />
-                        <span><strong>{c.area}:</strong> {c.detail}</span>
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground" />
+                        <span><strong className="text-foreground">{c.area}:</strong> {c.detail}</span>
                       </li>
                     ))}
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-800">
+              <div className="rounded-xl border border-border bg-background/60 p-4 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground">
                   {copy.keyRequirementsHeading}
                 </p>
-                <ul className="space-y-1.5 text-xs text-stone-700">
+                <ul className="space-y-1.5 text-xs text-muted-foreground">
                   {(analysis.requiredQualifications.length > 0
                     ? analysis.requiredQualifications
                     : analysis.responsibilities
@@ -860,22 +863,22 @@ export function JobUrlCvWorkflow({
                     <li key={idx}>• {req}</li>
                   ))}
                   {analysis.requiredQualifications.length === 0 && analysis.responsibilities.length === 0 && (
-                    <li className="text-stone-500">{copy.requirementsFallbackNote}</li>
+                    <li className="text-muted-foreground">{copy.requirementsFallbackNote}</li>
                   )}
                 </ul>
               </div>
             </div>
 
             {generateError && (
-              <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+              <div className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
                 <span className="flex-1">{generateError}</span>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={() => void handleCreateTailoredCv(true)}
-                  className="border-red-300 bg-white text-red-800 hover:bg-red-100 shrink-0"
+                  className="border-red-500/40 bg-background/60 text-red-300 hover:bg-red-500/15 shrink-0"
                 >
                   <RotateCcw className="h-3.5 w-3.5 mr-1" /> {copy.retry}
                 </Button>
@@ -883,14 +886,14 @@ export function JobUrlCvWorkflow({
             )}
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-              <p className="text-xs text-stone-600">{copy.allowanceNote}</p>
+              <p className="text-xs text-muted-foreground">{copy.allowanceNote}</p>
               <Button
                 type="button"
                 size="lg"
                 aria-label="Create My Tailored CV"
                 onClick={() => void handleCreateTailoredCv(false)}
                 disabled={generating}
-                className="bg-amber-400 text-black font-bold hover:bg-amber-300 px-8 shrink-0"
+                className="bg-primary text-primary-foreground font-bold hover:bg-primary/90 px-8 shrink-0"
               >
                 {generating ? (
                   <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {copy.creatingTailoredCv}</>
@@ -905,14 +908,14 @@ export function JobUrlCvWorkflow({
         {/* RESULT STAGE */}
         {stage === 'result' && tailoredCv && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
                   size="sm"
                   variant={viewMode === 'preview' ? 'default' : 'outline'}
                   onClick={() => setViewMode('preview')}
-                  className={viewMode === 'preview' ? 'bg-black text-white hover:bg-stone-800' : 'border-stone-300 bg-white text-black hover:bg-stone-100'}
+                  className={viewMode === 'preview' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-background/60 text-foreground hover:bg-muted'}
                 >
                   <Eye className="h-3.5 w-3.5 mr-1.5" /> {copy.preview}
                 </Button>
@@ -921,7 +924,7 @@ export function JobUrlCvWorkflow({
                   size="sm"
                   variant={viewMode === 'edit' ? 'default' : 'outline'}
                   onClick={() => setViewMode('edit')}
-                  className={viewMode === 'edit' ? 'bg-black text-white hover:bg-stone-800' : 'border-stone-300 bg-white text-black hover:bg-stone-100'}
+                  className={viewMode === 'edit' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-background/60 text-foreground hover:bg-muted'}
                 >
                   <Edit3 className="h-3.5 w-3.5 mr-1.5" /> {copy.editCv}
                 </Button>
@@ -930,7 +933,7 @@ export function JobUrlCvWorkflow({
                   size="sm"
                   variant={viewMode === 'diff' ? 'default' : 'outline'}
                   onClick={() => setViewMode('diff')}
-                  className={viewMode === 'diff' ? 'bg-black text-white hover:bg-stone-800' : 'border-stone-300 bg-white text-black hover:bg-stone-100'}
+                  className={viewMode === 'diff' ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-background/60 text-foreground hover:bg-muted'}
                 >
                   <GitCompare className="h-3.5 w-3.5 mr-1.5" /> {copy.compareOriginal}
                 </Button>
@@ -944,10 +947,10 @@ export function JobUrlCvWorkflow({
                     variant="outline"
                     onClick={handleSaveTailoredSeparately}
                     disabled={tailoredSaved}
-                    className="border-stone-300 bg-white text-black hover:bg-stone-100"
+                    className="border-border bg-background/60 text-foreground hover:bg-muted"
                   >
                     {tailoredSaved ? (
-                      <><BookmarkCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-600" /> {copy.savedSeparately}</>
+                      <><BookmarkCheck className="h-3.5 w-3.5 mr-1.5 text-emerald-400" /> {copy.savedSeparately}</>
                     ) : (
                       <><Save className="h-3.5 w-3.5 mr-1.5" /> {copy.saveNewCv}</>
                     )}
@@ -958,7 +961,7 @@ export function JobUrlCvWorkflow({
                   size="sm"
                   onClick={() => void handleExport('pdf')}
                   disabled={exporting !== null}
-                  className="bg-amber-400 text-black font-semibold hover:bg-amber-300"
+                  className="bg-primary text-primary-foreground font-semibold hover:bg-primary/90"
                 >
                   {exporting === 'pdf' ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Download className="h-3.5 w-3.5 mr-1.5" />}
                   {copy.exportPdf}
@@ -969,7 +972,7 @@ export function JobUrlCvWorkflow({
                   variant="outline"
                   onClick={() => void handleExport('docx')}
                   disabled={exporting !== null}
-                  className="border-stone-300 bg-white text-black hover:bg-stone-100"
+                  className="border-border bg-background/60 text-foreground hover:bg-muted"
                 >
                   {exporting === 'docx' ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Download className="h-3.5 w-3.5 mr-1.5" />}
                   {copy.exportDocx}
@@ -986,7 +989,7 @@ export function JobUrlCvWorkflow({
                     ? `${copy.tailoredFor(analysis.jobTitle)} · ${analysis.companyName}`
                     : copy.tailoredFor(analysis?.jobTitle || 'Role')
                 }
-                paper
+                paper={false}
               />
             )}
 
@@ -997,12 +1000,12 @@ export function JobUrlCvWorkflow({
                   setTailoredCv(e.target.value);
                   setTailoredSaved(false);
                 }}
-                className="min-h-[420px] font-mono text-xs leading-relaxed border-stone-300 bg-white text-black"
+                className="min-h-[420px] font-mono text-xs leading-relaxed border-border bg-background text-foreground"
               />
             )}
 
             {viewMode === 'diff' && (
-              <div className="rounded-xl border border-stone-200 bg-stone-950 p-4 text-white">
+              <div className="rounded-xl border border-border bg-background/80 p-4 text-foreground">
                 <CVDiffViewer
                   originalCV={cvText}
                   optimizedCV={tailoredCv}
