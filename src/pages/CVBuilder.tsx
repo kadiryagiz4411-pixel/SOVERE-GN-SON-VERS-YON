@@ -52,6 +52,7 @@ import { consumeQuickUploadDocument } from '@/lib/quickUploadHandoff';
 import { trackGrowthEvent } from '@/lib/growth/client';
 import { fileTypeFromName, recordProductActionAndTrackRepeat, trackEvent } from '@/lib/analytics';
 import UniversalBatchUpload, { type BatchCompleteData } from '@/components/upload/UniversalBatchUpload';
+import { JobUrlCvWorkflow } from '@/components/cv/JobUrlCvWorkflow';
 
 /** Languages the CV generation route actually honors (`server/_lib/outputLanguage.ts`). Other codes fall back to English. */
 const OUTPUT_LANGUAGES = [
@@ -605,6 +606,34 @@ const CVBuilder = () => {
               </div>
             </div>
           </div>
+
+          {/* Guided Job URL -> Tailored CV Workflow */}
+          <JobUrlCvWorkflow
+            userId={user?.id || appSession.user?.id || null}
+            userEmail={user?.email || appSession.user?.email || email || null}
+            fullName={fullName}
+            phone={phone}
+            location={location}
+            outputLanguage={outputLanguage}
+            isPaid={isPro}
+            canGenerate={canOptimizeCv}
+            initialCvText={uploadedText}
+            onSyncFields={(fields) => {
+              if (fields.targetRole !== undefined) setTargetRole(fields.targetRole);
+              if (fields.targetCompany !== undefined) setTargetCompany(fields.targetCompany);
+              if (fields.jobDescription !== undefined) setJobDescription(fields.jobDescription);
+              if (fields.uploadedText !== undefined) setUploadedText(fields.uploadedText);
+            }}
+            onCreditsUpdated={({ creditsRemaining, usedFreeAllowance }) => {
+              if (usedFreeAllowance) {
+                setFreeCvsLeft((prev) => Math.max(0, prev - 1));
+              } else if (typeof creditsRemaining === 'number') {
+                setCreditsBalance(creditsRemaining);
+              }
+            }}
+            onInsufficientCredits={() => setShowCreditsModal(true)}
+            onRequireAuth={() => navigate('/auth?next=%2Fcv-builder')}
+          />
 
           {/* Target Fields */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">

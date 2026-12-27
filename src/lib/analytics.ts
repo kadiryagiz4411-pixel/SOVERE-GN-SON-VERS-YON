@@ -32,6 +32,16 @@ export type EventName =
   | 'job_analysis_completed'
   | 'fit_analysis_completed'
   | 'document_exported'
+  // Guided Job URL -> CV / Proposal workflow events (safe metadata only, zero PII/raw text)
+  | 'job_url_submitted'
+  | 'job_url_extraction_completed'
+  | 'job_url_extraction_failed'
+  | 'cv_job_match_completed'
+  | 'tailored_cv_generation_started'
+  | 'tailored_cv_generation_completed'
+  | 'proposal_job_match_completed'
+  | 'job_proposal_generation_started'
+  | 'job_proposal_generation_completed'
   // Conversion (purchase_completed / subscription_* are server-verified only)
   | 'pricing_viewed'
   | 'plan_selected'

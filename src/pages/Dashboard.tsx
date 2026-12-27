@@ -37,6 +37,7 @@ import { DetailedAnalysisReport } from '@/components/dashboard/DetailedAnalysisR
 import { CareerRoadmap } from '@/components/dashboard/CareerRoadmap';
 import { FeaturePanel } from '@/components/dashboard/FeaturePanel';
 import { CVOptimizerModal } from '@/components/dashboard/CVOptimizerModal';
+import { JobUrlProposalWorkflow } from '@/components/dashboard/JobUrlProposalWorkflow';
 import { UpgradeBanner } from '@/components/dashboard/UpgradeBanner';
 import { AppShell } from '@/components/AppShell';
 import { ReviewForm } from '@/components/dashboard/ReviewForm';
@@ -1868,6 +1869,55 @@ const Dashboard = () => {
             </div>
           </div>
         )}
+
+        {/* Guided Job URL -> Job-Specific Proposal Workflow */}
+        <div className="max-w-5xl mx-auto">
+          <JobUrlProposalWorkflow
+            userId={(user ?? sessionUser)?.id || null}
+            userEmail={(user ?? sessionUser)?.email || null}
+            userProfile={profile ? {
+              fullName: profile.full_name,
+              profession: customProfession || selectedProfession || profile.onboarding_role || null,
+              bio: profile.onboarding_experience || null,
+              skills: profile.skills,
+              experience: profile.experience,
+              portfolioProjects: Array.isArray((profile as unknown as { portfolio_projects?: unknown[] }).portfolio_projects)
+                ? ((profile as unknown as { portfolio_projects?: Array<{ title?: string; description?: string; outcome?: string; url?: string }> }).portfolio_projects ?? [])
+                : [],
+              hourlyRate: profile.hourly_rate,
+            } : null}
+            outputLanguage={outputLanguage}
+            culturalTone={culturalTone}
+            platformType={platformType}
+            canGenerate={!outOfAllowance}
+            onSyncDashboard={(payload) => {
+              if (payload.jobDescription !== undefined) setJobDescription(payload.jobDescription);
+              if (payload.generatedProposal !== undefined) setGeneratedProposal(payload.generatedProposal);
+              if (payload.platformType) setPlatformType(payload.platformType as PlatformType);
+            }}
+            onCreditsUpdated={({ creditsRemaining, usedFreeAllowance }) => {
+              if (profile) {
+                const nextCredits = typeof creditsRemaining === 'number'
+                  ? creditsRemaining
+                  : resolveRemainingCredits(profile);
+                const nextFree = usedFreeAllowance
+                  ? Math.max(0, (profile.free_proposals_left ?? 0) - 1)
+                  : (profile.free_proposals_left ?? 0);
+                setProfile({
+                  ...profile,
+                  credits_balance: nextCredits,
+                  remaining_credits: nextCredits,
+                  credits_remaining: nextCredits,
+                  free_proposals_left: nextFree,
+                });
+              }
+              const historyUserId = (user ?? sessionUser)?.id;
+              if (historyUserId) void fetchCreditActivity(historyUserId);
+            }}
+            onInsufficientCredits={() => setShowCreditsModal(true)}
+            onRequireAuth={() => navigate('/auth?next=%2Fdashboard')}
+          />
+        </div>
 
         {/* Main Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl mx-auto">

@@ -170,8 +170,20 @@ export async function handleOptimizeProposalPost(body: Record<string, unknown>):
   const context = `PROPOSAL:\n${proposal || 'not provided'}\n\nJOB:\n${jobDescription || 'not provided'}`;
   try {
     if (optimizationType === 'company-rewrite' || optimizationType === 'tone-optimization') {
+      const styleRaw = String(body.refinementStyle || body.tone || '').trim().toLowerCase();
+      const styleDirective = styleRaw === 'shorten'
+        ? 'Tighten the proposal to a crisp, concise version (roughly 35-45% shorter) while keeping the strongest factual evidence, deliverables, and closing next step.'
+        : styleRaw === 'expand'
+          ? 'Expand the proposal with a clearer step-by-step execution plan and concrete communication checkpoints, strictly using only facts already present in PROPOSAL or JOB (never invent credentials or metrics).'
+          : styleRaw === 'executive'
+            ? 'Refine the tone to concise, executive-level, outcome-focused language.'
+            : styleRaw === 'warm'
+              ? 'Refine the tone to warm, collaborative, and approachable while staying sharp and professional.'
+              : styleRaw === 'direct'
+                ? 'Refine the tone to direct, pragmatic, no-fluff operator language.'
+                : 'Rewrite the proposal so it sounds like a senior operator talking to the buyer.';
       const generated = await completeChatDetailed(apiKey, {
-        system: `Rewrite the proposal so it sounds like a senior operator talking to the buyer. Return ONLY the proposal text.
+        system: `${styleDirective} Keep all facts strictly faithful to PROPOSAL and JOB. Return ONLY the proposal text.
 ${PROPOSAL_CLOSER_RULES}
 ${HUMAN_WRITING_RULES}
 ${lock}`,

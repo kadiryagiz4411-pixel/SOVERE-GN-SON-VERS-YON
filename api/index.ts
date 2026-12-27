@@ -33,6 +33,7 @@ import orgInviteEmail from '../server/org/invite-email.js';
 import emailWebhook from '../server/email/webhook.js';
 import growthApi from '../server/growth/router.js';
 import downloadAuthorize from '../server/downloads/authorize.js';
+import jobsAnalyze from '../server/jobs/analyze.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -84,6 +85,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/growth/admin/metrics': growthApi,
   '/api/growth/admin/pilots': growthApi,
   '/api/downloads/authorize': downloadAuthorize,
+  '/api/jobs/analyze': jobsAnalyze,
 };
 
 function decodePath(raw: string): string {
