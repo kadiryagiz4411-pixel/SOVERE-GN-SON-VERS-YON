@@ -150,13 +150,17 @@ export function validateClientJobUrl(raw: string): { ok: true; normalized: strin
 
 export async function analyzeJobListing(input: {
   mode: 'url' | 'manual';
-  workflow: 'cv' | 'proposal';
+  workflow: 'cv' | 'proposal' | 'agency';
   url?: string;
   jobDescription?: string;
   cvText?: string;
   userProfile?: UserProfileForMatch;
 }): Promise<AnalyzeJobOutcome> {
-  const surface = input.workflow === 'cv' ? 'cv_builder' : 'dashboard_proposal';
+  const surface = input.workflow === 'cv'
+    ? 'cv_builder'
+    : input.workflow === 'agency'
+      ? 'agency_b2b'
+      : 'dashboard_proposal';
 
   if (input.mode === 'url' && input.url) {
     trackEvent('job_url_submitted', { source: surface, workflow: input.workflow });

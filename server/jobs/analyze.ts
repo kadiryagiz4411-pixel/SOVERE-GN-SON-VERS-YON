@@ -37,7 +37,7 @@ const MAX_BODY_BYTES = 128 * 1024;
 
 interface AnalyzeRequestBody {
   mode?: 'url' | 'manual';
-  workflow?: 'cv' | 'proposal';
+  workflow?: 'cv' | 'proposal' | 'agency';
   url?: string;
   jobDescription?: string;
   cvText?: string;
@@ -160,7 +160,11 @@ export function createJobAnalyzeHandler(deps: JobAnalyzeHandlerDeps = {}) {
     }
 
     try {
-      const workflow: 'cv' | 'proposal' = body.workflow === 'proposal' ? 'proposal' : 'cv';
+      const workflow: 'cv' | 'proposal' | 'agency' = body.workflow === 'proposal'
+        ? 'proposal'
+        : body.workflow === 'agency'
+          ? 'agency'
+          : 'cv';
       const rawUrl = asString(body.url, 2048);
       const rawManualDesc = asString(body.jobDescription, 14_000);
       const cvText = asString(body.cvText, 14_000);
@@ -228,8 +232,8 @@ export function createJobAnalyzeHandler(deps: JobAnalyzeHandlerDeps = {}) {
         });
       }
 
-      const cvComparison = cvText.length >= 20 ? compareCvWithJob(cvText, analysis) : null;
-      const experienceMatch = workflow === 'proposal' || body.userProfile
+      const cvComparison = workflow !== 'agency' && cvText.length >= 20 ? compareCvWithJob(cvText, analysis) : null;
+      const experienceMatch = workflow === 'proposal' || (workflow !== 'agency' && Boolean(body.userProfile))
         ? matchUserExperienceWithJob(parseUserProfile(body.userProfile, cvText), analysis)
         : null;
 

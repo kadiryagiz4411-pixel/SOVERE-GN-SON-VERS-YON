@@ -2,7 +2,7 @@ import { supabase, getSupabaseUrl, getSupabaseAnonKey } from "@/integrations/sup
 import { readDocumentText } from "@/lib/documentText";
 import { readStoredReport, type EvidenceReport } from "@/lib/b2b/evidenceReport";
 import {
-  CV_BUCKET, deleteBatchWithPorts, deleteDocumentWithPorts, mayDeleteDocuments,
+  CV_BUCKET, deleteBatchWithPorts, deleteDocumentWithPorts, mayDeleteDocuments, pathBelongsToOrganization,
   type BatchDeletionOutcome, type DeletionOutcome, type DeletionPorts, type StoredDocumentRef,
 } from "@/services/b2b/documentDeletion";
 
@@ -238,7 +238,7 @@ export function deleteBatchUpload(batchId: string): Promise<BatchDeletionOutcome
 export async function createEvaluationRecord(params: {
   jobPostingId: string;
   organizationId: string;
-  cvStoragePath: string;
+  cvStoragePath: string | null;
   fileName: string;
 }): Promise<string> {
   const { data, error } = await supabase
@@ -257,12 +257,72 @@ export async function createEvaluationRecord(params: {
   return data.id;
 }
 
+export async function findExistingEvaluationRecord(params: {
+  organizationId: string;
+  jobPostingId: string;
+  cvStoragePath?: string | null;
+  documentLabel: string;
+}): Promise<{ id: string; processing_status: DocumentRecord["processing_status"]; cv_storage_path: string | null } | null> {
+  if (params.cvStoragePath) {
+    const { data, error } = await supabase
+      .from("candidate_evaluations")
+      .select("id, processing_status, cv_storage_path")
+      .eq("organization_id", params.organizationId)
+      .eq("job_posting_id", params.jobPostingId)
+      .eq("cv_storage_path", params.cvStoragePath)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return data as { id: string; processing_status: DocumentRecord["processing_status"]; cv_storage_path: string | null };
+  }
+
+  const normalizedLabel = params.documentLabel.trim();
+  if (!normalizedLabel) return null;
+  const { data, error } = await supabase
+    .from("candidate_evaluations")
+    .select("id, processing_status, cv_storage_path")
+    .eq("organization_id", params.organizationId)
+    .eq("job_posting_id", params.jobPostingId)
+    .eq("candidate_name", normalizedLabel)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { id: string; processing_status: DocumentRecord["processing_status"]; cv_storage_path: string | null } | null) ?? null;
+}
+
+export async function resetEvaluationRecordForRetry(evaluationId: string, organizationId: string): Promise<void> {
+  const { error } = await supabase
+    .from("candidate_evaluations")
+    .update({
+      processing_status: "pending",
+      error_message: null,
+    })
+    .eq("id", evaluationId)
+    .eq("organization_id", organizationId);
+  if (error) throw error;
+}
+
+/** Downloads an organization's own private CV file and extracts text. Refuses any path outside orgId. */
+export async function downloadOrgCvText(storagePath: string, organizationId: string): Promise<string> {
+  if (!pathBelongsToOrganization(storagePath, organizationId)) {
+    throw new Error("Storage path is outside the active organization.");
+  }
+  const { data, error } = await supabase.storage.from(CV_BUCKET).download(storagePath);
+  if (error || !data) throw error ?? new Error("Could not download stored CV file.");
+  const fileName = storagePath.split("/").pop() || "document.pdf";
+  const file = new File([data], fileName, { type: data.type || "application/octet-stream" });
+  return extractTextFromFile(file);
+}
+
 // ─── Trigger AI evaluation ────────────────────────────────────────────────────
 
 export async function triggerAIEvaluation(params: {
   evaluationId: string;
   cvText: string;
   jobPosting: JobPosting;
+  requirements?: string[];
   orgId: string;
 }): Promise<void> {
   const { data: sessionData } = await supabase.auth.getSession();
@@ -298,6 +358,7 @@ export async function triggerAIEvaluation(params: {
       job_title: params.jobPosting.title,
       job_description: params.jobPosting.description,
       required_skills: params.jobPosting.required_skills,
+      requirements: params.requirements ?? params.jobPosting.nice_to_have_skills ?? [],
       org_id: params.orgId,
     }),
   });
@@ -442,6 +503,37 @@ export async function createJobPosting(params: {
       location: params.location ?? null,
       created_by: user.id,
     })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as unknown as JobPosting;
+}
+
+export async function updateJobPostingCriteria(params: {
+  jobId: string;
+  organizationId: string;
+  title: string;
+  description: string;
+  requiredSkills: string[];
+  niceToHaveSkills: string[];
+  seniorityLevel: JobPosting["seniority_level"];
+  employmentType: JobPosting["employment_type"];
+  location?: string | null;
+}): Promise<JobPosting> {
+  const { data, error } = await supabase
+    .from("job_postings")
+    .update({
+      title: params.title,
+      description: params.description,
+      required_skills: params.requiredSkills,
+      nice_to_have_skills: params.niceToHaveSkills,
+      seniority_level: params.seniorityLevel,
+      employment_type: params.employmentType,
+      location: params.location ?? null,
+    })
+    .eq("id", params.jobId)
+    .eq("organization_id", params.organizationId)
     .select()
     .single();
 

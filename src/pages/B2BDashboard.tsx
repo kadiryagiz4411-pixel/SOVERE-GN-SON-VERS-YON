@@ -13,13 +13,19 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   JobPosting,
   DocumentRecord,
+  downloadOrgCvText,
   fetchJobPostings,
   fetchDocumentRecords,
   getDocumentReport,
+  resetEvaluationRecordForRetry,
+  triggerAIEvaluation,
 } from "@/services/b2bEvaluationEngine";
 import BulkCVUploader from "@/components/b2b/BulkCVUploader";
 import DocumentReportList from "@/components/b2b/DocumentReportList";
 import JobPostingManager from "@/components/b2b/JobPostingManager";
+import AgencyJobUrlWorkspace from "@/components/b2b/AgencyJobUrlWorkspace";
+import { buildAgencyRequirementList } from "@/lib/b2b/agencyJobUrl";
+import { reconstructFactualTextFromReport } from "@/lib/b2b/agencyBulkProcessor";
 import { MAX_BULK_UPLOAD_FILES, BULK_ANALYSES_PER_MINUTE } from "@/config/b2bLimits";
 import { FeatureGate } from "@/components/entitlements/FeatureGate";
 import { toast } from "sonner";
@@ -202,6 +208,45 @@ export default function B2BDashboard() {
     setActiveTab("upload");
   };
 
+  const handleJobUrlSaved = (job: JobPosting, isNew: boolean) => {
+    setJobs(prev => (isNew ? [job, ...prev.filter(j => j.id !== job.id)] : prev.map(j => (j.id === job.id ? job : j))));
+    setSelectedJobId(job.id);
+    toast.success(isNew ? `Job "${job.title}" ready for CV analysis.` : `Requirements updated for "${job.title}".`);
+  };
+
+  const handleRetryDocument = useCallback(async (record: DocumentRecord) => {
+    if (!org) return;
+    const job = jobs.find((j) => j.id === record.job_posting_id) ?? jobs.find((j) => j.id === selectedJobId);
+    if (!job) return;
+    try {
+      await resetEvaluationRecordForRetry(record.id, org.id);
+      let cvText = "";
+      if (record.cv_storage_path) {
+        cvText = await downloadOrgCvText(record.cv_storage_path, org.id);
+      }
+      if (cvText.trim().length < 20) {
+        const prevReport = getDocumentReport(record);
+        if (prevReport) cvText = reconstructFactualTextFromReport(prevReport);
+      }
+      if (cvText.trim().length < 20) {
+        toast.error("Original CV file is unavailable to retry. Re-upload the document.");
+        return;
+      }
+      await triggerAIEvaluation({
+        evaluationId: record.id,
+        cvText,
+        jobPosting: job,
+        requirements: buildAgencyRequirementList(job),
+        orgId: org.id,
+      });
+      toast.success("Document report refreshed.");
+      await loadCandidates(job.id);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Retry failed.");
+      await loadCandidates(job.id);
+    }
+  }, [jobs, loadCandidates, org, selectedJobId]);
+
   const handleUploadComplete = () => {
     if (selectedJobId) loadCandidates(selectedJobId);
     setActiveTab("documents");
@@ -310,9 +355,9 @@ export default function B2BDashboard() {
       </div>
 
       {/* Main Layout */}
-      <div className="max-w-screen-2xl mx-auto px-4 py-6 flex gap-5 h-[calc(100vh-65px)]">
+      <div className="max-w-screen-2xl mx-auto px-4 py-6 flex flex-col lg:flex-row gap-5 lg:h-[calc(100vh-65px)]">
         {/* Left sidebar. Job Postings */}
-        <div className="w-72 flex-shrink-0 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col overflow-hidden">
+        <div className="w-full lg:w-72 flex-shrink-0 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col overflow-hidden max-h-72 lg:max-h-none">
           <JobPostingManager
             orgId={org.id}
             jobs={jobs}
@@ -324,6 +369,18 @@ export default function B2BDashboard() {
 
         {/* Main content */}
         <div className="flex-1 min-w-0 flex flex-col gap-4 overflow-hidden">
+          {/* Native Job URL -> Bulk CV Intelligence Workspace */}
+          <AgencyJobUrlWorkspace
+            orgId={org.id}
+            activeJob={selectedJob ?? null}
+            onJobSaved={handleJobUrlSaved}
+            onDocumentsUpdated={(jobId) => {
+              setSelectedJobId(jobId);
+              setActiveTab("documents");
+              void loadCandidates(jobId);
+            }}
+          />
+
           {/* Selected job header */}
           {selectedJob ? (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl px-5 py-4">
@@ -441,7 +498,9 @@ export default function B2BDashboard() {
                     records={candidates}
                     isLoading={isLoadingCandidates}
                     onRefresh={() => loadCandidates(selectedJobId!)}
+                    onRetryRecord={handleRetryDocument}
                     jobTitle={selectedJob?.title}
+                    orgName={org.name}
                   />
                 )}
               </TabsContent>

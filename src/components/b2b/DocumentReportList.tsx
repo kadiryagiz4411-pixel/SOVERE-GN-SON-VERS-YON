@@ -20,6 +20,8 @@ import { DocumentDeletionError } from "@/services/b2b/documentDeletion";
 import { toast } from "sonner";
 import { searchReport, type RequirementStatus } from "@/lib/b2b/evidenceReport";
 import { compareEvidenceReports, reportHasRequirementStatus } from "@/lib/b2b/evidenceCompare";
+import { useLanguage } from "@/i18n/LanguageContext";
+import { getAgencyWorkflowCopy } from "@/lib/b2b/agencyStatusText";
 import { buildReportExportRows, EXPORT_HEADERS, exportReportsPDF, exportReportsToCSV } from "@/utils/b2bExport";
 import { downloadXlsx } from "@/lib/xlsxExport";
 import { logComplianceEvent, fetchComplianceLogs, downloadComplianceExport } from "@/lib/complianceAudit";
@@ -40,6 +42,7 @@ interface Props {
   records: DocumentRecord[];
   isLoading?: boolean;
   onRefresh?: () => void;
+  onRetryRecord?: (record: DocumentRecord) => Promise<void> | void;
   jobTitle?: string;
   orgName?: string;
 }
@@ -61,7 +64,10 @@ const STATUS_TEXT: Record<DocumentRecord["processing_status"], string> = {
   failed: "Analysis failed",
 };
 
-export default function DocumentReportList({ records, isLoading, onRefresh, jobTitle = "Position", orgName = "Organization" }: Props) {
+export default function DocumentReportList({ records, isLoading, onRefresh, onRetryRecord, jobTitle = "Position", orgName = "Organization" }: Props) {
+  const { language } = useLanguage();
+  const copy = getAgencyWorkflowCopy(language);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState<OrderKey>("newest");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -345,24 +351,49 @@ export default function DocumentReportList({ records, isLoading, onRefresh, jobT
                       type="button"
                       onClick={() => setOpenId(open ? null : record.id)}
                       aria-expanded={open}
-                      className="flex w-full items-center gap-3 p-3 text-left hover:bg-slate-800/40"
+                      className="flex w-full flex-wrap sm:flex-nowrap items-center gap-3 p-3 text-left hover:bg-slate-800/40"
                     >
-                      {open ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-500" />}
+                      {open ? <ChevronDown className="h-4 w-4 text-slate-500 shrink-0" /> : <ChevronRight className="h-4 w-4 text-slate-500 shrink-0" />}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-slate-200">{record.candidate_name}</span>
-                        <span className="block text-xs text-slate-500">
+                        <span className="block text-xs text-slate-500 truncate">
                           Uploaded {new Date(record.created_at).toLocaleDateString("en-GB")}
+                          {report && report.skills.length > 0 && (
+                            <> · {report.skills.slice(0, 4).map((s) => s.name).join(", ")}</>
+                          )}
                         </span>
                       </span>
-                      <span className="text-xs text-slate-400">{STATUS_TEXT[record.processing_status]}</span>
+                      <span className="text-xs text-slate-400 shrink-0">{STATUS_TEXT[record.processing_status]}</span>
                     </button>
                     {open && (
                       <div className="border-t border-slate-800 bg-slate-950/40 p-4">
                         {record.processing_status === "failed" && (
-                          <p className="text-sm text-slate-400">
-                            The analysis could not be completed for this document. Upload it again to retry.
-                            {record.error_message ? ` ${record.error_message.slice(0, 180)}` : ""}
-                          </p>
+                          <div className="space-y-2">
+                            <p className="text-sm text-slate-400">
+                              The analysis could not be completed for this document.
+                              {record.error_message ? ` ${record.error_message.slice(0, 180)}` : ""}
+                            </p>
+                            {onRetryRecord && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={retryingId === record.id}
+                                onClick={async () => {
+                                  setRetryingId(record.id);
+                                  try {
+                                    await onRetryRecord(record);
+                                  } finally {
+                                    setRetryingId(null);
+                                  }
+                                }}
+                                className="gap-1.5 border-amber-500/40 text-amber-300 hover:bg-amber-500/10"
+                              >
+                                <RefreshCw className={cn("h-3.5 w-3.5", retryingId === record.id && "animate-spin")} />
+                                {retryingId === record.id ? copy.statusRetrying : "Retry analysis"}
+                              </Button>
+                            )}
+                          </div>
                         )}
                         {record.processing_status === "completed" && report && (
                           <Button type="button" size="sm" variant="outline" className="mb-3 border-slate-700" onClick={() => toggleCompare(record.id)}>
