@@ -20,8 +20,10 @@ export interface HandoffCv {
   text?: string;
 }
 
+export type HandoffIntent = 'proposal' | 'cover-letter' | 'optimize-cv' | 'analysis';
+
 export type ExtensionHandoff =
-  | { kind: 'job'; id: string; at: number; job: HandoffJob; cv?: HandoffCv | null }
+  | { kind: 'job'; id: string; at: number; job: HandoffJob; cv?: HandoffCv | null; intent?: HandoffIntent }
   | { kind: 'candidates'; id: string; at: number; candidates: HandoffCv[] };
 
 const REQUEST = 'SOVEREIGN_HANDOFF_REQUEST';

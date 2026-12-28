@@ -47,9 +47,9 @@ async function fetchProfile(
   userId: string,
 ): Promise<Record<string, unknown>> {
     const selects = [
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,past_due_since,legacy_lifetime_tier,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
-    'role,is_admin,b2b_access,plan_type,org_role,b2b_subscription_status,remaining_credits,monthly_credit_limit,subscription_status',
+    'role,is_admin,b2b_access,plan_type,org_id,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,past_due_since,legacy_lifetime_tier,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
+    'role,is_admin,b2b_access,plan_type,org_id,org_role,b2b_subscription_status,remaining_credits,credits_remaining,monthly_credit_limit,single_pass_credits,subscription_status,subscription_tier,skills,hourly_rate,experience,profession,portfolio_projects',
+    'role,is_admin,b2b_access,plan_type,org_id,org_role,b2b_subscription_status,remaining_credits,monthly_credit_limit,subscription_status',
     'role,b2b_access,plan_type,org_role,b2b_subscription_status,subscription_status',
     'b2b_access,plan_type,b2b_subscription_status',
     'plan_type',
@@ -73,6 +73,57 @@ async function fetchProfile(
     if (Object.keys(profile).length) return profile;
   }
   return {};
+}
+
+async function organizationContext(
+  supabaseUrl: string,
+  anon: string,
+  token: string,
+  profile: Record<string, unknown>,
+  allowed: boolean,
+): Promise<{ orgId: string; orgName: string; orgRole: string }> {
+  const empty = { orgId: '', orgName: '', orgRole: '' };
+  if (!allowed) return empty;
+  try {
+    const rpc = await fetch(`${supabaseUrl}/rest/v1/rpc/get_my_organization`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: anon,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: '{}',
+    });
+    if (rpc.ok) {
+      const org = asRecord(await rpc.json().catch(() => ({})));
+      const orgId = String(org.id || '').trim();
+      const orgName = String(org.name || '').trim();
+      const orgRole = String(org.role || profile.org_role || '').trim();
+      if (orgId || orgName) return { orgId, orgName, orgRole };
+    }
+  } catch {
+    /* membership lookup is best-effort and still scoped to this user token */
+  }
+  const orgId = String(profile.org_id || '').trim();
+  if (!orgId) return { ...empty, orgRole: String(profile.org_role || '').trim() };
+  try {
+    const qs = new URLSearchParams({ select: 'id,name', id: `eq.${orgId}`, limit: '1' });
+    const res = await fetch(`${supabaseUrl}/rest/v1/organizations?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' },
+    });
+    if (!res.ok) return { orgId: '', orgName: '', orgRole: String(profile.org_role || '').trim() };
+    const rows = await res.json().catch(() => []);
+    const row = asRecord(Array.isArray(rows) ? rows[0] : rows);
+    if (String(row.id || '') !== orgId) return empty;
+    return {
+      orgId,
+      orgName: String(row.name || '').trim(),
+      orgRole: String(profile.org_role || '').trim(),
+    };
+  } catch {
+    return empty;
+  }
 }
 
 async function refreshCreditsIfDue(
@@ -201,6 +252,7 @@ async function handleRequest(req: Request): Promise<Response> {
     const profileSkills = Array.isArray(profile.skills)
       ? profile.skills.map((item) => String(item || '').trim()).filter((item) => item.length >= 2).slice(0, 24)
       : String(profile.skills || '').split(/[,|\n]+/).map((item) => item.trim()).filter((item) => item.length >= 2).slice(0, 24);
+    const organization = await organizationContext(supabaseUrl, anon, token, profile, hasB2BAccess);
     const portfolio = Array.isArray(profile.portfolio_projects)
       ? profile.portfolio_projects.map((item) => {
         const rec = asRecord(item);
@@ -237,6 +289,9 @@ async function handleRequest(req: Request): Promise<Response> {
       experienceSummary: String(profile.experience || '').trim().slice(0, 800),
       profession: String(profile.profession || '').trim().slice(0, 120),
       portfolio,
+      orgId: organization.orgId,
+      orgName: organization.orgName,
+      orgRole: organization.orgRole,
     });
   } catch (error: unknown) {
     const err = error as { message?: string };

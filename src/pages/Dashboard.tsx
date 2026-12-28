@@ -203,7 +203,12 @@ const Dashboard = () => {
       const brief = jobBriefFromHandoff(handoff.job);
       if (!brief) return;
       setJobDescription(brief);
-      toast.success(handoff.job.title ? tt(`Job loaded: ${handoff.job.title}`, `İlan yüklendi: ${handoff.job.title}`) : tt('Job loaded from the extension.', 'İlan eklentiden yüklendi.'));
+      const loaded = handoff.job.title ? tt(`Job loaded: ${handoff.job.title}`, `İlan yüklendi: ${handoff.job.title}`) : tt('Job loaded from the extension.', 'İlan eklentiden yüklendi.');
+      if (handoff.intent === 'cover-letter') {
+        toast.success(`${loaded} ${tt('Write the cover letter from this job in the proposal workspace.', 'Bu ilan için ön yazıyı teklif alanında yazın.')}`);
+      } else {
+        toast.success(loaded);
+      }
     });
     return () => { cancelled = true; };
   }, []);

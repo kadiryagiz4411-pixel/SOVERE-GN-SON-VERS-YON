@@ -13,6 +13,7 @@ import { useSession } from '@/contexts/SessionContext';
 import { OWNER_EMAIL } from '@/lib/superadmin';
 import { invokeCvFunction } from '@/lib/edgeFunctions';
 import { readDeviceVoiceProfile } from '@/lib/writingProfileStore';
+import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
@@ -100,6 +101,32 @@ const CVBuilder = () => {
   const [targetRole, setTargetRole] = useState('');
   const [targetCompany, setTargetCompany] = useState('');
   const [jobDescription, setJobDescription] = useState('');
+
+  useEffect(() => {
+    const id = readHandoffId(window.location.search);
+    if (!id) return;
+    let cancelled = false;
+    void requestExtensionHandoff(id).then((handoff) => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('handoff');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      if (!handoff || handoff.kind !== 'job') {
+        toast.error('The scan from the extension expired. Scan the job again.');
+        return;
+      }
+      const brief = jobBriefFromHandoff(handoff.job);
+      if (!brief) return;
+      setJobDescription(brief);
+      if (handoff.job.title) setTargetRole(handoff.job.title);
+      if (handoff.cv?.text) {
+        setUploadedText(handoff.cv.text);
+        setActiveTab('upload');
+      }
+      toast.success(handoff.job.title ? `Job loaded for CV optimization: ${handoff.job.title}` : 'Job loaded from the extension.');
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // Form mode fields
   const [fullName, setFullName] = useState('');

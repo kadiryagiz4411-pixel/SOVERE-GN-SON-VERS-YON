@@ -1,6 +1,6 @@
 # Browser extension: permission review and manual test plan
 
-Prepared 2026-12-22 from `public/extension/` (manifest version 1.8.0). **No permission was changed.** The reason is in
+Prepared 2026-12-22 from `public/extension/` and updated 2026-12-29 for manifest version 1.9.0. **No permission was changed.** The reason is in
 section 3: narrowing needs a real browser to prove the scan, auto-fill and side-panel flows still work, and that was not
 available. The static guarantees below are enforced by `tests/b2b-remediation.test.mjs`.
 
@@ -30,6 +30,9 @@ Not requested (and asserted absent by the test): `cookies`, `history`, `webReque
 * Network calls from the background go through `apiUrl()` to the Sovereign API; there is no hard-coded third-party endpoint.
 * A scan result leaves the page only through the side panel and, if the user presses the button, to the Sovereign API
   (`/api/extension/*`) with the user's own session; the hand-off to the web app is a one-time read cleared after use.
+* The background scrape asks the top frame only (`frameId: 0`). A result is shown only when its URL matches the active tab.
+  Changing tab or page clears the previous extraction and analysis. Page text is sent to Sovereign only after the user
+  presses Analyze, Match my CV, or Save.
 
 ## 3. What was not narrowed, and why
 
@@ -70,8 +73,8 @@ Passive behavior (must produce **no** Sovereign network request and **no** messa
 3. Open `chrome://extensions` > service worker > Network. Expect: no request other than the plan refresh.
 
 Explicit scan:
-4. Open an Upwork job page, open the side panel, press "Scan Active Screen". Expect: the scan result appears; one request to
-   the Sovereign API only if you then press an analyze button.
+4. Open a job page, open the side panel, press "Read current page". Expect: the current URL and extracted text appear. Press
+   "Analyze opportunity". Expect: one analysis request to the Sovereign API for that URL, and no result from a previous page.
 5. Open a page with several CVs, press scan, send to the web app. Expect: the web app receives the hand-off once; a second
    read of the same hand-off returns nothing.
 6. Press scan on a restricted page (`chrome://extensions`, the Web Store). Expect: a clear "cannot read this page" message, no crash.

@@ -201,6 +201,7 @@ function captureSovereignSession() {
   safeCall(() => {
     const host = String(location.hostname || '');
     if (!/(^|\.)sovereignapp\.pro$/i.test(host)) return;
+    if (!isTopFrame) return;
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
       if (!key || !key.startsWith('sb-') || !key.includes('auth-token')) continue;
@@ -220,14 +221,18 @@ function captureSovereignSession() {
         parsed?.currentSession?.user?.email ||
         '';
       if (!accessToken) continue;
-      chrome.storage.local.set({
-        'sovereign.session.v1': { accessToken, refreshToken, email, at: Date.now() },
+      chrome.storage.local.get(['sovereign.session.logoutToken'], (bag) => {
+        if (bag?.['sovereign.session.logoutToken'] && bag['sovereign.session.logoutToken'] === accessToken) return;
+        chrome.storage.local.remove('sovereign.session.logoutToken');
+        chrome.storage.local.set({
+          'sovereign.session.v1': { accessToken, refreshToken, email, at: Date.now() },
+        });
+        try {
+          chrome.runtime.sendMessage({ type: 'SYNC_SESSION', accessToken, refreshToken, email });
+        } catch {
+          /* background may be asleep */
+        }
       });
-      try {
-        chrome.runtime.sendMessage({ type: 'SYNC_SESSION', accessToken, refreshToken, email });
-      } catch {
-        /* background may be asleep */
-      }
       break;
     }
   });
@@ -507,8 +512,20 @@ captureSovereignSession();
 // Scans run only when the side panel sends SCAN_ACTIVE_SCREEN. Do not watch
 // scroll, mutations, or navigation — those were starting "Scanning..." on their own.
 
-window.addEventListener('hashchange', () => { lastPublishedHash = ''; });
-window.addEventListener('popstate', () => { lastPublishedHash = ''; });
+function notifyPageIdentity() {
+  if (!isTopFrame) return;
+  lastPublishedHash = '';
+  try {
+    chrome.runtime.sendMessage({ type: 'PAGE_IDENTITY_CHANGED', pageUrl: String(location.href || '') }, () => {
+      void chrome.runtime.lastError;
+    });
+  } catch {
+    /* side panel may be closed */
+  }
+}
+
+window.addEventListener('hashchange', notifyPageIdentity);
+window.addEventListener('popstate', notifyPageIdentity);
 
 if (/(^|\.)sovereignapp\.pro$/i.test(String(location.hostname || '')) && isTopFrame) {
   // The web app asks for a scan the side panel stored. One read, then it is cleared.
@@ -559,6 +576,10 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     type === 'SCAN_ACTIVE_SCREEN' ||
     type === 'FLUSH_VIEWPORT'
   ) {
+    if (!isTopFrame) {
+      sendResponse({ success: false, error: 'Only the active page frame can be read.' });
+      return false;
+    }
     let replied = false;
     safeCall(() => {
       lastPublishedHash = '';

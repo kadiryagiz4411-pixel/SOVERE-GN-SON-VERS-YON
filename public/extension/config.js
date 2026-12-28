@@ -1,10 +1,11 @@
 const API_BASE_URL = 'https://sovereignapp.pro';
-const BUILD_AT = '2026-12-21T17:23:49.810Z'; // auto-injected by buildExtensionZip.mjs
+const BUILD_AT = '2026-12-28T23:30:03.301Z'; // auto-injected by buildExtensionZip.mjs
 const PARSE_DOM_PATH = '/api/extension/parse-dom';
 const GENERATE_CV_PATH = '/api/generate-cv';
 const SMART_MATCH_PATH = '/api/smart-match';
 const EXTENSION_ME_PATH = '/api/extension/me';
-const EXTENSION_VERSION = '1.8.0';
+const OPPORTUNITIES_PATH = '/api/opportunities';
+const EXTENSION_VERSION = '1.9.0';
 // Admin status comes only from the server (/api/extension/me). No address is hard-coded in the extension.
 const ADMIN_EMAILS = [];
 

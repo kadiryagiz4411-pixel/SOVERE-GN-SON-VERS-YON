@@ -22,107 +22,53 @@
       html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
       body {
         font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
-        padding: 18px 16px 22px;
+        padding: 16px 14px 20px;
         display: flex;
         flex-direction: column;
-        gap: 18px;
+        gap: 14px;
       }
-      button { font: inherit; cursor: pointer; border: 0; }
-      button:disabled { opacity: .5; cursor: default; }
+      button, select, textarea { font: inherit; }
+      button { cursor: pointer; border: 0; }
+      button:disabled { opacity: .45; cursor: default; }
       [hidden] { display: none !important; }
-
       header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
       .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
       .brand img { width: 28px; height: 28px; border-radius: 8px; }
       .brand h1 { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); }
       .brand p { margin: 1px 0 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-      .switch { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
-      .switch button { padding: 6px 12px; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
-      .switch button.on { background: var(--gold); color: #111; }
-
-      .status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; flex-shrink: 0; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px; }
+      nav button { padding: 6px 9px; border-radius: 999px; background: var(--panel); color: var(--muted); border: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+      nav button.on { color: #111; background: var(--gold); border-color: var(--gold); }
+      .status { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; color: var(--muted); }
+      .dot { width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: #52525b; flex-shrink: 0; }
       .status.ok .dot { background: var(--ok); }
-      .status.busy .dot { background: var(--warn); animation: pulse 1s infinite ease-in-out; }
+      .status.busy .dot { background: var(--warn); }
       .status.err .dot { background: var(--err); }
-      @keyframes pulse { 50% { opacity: .35; } }
-
-      .lead { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
-      .sub { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
-
-      .primary {
-        width: 100%;
-        height: 48px;
-        border-radius: 12px;
-        background: linear-gradient(90deg, var(--gold), #b8860b);
-        color: #111;
-        font-weight: 700;
-        font-size: 15px;
-      }
-      .secondary {
-        width: 100%;
-        height: 42px;
-        border-radius: 12px;
-        background: transparent;
-        border: 1px solid var(--line-gold);
-        color: var(--gold-2);
-        font-weight: 600;
-      }
-      .link { background: none; color: var(--gold-2); padding: 0; font-size: 13px; font-weight: 600; }
-      .link.muted { color: var(--muted); }
-
-      .steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
-      .steps li { display: flex; gap: 8px; align-items: center; }
-      .steps li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #3f3f46; }
-      .steps li.done { color: var(--text); }
-      .steps li.done::before { background: var(--ok); }
-      .steps li.active { color: var(--gold-2); }
-      .steps li.active::before { background: var(--gold); }
-
-      section.block { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
-      .label { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
-      .title { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
-      .meta { margin: 0; font-size: 13px; color: var(--muted); }
-      .excerpt { margin: 0; font-size: 13px; color: #d4d4d8; max-height: 84px; overflow: hidden; }
-      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-      .chips span { padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgba(212,175,55,.1); color: var(--gold-2); }
-
-      .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
-      .checks li { color: var(--muted); }
-      .checks li.ok { color: var(--text); }
-      .checks li::before { content: "– "; color: #52525b; }
-      .checks li.ok::before { content: "✓ "; color: var(--ok); }
-
-      .rows { display: grid; gap: 0; }
-      .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
-      .row:first-child { border-top: 0; }
-      .row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .row small { display: block; color: var(--muted); font-size: 12px; }
-      .row button { background: none; color: var(--muted); font-size: 12px; padding: 0; }
-
-      .drop {
-        display: grid;
-        place-items: center;
-        gap: 2px;
-        padding: 16px;
-        border: 1px dashed var(--line-gold);
-        border-radius: 12px;
-        text-align: center;
-        color: var(--muted);
-        font-size: 13px;
-        cursor: pointer;
-      }
-      .drop strong { color: var(--text); font-weight: 600; }
-      .drop.over { border-color: var(--gold); background: rgba(212,175,55,.06); }
-
-      .msg { margin: 0; font-size: 13px; color: var(--muted); }
+      h2 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+      .sub, .meta, .msg { margin: 0; color: var(--muted); font-size: 13px; }
       .msg.ok { color: var(--ok); }
       .msg.err { color: var(--err); }
-
-      footer { margin-top: auto; display: flex; gap: 14px; font-size: 12px; }
-      footer a { color: var(--muted); text-decoration: none; }
-      footer a:hover { color: var(--gold-2); }
+      section.block { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .label { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+      .title { margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+      .url { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+      .excerpt { margin: 0; font-size: 13px; color: #d4d4d8; white-space: pre-wrap; max-height: 140px; overflow: auto; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chips span { padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgba(212,175,55,.1); color: var(--gold-2); }
+      .primary, .secondary { width: 100%; min-height: 42px; border-radius: 12px; font-weight: 700; }
+      .primary { background: linear-gradient(90deg, var(--gold), #b8860b); color: #111; }
+      .secondary { background: transparent; border: 1px solid var(--line-gold); color: var(--gold-2); font-weight: 600; }
+      .stack { display: grid; gap: 8px; }
+      ul.plain { margin: 0; padding-left: 18px; color: #d4d4d8; font-size: 13px; }
+      textarea { width: 100%; min-height: 110px; resize: vertical; border-radius: 12px; border: 1px solid var(--line); background: #09090b; color: var(--text); padding: 10px; }
+      .drop { display: grid; place-items: center; gap: 2px; padding: 14px; border: 1px dashed var(--line-gold); border-radius: 12px; text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+      .drop strong { color: var(--text); }
+      .drop.over { border-color: var(--gold); }
+      .row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+      .row small { display: block; color: var(--muted); }
+      .row button { background: none; color: var(--muted); }
+      footer { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; }
+      footer a, .link { color: var(--gold-2); text-decoration: none; background: none; padding: 0; }
     </style>
   </head>
   <body>
@@ -134,48 +80,76 @@
           <p id="account">Not signed in</p>
         </div>
       </div>
-      <div class="switch" id="workspaceSwitch" role="tablist" aria-label="Workspace">
-        <button type="button" role="tab" data-mode="b2c" class="on">Personal</button>
-        <button type="button" role="tab" data-mode="b2b" hidden>Agency</button>
-      </div>
     </header>
 
-    <div>
-      <p class="lead" id="lead">Scan an Upwork job.</p>
-      <p class="sub" id="leadSub">Sovereign reads the page. You write the proposal in your workspace.</p>
-    </div>
+    <nav id="nav" aria-label="Extension sections">
+      <button type="button" data-view="home" class="on">Home</button>
+      <button type="button" data-view="page">Current page</button>
+      <button type="button" data-view="analysis">Analysis</button>
+      <button type="button" data-view="actions">CV and proposal</button>
+      <button type="button" data-view="queue">Apply Queue</button>
+      <button type="button" data-view="account">Account</button>
+      <button type="button" data-view="agency" id="navAgency" hidden>Agency</button>
+      <button type="button" data-view="settings">Settings</button>
+    </nav>
 
     <div class="status" id="status" role="status">
       <span class="dot" aria-hidden="true"></span>
       <span id="statusText">Checking the open tab…</span>
     </div>
 
-    <button id="scan" class="primary" type="button">Scan active screen</button>
-
-    <ul class="steps" id="steps" hidden>
-      <li data-step="read">Reading the page</li>
-      <li data-step="extract">Extracting fields</li>
-      <li data-step="check">Checking what was found</li>
-    </ul>
-
-    <section class="block" id="jobResult" hidden>
-      <p class="label">Scanned job</p>
-      <p class="title" id="jobTitle"></p>
-      <p class="meta" id="jobMeta"></p>
-      <div class="chips" id="jobSkills"></div>
-      <p class="excerpt" id="jobExcerpt"></p>
-      <ul class="checks" id="jobChecks"></ul>
-      <button id="openJob" class="primary" type="button">Write the proposal in Sovereign</button>
+    <section class="block" data-panel="home">
+      <p class="label">Home</p>
+      <h2>Work from the page you have open</h2>
+      <p class="sub">Sovereign identifies the active tab first. It reads the page only when you ask, and it analyzes only when you start analysis.</p>
+      <p class="url" id="homeUrl">No page identified yet.</p>
+      <button id="homeRead" class="primary" type="button">Read current page</button>
+      <button id="homeAnalyze" class="secondary" type="button" disabled>Analyze opportunity</button>
     </section>
 
-    <section class="block" id="cvResult" hidden>
-      <p class="label">CVs on this screen</p>
-      <div class="rows" id="cvRows"></div>
-      <button id="openCvs" class="primary" type="button">Review CVs in Sovereign</button>
+    <section class="block" data-panel="page" hidden>
+      <p class="label">Current page</p>
+      <p class="title" id="pageTitle">No page read yet</p>
+      <p class="url" id="pageUrl"></p>
+      <p class="meta" id="pageState">Page detected. Content has not been extracted.</p>
+      <div class="chips" id="pageSkills"></div>
+      <p class="excerpt" id="pageExcerpt"></p>
+      <p class="meta" id="pageFacts"></p>
+      <button id="scan" class="primary" type="button">Read current page</button>
+      <label class="label" for="manualText">Paste job text if the page cannot be read</label>
+      <textarea id="manualText" placeholder="Paste the job description from the page you are viewing."></textarea>
+      <button id="useManual" class="secondary" type="button">Use pasted text</button>
     </section>
 
-    <section class="block" id="uploadBlock">
-      <p class="label" id="uploadLabel">Your CV</p>
+    <section class="block" data-panel="analysis" hidden>
+      <p class="label">Analysis</p>
+      <p class="title" id="analysisTitle">No analysis yet</p>
+      <p class="url" id="analysisUrl"></p>
+      <p class="meta" id="fitNote">Fit estimate compares documented profile evidence with the requirements on this page. It is not a hiring probability.</p>
+      <p class="title" id="fitScore" hidden></p>
+      <p class="label">Opportunity summary</p>
+      <p class="excerpt" id="analysisSummary"></p>
+      <p class="label">Required skills</p>
+      <div class="chips" id="analysisSkills"></div>
+      <p class="label">Supported by your saved profile</p>
+      <ul class="plain" id="supportedList"></ul>
+      <p class="label">Partially supported</p>
+      <ul class="plain" id="partialList"></ul>
+      <p class="label">Not found in the submitted profile</p>
+      <ul class="plain" id="missingList"></ul>
+      <p class="label">Unclear information</p>
+      <ul class="plain" id="unclearList"></ul>
+      <p class="label">Potential gaps</p>
+      <ul class="plain" id="gapList"></ul>
+      <p class="label">Recommended next steps</p>
+      <ul class="plain" id="stepList"></ul>
+      <button id="analyze" class="primary" type="button">Analyze opportunity</button>
+      <button id="matchCv" class="secondary" type="button">Match my CV</button>
+    </section>
+
+    <section class="block" data-panel="actions" hidden>
+      <p class="label">CV and proposal actions</p>
+      <p class="sub">Writing and CV optimization run in Sovereign, where credits and plan rules are enforced.</p>
       <div class="rows" id="uploadRows"></div>
       <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload a CV">
         <strong id="dropTitle">Upload your CV</strong>
@@ -183,15 +157,67 @@
       </div>
       <input id="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
       <p class="msg" id="uploadMsg"></p>
+      <div class="stack">
+        <button id="openProposal" class="primary" type="button">Generate proposal</button>
+        <button id="openCover" class="secondary" type="button">Prepare cover letter</button>
+        <button id="openCv" class="secondary" type="button">Optimize my CV</button>
+        <button id="openAnalysis" class="secondary" type="button">Open full analysis in Sovereign</button>
+      </div>
+    </section>
+
+    <section class="block" data-panel="queue" hidden>
+      <p class="label">Apply Queue</p>
+      <p class="sub">Saving uses your signed-in Sovereign account. The extension does not keep a separate queue.</p>
+      <p class="msg" id="queueMsg"></p>
+      <button id="saveQueue" class="primary" type="button">Save opportunity</button>
+      <button id="addQueue" class="secondary" type="button">Add to Apply Queue</button>
+      <a class="link" id="openQueue" href="https://sovereignapp.pro/apply-queue" target="_blank" rel="noopener noreferrer">Open Apply Queue</a>
+    </section>
+
+    <section class="block" data-panel="account" hidden>
+      <p class="label">Account and plan</p>
+      <p class="title" id="planName">Not signed in</p>
+      <p class="meta" id="planMeta">Sign in on Sovereign to load the plan and credits from the server.</p>
+      <p class="meta" id="creditMeta"></p>
+      <button id="refreshAccount" class="secondary" type="button">Refresh account</button>
+      <a class="link" href="https://sovereignapp.pro/settings/billing" target="_blank" rel="noopener noreferrer">Open billing</a>
+      <a class="link" id="signIn" href="https://sovereignapp.pro/auth" target="_blank" rel="noopener noreferrer">Sign in</a>
+      <button id="signOut" class="secondary" type="button" hidden>Sign out of the extension</button>
+    </section>
+
+    <section class="block" data-panel="agency" hidden>
+      <p class="label">Agency / B2B</p>
+      <p class="title" id="orgName">Organization</p>
+      <p class="meta" id="orgMeta">Shown only when Sovereign confirms organization access.</p>
+      <p class="sub">Document review stays evidence-based. Sovereign does not rank candidates or make hiring decisions.</p>
+      <div class="rows" id="cvRows"></div>
+      <div class="drop" id="agencyDrop" tabindex="0" role="button" aria-label="Upload candidate CVs">
+        <strong>Upload candidate CVs</strong>
+        <span>PDF or DOCX</span>
+      </div>
+      <input id="agencyFile" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden />
+      <p class="msg" id="agencyMsg"></p>
+      <button id="scanCvs" class="secondary" type="button">Read CVs on this page</button>
+      <button id="openCvs" class="primary" type="button">Open CV review in Sovereign</button>
+      <a class="link" href="https://sovereignapp.pro/b2b" target="_blank" rel="noopener noreferrer">Open B2B workspace</a>
+      <a class="link" href="https://sovereignapp.pro/organization" target="_blank" rel="noopener noreferrer">Open organization</a>
+    </section>
+
+    <section class="block" data-panel="settings" hidden>
+      <p class="label">Settings</p>
+      <p class="sub">The extension uses the same Sovereign account as the website. Signing in on sovereignapp.pro refreshes this panel.</p>
+      <p class="meta" id="versionMeta"></p>
+      <button id="settingsRefresh" class="secondary" type="button">Refresh account and plan</button>
+      <a class="link" href="https://sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Open dashboard</a>
     </section>
 
     <footer>
       <a href="https://sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Dashboard</a>
-      <a href="https://sovereignapp.pro/settings/billing" target="_blank" rel="noopener noreferrer">Billing</a>
-      <a href="https://sovereignapp.pro/auth" target="_blank" rel="noopener noreferrer" id="signIn">Sign in</a>
+      <a href="https://sovereignapp.pro/auth" target="_blank" rel="noopener noreferrer">Sovereign account</a>
     </footer>
 
     <script src="config.js"></script>
+    <script src="page-state.js"></script>
     <script src="filetext.js"></script>
     <script src="sidepanel.js"></script>
   </body>

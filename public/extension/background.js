@@ -2,7 +2,7 @@
  * Sovereign extension service worker — click-only scrape.
  * Auto-fill inserts text into editors. It never submits the form.
  */
-importScripts('config.js', 'scraper.js');
+importScripts('config.js', 'scraper.js', 'page-state.js');
 
 function parseHourlyRate(value) {
   const parsed = Number(String(value ?? '').trim().replace(',', '.').replace(/[^0-9.]/g, ''));
@@ -22,9 +22,31 @@ chrome.action.onClicked.addListener(async (tab) => {
 });
 
 chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+  if (request.type === 'GET_ACTIVE_PAGE') {
+    readActivePage()
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
   if (request.type === 'SCRAPE_ACTIVE_TAB') {
     scrapeActiveTab()
       .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'SAVE_OPPORTUNITY') {
+    const path = typeof OPPORTUNITIES_PATH === 'string' ? OPPORTUNITIES_PATH : '/api/opportunities';
+    postJson(path, { ...(request.payload || {}), refill: false }, 20000)
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'LOGOUT') {
+    clearExtensionSession()
+      .then(() => sendResponse({ success: true }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
   }
@@ -42,7 +64,7 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   }
 
   if (request.type === 'PARSE_DOM') {
-    postJson(PARSE_DOM_PATH, request.payload)
+    postJson(PARSE_DOM_PATH, request.payload, 30000)
       .then((data) => sendResponse({ success: true, data }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
@@ -58,7 +80,7 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   if (request.type === 'SMART_MATCH') {
     const payload = { intent: 'smart-match', ...(request.payload || {}) };
     const path = typeof SMART_MATCH_PATH === 'string' ? SMART_MATCH_PATH : '/api/smart-match';
-    postJson(path, payload)
+    postJson(path, payload, 45000)
       .then((data) => sendResponse({ success: true, data }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
@@ -78,15 +100,34 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     const token = request.accessToken || '';
     const email = request.email || '';
     const refreshToken = request.refreshToken || '';
-    chrome.storage.local.set({
-      'sovereign.session.v1': { accessToken: token, refreshToken, email, at: Date.now() },
+    chrome.storage.local.get(['sovereign.session.logoutToken', 'sovereign.session.v1'], (bag) => {
+      if (bag['sovereign.session.logoutToken'] && bag['sovereign.session.logoutToken'] === token) {
+        sendResponse({ success: false, error: 'Signed out of the extension.' });
+        return;
+      }
+      const previousEmail = String(bag['sovereign.session.v1']?.email || '').trim().toLowerCase();
+      const nextEmail = String(email || '').trim().toLowerCase();
+      const switched = Boolean(previousEmail && nextEmail && previousEmail !== nextEmail);
+      const writes = {
+        'sovereign.session.v1': { accessToken: token, refreshToken, email, at: Date.now() },
+      };
+      chrome.storage.local.remove('sovereign.session.logoutToken');
+      if (switched) {
+        chrome.storage.local.remove([
+          'sovereign.default-cv.v1',
+          'sovereign.candidate-uploads.v1',
+          'sovereign.handoff.v1',
+          'sovereign.viewport.v1',
+        ]);
+      }
+      chrome.storage.local.set(writes);
+      fetchMe(token)
+        .then((data) => {
+          persistPlanFromMe(data, email);
+          sendResponse({ success: true, data });
+        })
+        .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     });
-    fetchMe(token)
-      .then((data) => {
-        persistPlanFromMe(data, email);
-        sendResponse({ success: true, data });
-      })
-      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
   }
 
@@ -175,9 +216,9 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeoutPromise]);
 }
 
-function fetchNoRedirect(url, init) {
+function fetchNoRedirect(url, init, timeoutMs = 15000) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, {
     cache: 'no-store',
     redirect: 'manual',
@@ -253,44 +294,9 @@ async function forceViewportScan() {
     return data;
   }
 
-  // 2. Parse-dom in the background so the sidepanel gets one pre-baked response.
-  const bag = await chrome.storage.local.get('sovereign.settings.v1');
-  const setts = bag['sovereign.settings.v1'] || {};
-  const skills = skillListFromSettings(setts);
-  const deep = settingsAllowDeep(setts);
-  try {
-    const analysis = await postJson(PARSE_DOM_PATH, {
-      pageText: data.pageText || data.jobDescription,
-      pageTitle: data.pageTitle || data.jobTitle,
-      pageUrl: data.pageUrl,
-      jobTitle: data.jobTitle,
-      jobDescription: data.jobDescription || data.pageText,
-      requiredSkills: data.requiredSkills || [],
-      budget: data.budget,
-      clientHistory: data.clientHistory,
-      structuredJob: data.structuredJob || null,
-      company: data.structuredJob?.company || '',
-      location: data.structuredJob?.location || '',
-      salary: data.structuredJob?.salary || '',
-      skills,
-      experience: setts.experience,
-      hourlyRate: parseHourlyRate(setts.hourlyRate),
-      matchDepth: deep ? 'deep' : 'basic',
-      deepMatch: deep,
-      scoreOnly: true,
-      ...languageFields(setts, data),
-    });
-    if (seq !== analyzeSeq) return data; // newer scan superseded this one
-    const enriched = { ...data, analysis };
-    persistViewportTarget(enriched, false);
-    try {
-      chrome.runtime.sendMessage({ type: 'ANALYSIS_READY', data: enriched }, () => { void chrome.runtime.lastError; });
-    } catch { /**/ }
-    return enriched;
-  } catch {
-    // Parse-dom failed — return raw scrape so sidepanel can retry inline.
-    return data;
-  }
+  // Page text stays local until the user explicitly starts analysis in the side panel.
+  void seq;
+  return data;
 }
 
 function languageFields(settings, data) {
@@ -359,6 +365,9 @@ function mergeSmartMatch(data, smart) {
 }
 
 async function autoAnalyzeViewport(data, force) {
+  // Analysis is started only by an explicit side-panel action.
+  void force;
+  return data;
   if (!data) return;
   // If a manual forced scan is running, yield entirely — forceViewportScan owns
   // the analyzeSeq counter for this cycle. Let it win.
@@ -450,36 +459,42 @@ function persistPlanFromMe(data, fallbackEmail) {
   if (!data || data.success === false) return;
   chrome.storage.local.get('sovereign.settings.v1', (bag) => {
     const prev = bag['sovereign.settings.v1'] || {};
-    const email = String(data.email || fallbackEmail || prev.accountEmail || '').trim().toLowerCase();
-    const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : [];
+    const email = String(data.email || fallbackEmail || '').trim().toLowerCase();
+    const switched = Boolean(prev.accountEmail && email && prev.accountEmail !== email);
     const admin = Boolean(data.is_admin || data.isAdmin)
-      || allow.includes(email)
       || ['admin', 'superadmin'].includes(String(data.role || '').toLowerCase());
-    const granted = admin
-      || data.b2bAccessState === 'granted'
-      || Boolean(data.b2b_access || data.hasB2BAccess);
+    // Plan and B2B access come from the server response, never from a cached label.
+    const granted = Boolean(data.hasB2BAccess || data.b2b_access) && data.b2bAccessState !== 'locked';
     chrome.storage.local.set({
       'sovereign.settings.v1': {
-        ...prev,
-        accountEmail: data.email || fallbackEmail || prev.accountEmail || '',
-        role: admin ? 'admin' : (data.role || prev.role || ''),
+        outputLanguage: prev.outputLanguage || 'en',
+        languageChoice: prev.languageChoice || 'auto',
+        workspaceMode: granted && !switched ? (prev.workspaceMode || 'b2c') : 'b2c',
+        accountEmail: data.email || fallbackEmail || '',
+        role: admin ? 'admin' : (data.role || ''),
         isAdmin: admin,
         b2bAccess: granted,
+        hasB2BAccess: granted,
         plan_rank: Number(data.plan_rank ?? data.planRank ?? 0),
-        remainingCredits: Number(data.remainingCredits ?? prev.remainingCredits ?? 0),
-        singlePassCredits: Number(data.singlePassCredits ?? prev.singlePassCredits ?? 0),
-        planType: data.planType || prev.planType || '',
-        monthlyCreditLimit: Number(data.monthlyCreditLimit ?? data.monthlyCredits ?? prev.monthlyCreditLimit ?? 0),
-        subscriptionStatus: data.subscriptionStatus || prev.subscriptionStatus || 'unknown',
-        canGenerate: data.canGenerate !== false,
-        workspace: data.workspace || prev.workspace || 'b2c',
+        remainingCredits: Number(data.remainingCredits ?? 0),
+        singlePassCredits: Number(data.singlePassCredits ?? 0),
+        planType: data.planType || '',
+        monthlyCreditLimit: Number(data.monthlyCreditLimit ?? data.monthlyCredits ?? 0),
+        subscriptionStatus: data.subscriptionStatus || 'unknown',
+        saasExpired: data.saasExpired === true,
+        canGenerate: data.canGenerate === true,
+        workspace: data.workspace || 'b2c',
+        orgId: granted ? String(data.orgId || '') : '',
+        orgName: granted ? String(data.orgName || '') : '',
+        orgRole: granted ? String(data.orgRole || '') : '',
         skills: (Array.isArray(data.profileSkills) && data.profileSkills.length)
           ? data.profileSkills.join(', ')
-          : prev.skills,
-        hourlyRate: data.hourlyRate ? String(data.hourlyRate) : (prev.hourlyRate || ''),
-        profession: data.profession || prev.profession || '',
-        pastWins: data.experienceSummary || prev.pastWins || '',
-        portfolio: data.portfolio || prev.portfolio || '',
+          : '',
+        hourlyRate: data.hourlyRate ? String(data.hourlyRate) : '',
+        profession: data.profession || '',
+        pastWins: data.experienceSummary || '',
+        portfolio: data.portfolio || '',
+        experience: data.experienceSummary || '',
       },
     });
   });
@@ -550,15 +565,15 @@ async function fetchMe(accessToken) {
   throw new Error(data.message || data.error || 'Could not reach Sovereign. Try again in a moment.');
 }
 
-async function postJson(path, payload) {
+async function postJson(path, payload, timeoutMs = 15000) {
   const extra = await authHeaders();
   const res = await withTimeout(
     fetchNoRedirect(`${apiUrl(path)}?t=${Date.now()}`, {
       method: 'POST',
       headers: extra,
       body: JSON.stringify(payload || {}),
-    }),
-    15000,
+    }, timeoutMs),
+    timeoutMs,
     `POST ${path}`,
   );
   const data = await res.json().catch(() => ({}));
@@ -584,7 +599,7 @@ async function postJson(path, payload) {
     throw err;
   }
   if (!res.ok) {
-    console.error('[Sovereign] API', path, 'HTTP', res.status, data);
+    console.error('[Sovereign] API', path, 'HTTP', res.status);
     if (res.status === 401) throw new Error('Session expired, please sign in');
     if (res.status === 408 || res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) {
       throw new Error('Connection timeout. Retrying.');
@@ -595,11 +610,61 @@ async function postJson(path, payload) {
 }
 
 function isRestrictedUrl(href) {
+  if (typeof SovereignPageState !== 'undefined' && SovereignPageState.isRestrictedUrl) {
+    return SovereignPageState.isRestrictedUrl(href);
+  }
   return /^(chrome|edge|about|chrome-extension|moz-extension|devtools):/i.test(String(href || ''))
     || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/i.test(String(href || ''));
 }
 
-const RESTRICTED_SCAN_MESSAGE = 'Open a job post on LinkedIn, Upwork, or any webpage to scan.';
+function pageMatchesTab(tabUrl, pageUrl) {
+  if (!tabUrl || !pageUrl) return true;
+  if (typeof SovereignPageState !== 'undefined' && SovereignPageState.samePage) {
+    return SovereignPageState.samePage(tabUrl, pageUrl);
+  }
+  return String(tabUrl).split('#')[0] === String(pageUrl).split('#')[0];
+}
+
+async function readActivePage() {
+  const tab = await activeBrowserTab();
+  if (!tab?.id) throw new Error('No active browser tab found.');
+  const url = String(tab.url || '');
+  return {
+    tabId: tab.id,
+    url,
+    title: String(tab.title || ''),
+    restricted: Boolean(url) && isRestrictedUrl(url),
+  };
+}
+
+async function activeBrowserTab() {
+  const focused = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (focused?.[0]?.id) return focused[0];
+  const current = await chrome.tabs.query({ active: true, currentWindow: true });
+  return current?.[0] || null;
+}
+
+async function clearExtensionSession() {
+  const bag = await chrome.storage.local.get(['sovereign.session.v1', 'sovereign.settings.v1']);
+  const token = bag['sovereign.session.v1']?.accessToken || '';
+  const settings = bag['sovereign.settings.v1'] || {};
+  await chrome.storage.local.remove([
+    'sovereign.session.v1',
+    'sovereign.handoff.v1',
+    'sovereign.viewport.v1',
+    'sovereign.default-cv.v1',
+    'sovereign.candidate-uploads.v1',
+  ]);
+  await chrome.storage.local.set({
+    'sovereign.session.logoutToken': token,
+    'sovereign.settings.v1': {
+      outputLanguage: settings.outputLanguage || 'en',
+      languageChoice: settings.languageChoice || 'auto',
+    },
+  });
+}
+
+const RESTRICTED_SCAN_MESSAGE = 'This browser page cannot be read. Open the job page, or paste the job text.';
 
 /** Self-contained page scrape for executeScript. Do not call scraper helpers from here. */
 function extractPageFallback() {
@@ -623,24 +688,27 @@ function extractPageFallback() {
     const href = String(location.href || '');
     const host = String(location.hostname || '').replace(/^www\./, '');
     const hash = `${href}|${text.length}|${title}`.slice(0, 180);
+    const social = /(?:^|\.)(?:youtube|facebook|instagram|twitter|x|tiktok|reddit|netflix|twitch|pinterest)\.com$|^youtu\.be$|(?:^|\.)google\./i.test(host)
+      && !/^jobs\.google\.|^careers\.google\./i.test(host);
     return {
-      pageText: text,
+      pageText: social ? '' : text,
       pageTitle: title,
       pageUrl: href,
-      jobTitle: title,
-      jobDescription: text,
+      jobTitle: social ? '' : title,
+      jobDescription: social ? '' : text,
       requiredSkills: [],
       budget: '',
       clientHistory: '',
-      structuredJob: { title, description: text, skills: [], budget: '', clientInfo: '' },
+      structuredJob: { title: social ? '' : title, description: social ? '' : text, skills: [], budget: '', clientInfo: '' },
       isolated: false,
       host,
       kind: 'job',
-      contentType: 'JOB_POST',
-      discarded: text.length < 20,
-      discardReason: text.length < 20 ? 'empty' : '',
+      contentType: social ? '' : 'JOB_POST',
+      discarded: social || text.length < 20,
+      discardReason: social ? 'non-job' : (text.length < 20 ? 'empty' : ''),
       hash,
       signature: hash,
+      frameId: 0,
     };
   } catch (err) {
     return {
@@ -657,40 +725,41 @@ function extractPageFallback() {
 async function scrapeActiveTab(messageType = 'SCRAPE_PAGE') {
   let tab;
   try {
-    const focused = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    tab = focused?.[0];
-    if (!tab?.id) {
-      const current = await chrome.tabs.query({ active: true, currentWindow: true });
-      tab = current?.[0];
-    }
+    tab = await activeBrowserTab();
   } catch (err) {
     throw new Error(err?.message || 'No active browser tab found.');
   }
   if (!tab?.id) throw new Error('No active browser tab found.');
-  if (isRestrictedUrl(tab.url)) {
+  if (tab.url && isRestrictedUrl(tab.url)) {
     throw new Error(RESTRICTED_SCAN_MESSAGE);
   }
 
+  const accept = (data) => {
+    if (!data || typeof data !== 'object') return null;
+    const pageUrl = String(data.pageUrl || '');
+    if (tab.url && pageUrl && !pageMatchesTab(tab.url, pageUrl)) return null;
+    return { ...data, tabId: tab.id, pageUrl: pageUrl || String(tab.url || '') };
+  };
+
   try {
     const viaContent = await withTimeout(
-      chrome.tabs.sendMessage(tab.id, { type: messageType || 'SCRAPE_PAGE' }).catch(() => null),
+      chrome.tabs.sendMessage(tab.id, { type: messageType || 'SCRAPE_PAGE' }, { frameId: 0 }).catch(() => null),
       6000,
       'content script scrape',
     ).catch(() => null);
-    const text = String(viaContent?.data?.pageText || viaContent?.data?.jobDescription || '').trim();
-    if (viaContent?.success && text.length >= 20) return viaContent.data;
+    const accepted = viaContent?.data ? accept(viaContent.data) : null;
+    if (accepted && (viaContent.success || accepted.discarded || accepted.pageUrl)) return accepted;
   } catch (err) {
     console.error('[Sovereign] content scrape', err?.message || err);
   }
 
   try {
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId: tab.id, frameIds: [0] },
       func: extractPageFallback,
     });
-    const data = results?.[0]?.result;
-    const text = String(data?.pageText || data?.jobDescription || '').trim();
-    if (data && text.length >= 20) return data;
+    const accepted = accept(results?.[0]?.result);
+    if (accepted) return accepted;
     throw new Error(RESTRICTED_SCAN_MESSAGE);
   } catch (err) {
     const msg = err?.message || String(err);
@@ -702,7 +771,7 @@ async function scrapeActiveTab(messageType = 'SCRAPE_PAGE') {
       throw new Error('Reload this unpacked extension so host permissions take effect, then scan again.');
     }
     if (/timed out/i.test(msg)) {
-      throw new Error('Connection timeout. Retrying.');
+      throw new Error('The page took too long to read. Try again.');
     }
     throw new Error(msg);
   }

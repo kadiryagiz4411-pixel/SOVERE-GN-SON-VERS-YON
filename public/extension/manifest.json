@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Sovereign. Job and document helper",
-  "version": "1.8.0",
-  "description": "Read a job page you choose and send the text to your Sovereign workspace. Upload your own CV. Never auto-submits.",
+  "version": "1.9.0",
+  "description": "Read a job page you choose, analyze it with your Sovereign account, and open the matching workspace. Upload your own CV. Never auto-submits.",
   "permissions": [
     "activeTab",
     "scripting",

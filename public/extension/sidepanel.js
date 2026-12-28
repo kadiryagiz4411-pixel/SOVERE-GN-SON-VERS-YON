@@ -1,9 +1,10 @@
 /**
- * Sovereign side panel: scan the active screen and keep CVs ready.
- * Proposals and CV reviews are written in the web app, never here.
- * Nothing on the host page is filled in or submitted.
+ * Sovereign side panel.
+ * Identifies the active tab on open. Reads a page only after an explicit click.
+ * Sends page text to Sovereign only when the user starts analysis or saves.
  */
 const SITE = typeof API_BASE_URL === 'string' ? canonicalizeApiBase(API_BASE_URL) : 'https://sovereignapp.pro';
+const PAGE = globalThis.SovereignPageState;
 const STORE = {
   SETTINGS: 'sovereign.settings.v1',
   SESSION: 'sovereign.session.v1',
@@ -15,14 +16,17 @@ const MAX_CANDIDATE_FILES = 25;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const state = {
+  view: 'home',
   settings: {},
   email: '',
-  mode: 'b2c',
-  scanning: false,
-  job: null,
-  screenCvs: [],
+  page: null,
+  scan: null,
+  analysis: null,
+  analyzing: false,
+  saving: false,
   personalCv: null,
   candidates: [],
+  screenCvs: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -41,19 +45,11 @@ async function storageGet(key, fallback) {
     const bag = await chrome.storage.local.get(key);
     if (bag?.[key] != null) return bag[key];
   } catch { /* not running as an extension */ }
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
   return fallback;
 }
 
 async function storageSet(key, value) {
-  try {
-    await chrome.storage.local.set({ [key]: value });
-    return;
-  } catch { /* fall through */ }
-  localStorage.setItem(key, JSON.stringify(value));
+  await chrome.storage.local.set({ [key]: value });
 }
 
 function escapeHtml(value) {
@@ -68,13 +64,10 @@ function clip(value, max) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-function canUseAgency() {
-  const s = state.settings || {};
-  const allow = typeof ADMIN_EMAILS !== 'undefined' ? ADMIN_EMAILS : [];
-  if (s.isAdmin === true || allow.includes(state.email)) return true;
-  if (s.b2bAccess === true || s.b2bAccessState === 'granted') return true;
-  const plan = `${s.planType || ''} ${s.workspace || ''}`.toLowerCase();
-  return /enterprise|agency|b2b/.test(plan);
+function listHtml(items, empty) {
+  const rows = (items || []).map((item) => String(item || '').trim()).filter(Boolean);
+  if (!rows.length) return `<li>${escapeHtml(empty)}</li>`;
+  return rows.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
 }
 
 function setStatus(kind, text) {
@@ -85,224 +78,386 @@ function setStatus(kind, text) {
   $('statusText').textContent = text;
 }
 
-function setSteps(active) {
-  const order = ['read', 'extract', 'check'];
-  const list = $('steps');
-  list.hidden = active === null;
-  const at = order.indexOf(active);
-  list.querySelectorAll('li').forEach((li) => {
-    const idx = order.indexOf(li.dataset.step);
-    li.classList.toggle('done', active === 'done' || (at >= 0 && idx < at));
-    li.classList.toggle('active', idx === at);
+function agencyAllowed() {
+  return state.settings?.hasB2BAccess === true || state.settings?.b2bAccess === true;
+}
+
+function currentUrl() {
+  return String(state.page?.url || '');
+}
+
+function scanIsCurrent() {
+  return Boolean(state.scan && PAGE.resultBelongsToPage(state.scan, currentUrl(), state.scan.hash) && PAGE.samePage(state.scan.url, currentUrl()));
+}
+
+function analysisIsCurrent() {
+  return Boolean(state.analysis && scanIsCurrent() && state.analysis.hash === state.scan.hash && PAGE.samePage(state.analysis.url, currentUrl()));
+}
+
+function clearWork(reason) {
+  state.scan = null;
+  state.analysis = null;
+  state.screenCvs = [];
+  if (reason) setStatus('', reason);
+  render();
+}
+
+function showView(view) {
+  const allowed = view === 'agency' ? agencyAllowed() : true;
+  state.view = allowed ? view : 'home';
+  document.querySelectorAll('[data-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.panel !== state.view;
+  });
+  document.querySelectorAll('#nav button').forEach((button) => {
+    button.classList.toggle('on', button.dataset.view === state.view);
   });
 }
 
-function setUploadMsg(kind, text) {
-  const el = $('uploadMsg');
-  el.textContent = text || '';
-  el.classList.toggle('ok', kind === 'ok');
-  el.classList.toggle('err', kind === 'err');
-}
-
-/* ── Workspace ───────────────────────────────────────────────────────────── */
-
-function applyMode() {
-  const agency = canUseAgency();
-  if (!agency) state.mode = 'b2c';
-  const b2b = state.mode === 'b2b';
-  const switchEl = $('workspaceSwitch');
-  switchEl.querySelector('[data-mode="b2b"]').hidden = !agency;
-  switchEl.hidden = !agency;
-  switchEl.querySelectorAll('button').forEach((btn) => {
-    const on = btn.dataset.mode === state.mode;
-    btn.classList.toggle('on', on);
-    btn.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-  $('lead').textContent = b2b ? 'Scan CVs on screen.' : 'Scan an Upwork job.';
-  $('leadSub').textContent = b2b
-    ? 'Sovereign reads every CV it can see. Each CV opens as a document report in your workspace.'
-    : 'Sovereign reads the page. You write the proposal in your workspace.';
-  $('uploadLabel').textContent = b2b ? 'Candidate CVs' : 'Your CV';
-  $('dropTitle').textContent = b2b ? 'Upload candidate CVs' : (state.personalCv ? 'Replace your CV' : 'Upload your CV');
-  $('file').multiple = b2b;
-  $('jobResult').hidden = b2b || !state.job;
-  $('cvResult').hidden = !b2b || !state.screenCvs.length;
-  setUploadMsg('', '');
-  renderUploads();
-  void describeActiveTab();
-}
-
-async function setMode(mode) {
-  const next = mode === 'b2b' && canUseAgency() ? 'b2b' : 'b2c';
-  state.mode = next;
-  const settings = await storageGet(STORE.SETTINGS, {});
-  await storageSet(STORE.SETTINGS, { ...settings, workspaceMode: next });
-  applyMode();
-}
-
-/* ── Active tab ──────────────────────────────────────────────────────────── */
-
-async function activeTab() {
-  try {
-    const focused = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (focused?.[0]) return focused[0];
-    const current = await chrome.tabs.query({ active: true, currentWindow: true });
-    return current?.[0] || null;
-  } catch {
-    return null;
-  }
-}
-
-function isRestricted(url) {
-  return !url || /^(chrome|edge|about|chrome-extension|moz-extension|devtools):/i.test(url)
-    || /chromewebstore\.google\.com|chrome\.google\.com\/webstore/i.test(url);
-}
-
-function isUpworkJob(url) {
-  return /upwork\.com\/(jobs|freelance-jobs|nx\/(find-work|search\/jobs|jobs|proposals)|ab\/proposals)/i.test(String(url || ''))
-    || /upwork\.com\/.*~0[0-9a-z]{10,}/i.test(String(url || ''));
-}
-
-async function describeActiveTab() {
-  if (state.scanning) return;
-  const tab = await activeTab();
-  const url = String(tab?.url || '');
-  if (state.mode === 'b2b') {
-    if (isRestricted(url)) setStatus('', 'Open a CV, a candidate profile, or a candidate list.');
-    else setStatus('ok', 'Ready to scan this page for CVs.');
+function renderAccount() {
+  const settings = state.settings || {};
+  const signedIn = Boolean(state.email);
+  $('account').textContent = signedIn ? state.email : 'Not signed in';
+  $('signIn').hidden = signedIn;
+  $('signOut').hidden = !signedIn;
+  $('navAgency').hidden = !agencyAllowed();
+  if (!signedIn) {
+    $('planName').textContent = 'Not signed in';
+    $('planMeta').textContent = 'Sign in on Sovereign to load the plan and credits from the server.';
+    $('creditMeta').textContent = '';
     return;
   }
-  if (isRestricted(url)) setStatus('', 'Open an Upwork job page.');
-  else if (isUpworkJob(url)) setStatus('ok', 'Upwork job detected.');
-  else if (/upwork\.com/i.test(url)) setStatus('', 'Open a single Upwork job to scan it.');
-  else setStatus('', 'This is not an Upwork job. You can still scan it.');
+  const plan = PAGE.planLabel(settings.planType, settings.hasB2BAccess === true);
+  const status = settings.saasExpired ? 'expired or inactive' : (settings.subscriptionStatus || 'unknown');
+  $('planName').textContent = plan;
+  $('planMeta').textContent = `Subscription status: ${status}. Plan and access come from Sovereign, not from this panel.`;
+  const monthly = Number(settings.remainingCredits || 0);
+  const pass = Number(settings.singlePassCredits || 0);
+  const limit = Number(settings.monthlyCreditLimit || 0);
+  $('creditMeta').textContent = `Monthly credits: ${monthly}${limit ? ` of ${limit}` : ''}. Single Pass credits: ${pass}. Generation stays unavailable here when the server says credits or plan rules do not allow it.`;
+  $('orgName').textContent = settings.orgName || 'Organization confirmed by Sovereign';
+  $('orgMeta').textContent = [
+    settings.orgRole ? `Role: ${settings.orgRole}` : 'Role was not returned for this account.',
+    settings.orgName ? settings.orgName : 'No organization name was returned.',
+  ].join(' · ');
 }
 
-/* ── Scan ────────────────────────────────────────────────────────────────── */
-
-function splitCvBlocks(text) {
-  const clean = String(text || '').replace(/\r/g, '').trim();
-  if (clean.length < 80) return [];
-  const headed = clean
-    .split(/\n(?=(?:curriculum vitae|resume|résumé)\b)/i)
-    .map((part) => part.trim())
-    .filter((part) => part.length >= 120);
-  if (headed.length > 1) return headed.slice(0, MAX_CANDIDATE_FILES);
-  const chunks = clean
-    .split(/\n{2,}/)
-    .map((part) => part.trim())
-    .filter((part) => part.length >= 240 && /experience|education|skills|@|\b(19|20)\d{2}\b/i.test(part));
-  if (chunks.length > 1) return chunks.slice(0, MAX_CANDIDATE_FILES);
-  return [clean.slice(0, 12000)];
+function renderPage() {
+  const url = currentUrl();
+  $('homeUrl').textContent = url || 'No readable page is active.';
+  $('pageUrl').textContent = url;
+  $('analysisUrl').textContent = analysisIsCurrent() ? state.analysis.url : (scanIsCurrent() ? state.scan.url : url);
+  if (!scanIsCurrent()) {
+    $('pageTitle').textContent = state.page?.title || 'No page read yet';
+    $('pageState').textContent = state.page?.restricted
+      ? 'Unsupported page. This browser page cannot be read.'
+      : 'Page detected. Content has not been extracted.';
+    $('pageSkills').innerHTML = '';
+    $('pageExcerpt').textContent = '';
+    $('pageFacts').textContent = '';
+  } else {
+    const scan = state.scan;
+    $('pageTitle').textContent = scan.title || 'Untitled page';
+    $('pageState').textContent = scan.stateLabel;
+    $('pageSkills').innerHTML = (scan.skills || []).slice(0, 8).map((skill) => `<span>${escapeHtml(skill)}</span>`).join('');
+    $('pageExcerpt').textContent = scan.description ? scan.description.slice(0, 700) : '';
+    $('pageFacts').textContent = [scan.company, scan.budget, scan.location, scan.employmentType, scan.qualifications, scan.responsibilities]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  const canAnalyze = scanIsCurrent() && state.scan.state === 'extracted' && !state.analyzing;
+  $('homeAnalyze').disabled = !canAnalyze;
+  $('analyze').disabled = !canAnalyze;
+  $('matchCv').disabled = !canAnalyze;
+  $('saveQueue').disabled = !canAnalyze || state.saving;
+  $('addQueue').disabled = !canAnalyze || state.saving;
+  $('openProposal').disabled = !scanIsCurrent();
+  $('openCover').disabled = !scanIsCurrent();
+  $('openCv').disabled = !scanIsCurrent();
+  $('openAnalysis').disabled = !analysisIsCurrent();
 }
 
-function cvName(text, index) {
-  const first = String(text || '').split('\n').map((line) => line.trim()).find((line) => line.length > 2 && line.length < 80);
-  return first || `CV ${index + 1}`;
+function renderAnalysis() {
+  if (!analysisIsCurrent()) {
+    $('analysisTitle').textContent = state.analyzing ? 'Analysis in progress' : 'No analysis for this page';
+    $('fitScore').hidden = true;
+    $('analysisSummary').textContent = scanIsCurrent()
+      ? 'Read the current page, then start analysis. A previous page is not reused.'
+      : 'Read the current page before analysis.';
+    ['analysisSkills'].forEach((id) => { $(id).innerHTML = ''; });
+    $('supportedList').innerHTML = listHtml([], 'No analysis yet.');
+    $('partialList').innerHTML = listHtml([], 'No analysis yet.');
+    $('missingList').innerHTML = listHtml([], 'No analysis yet.');
+    $('unclearList').innerHTML = listHtml([], 'No analysis yet.');
+    $('gapList').innerHTML = listHtml([], 'No analysis yet.');
+    $('stepList').innerHTML = listHtml([], 'No analysis yet.');
+    return;
+  }
+  const analysis = state.analysis;
+  $('analysisTitle').textContent = analysis.title || 'Analysis completed';
+  if (analysis.fitScore == null) {
+    $('fitScore').hidden = true;
+  } else {
+    $('fitScore').hidden = false;
+    $('fitScore').textContent = `Fit estimate: ${analysis.fitScore}`;
+  }
+  $('analysisSummary').textContent = analysis.summary || 'Sovereign returned no summary for this page.';
+  $('analysisSkills').innerHTML = (analysis.requiredSkills || []).map((skill) => `<span>${escapeHtml(skill)}</span>`).join('');
+  $('supportedList').innerHTML = listHtml(analysis.supported, 'No saved profile evidence matched these requirements.');
+  $('partialList').innerHTML = listHtml(analysis.partial, 'The analysis did not mark any requirement as partially supported.');
+  $('missingList').innerHTML = listHtml(analysis.missing, 'No missing requirement was returned.');
+  $('unclearList').innerHTML = listHtml(analysis.unclear, 'No unclear requirement was returned.');
+  $('gapList').innerHTML = listHtml(analysis.gaps, 'No additional gap was returned.');
+  $('stepList').innerHTML = listHtml(analysis.steps, 'Open the full analysis in Sovereign to continue.');
 }
 
-function buildJob(raw) {
-  const structured = raw?.structuredJob || {};
-  const description = String(raw?.jobDescription || structured.description || raw?.pageText || '').trim().slice(0, 12000);
-  const skills = Array.isArray(raw?.requiredSkills) && raw.requiredSkills.length
-    ? raw.requiredSkills
-    : (Array.isArray(structured.skills) ? structured.skills : []);
-  return {
-    title: clip(raw?.jobTitle || structured.title || raw?.pageTitle, 180),
-    description,
-    skills: skills.map((item) => clip(item, 60)).filter(Boolean).slice(0, 16),
-    budget: clip(raw?.budget || structured.budget || structured.salary, 160),
-    client: clip(raw?.clientHistory || structured.clientInfo || structured.company, 500),
-    location: clip(structured.location, 120),
-    platform: clip(structured.platform || (/upwork\.com/i.test(raw?.pageUrl || '') ? 'Upwork' : ''), 40),
-    url: String(raw?.pageUrl || ''),
-  };
-}
-
-function renderJob() {
-  const job = state.job;
-  $('jobResult').hidden = !job || state.mode === 'b2b';
-  if (!job) return;
-  $('jobTitle').textContent = job.title || 'Untitled job';
-  $('jobMeta').textContent = [job.platform, job.budget, job.location].filter(Boolean).join(' · ') || 'No budget or client details on the page.';
-  $('jobSkills').innerHTML = job.skills.slice(0, 8).map((skill) => `<span>${escapeHtml(skill)}</span>`).join('');
-  $('jobExcerpt').textContent = job.description.slice(0, 320) + (job.description.length > 320 ? '…' : '');
-  const checks = [
-    ['Title', Boolean(job.title)],
-    ['Description', job.description.length >= 120],
-    ['Requirements', job.skills.length > 0],
-    ['Budget', Boolean(job.budget)],
-    ['Client info', Boolean(job.client)],
-    ['Your CV', Boolean(state.personalCv)],
-  ];
-  $('jobChecks').innerHTML = checks
-    .map(([label, ok]) => `<li class="${ok ? 'ok' : ''}">${escapeHtml(label)}</li>`)
-    .join('');
-}
-
-function renderScreenCvs() {
-  $('cvResult').hidden = state.mode !== 'b2b' || !state.screenCvs.length;
-  $('cvRows').innerHTML = state.screenCvs.map((cv) => `
-    <div class="row">
-      <div><b>${escapeHtml(cv.name)}</b><small>${cv.text.length.toLocaleString()} characters read</small></div>
-    </div>
+function renderUploads() {
+  const cv = state.personalCv;
+  $('uploadRows').innerHTML = cv
+    ? `<div class="row"><div><b>${escapeHtml(cv.name)}</b><small>Saved on this device for the signed-in session</small></div><button type="button" data-remove-cv>Remove</button></div>`
+    : '';
+  $('dropTitle').textContent = cv ? 'Replace your CV' : 'Upload your CV';
+  $('cvRows').innerHTML = [...state.screenCvs, ...state.candidates].map((item, index) => `
+    <div class="row"><div><b>${escapeHtml(item.name)}</b><small>${String(item.text || '').length.toLocaleString()} characters read</small></div><button type="button" data-remove-agency="${index}">Remove</button></div>
   `).join('');
 }
 
-async function scan() {
-  if (state.scanning) return;
-  state.scanning = true;
-  $('scan').disabled = true;
-  $('scan').textContent = 'Scanning…';
-  setStatus('busy', 'Scanning the active screen…');
-  setSteps('read');
+function render() {
+  renderAccount();
+  renderPage();
+  renderAnalysis();
+  renderUploads();
+  showView(state.view);
+}
+
+async function identifyPage() {
   try {
-    const tab = await activeTab();
-    if (isRestricted(String(tab?.url || ''))) {
-      throw new Error(state.mode === 'b2b' ? 'Open a CV or candidate page first.' : 'Open an Upwork job page first.');
+    const reply = await withTimeout(chrome.runtime.sendMessage({ type: 'GET_ACTIVE_PAGE' }), 4000, 'Could not identify the active tab.');
+    if (!reply?.success) throw new Error(reply?.error || 'Could not identify the active tab.');
+    const next = reply.data || {};
+    const changed = !state.page || !PAGE.samePage(state.page.url, next.url);
+    state.page = next;
+    if (changed) {
+      state.scan = null;
+      state.analysis = null;
+      state.screenCvs = [];
     }
+    if (next.restricted) setStatus('err', 'Unsupported page. This browser page cannot be read.');
+    else if (!state.scan) setStatus('', 'Page detected. Press Read current page to extract it.');
+    render();
+  } catch (err) {
+    setStatus('err', String(err?.message || err));
+  }
+}
+
+function buildScan(raw, source) {
+  const structured = raw?.structuredJob || {};
+  const description = String(raw?.jobDescription || structured.description || raw?.pageText || '').trim().slice(0, 12000);
+  const hints = PAGE.structuredHints(description);
+  const support = source === 'manual'
+    ? (description.length >= 80
+      ? { state: 'extracted', reason: '' }
+      : { state: 'insufficient', reason: 'Paste at least a short job description before analysis.' })
+    : PAGE.supportFromScan(raw, currentUrl());
+  const skills = Array.isArray(raw?.requiredSkills) && raw.requiredSkills.length
+    ? raw.requiredSkills
+    : (Array.isArray(structured.skills) && structured.skills.length ? structured.skills : hints.skills);
+  const budget = clip(raw?.budget || structured.budget || structured.salary || hints.budget, 160);
+  return {
+    source,
+    state: support.state,
+    stateLabel: support.state === 'extracted'
+      ? (source === 'manual' ? 'Content extracted from pasted text.' : 'Content extracted from the current page.')
+      : support.reason,
+    title: clip(raw?.jobTitle || structured.title || raw?.pageTitle, 180),
+    description,
+    skills: skills.map((item) => clip(item, 60)).filter(Boolean).slice(0, 16),
+    budget,
+    company: clip(raw?.clientHistory || structured.clientInfo || structured.company || hints.company, 240),
+    location: clip(structured.location, 120),
+    responsibilities: hints.responsibilities,
+    qualifications: hints.qualifications,
+    employmentType: hints.employmentType,
+    url: String(raw?.pageUrl || currentUrl()),
+    hash: String(raw?.hash || `${source}|${description.length}|${raw?.pageUrl || currentUrl()}`),
+    pageText: description,
+  };
+}
+
+async function readPage() {
+  if (state.analyzing) return;
+  setStatus('busy', 'Reading the current page…');
+  state.scan = null;
+  state.analysis = null;
+  render();
+  try {
+    await identifyPage();
+    if (state.page?.restricted) throw new Error('Unsupported page. This browser page cannot be read.');
     const reply = await withTimeout(
       chrome.runtime.sendMessage({ type: 'SCRAPE_ACTIVE_TAB' }),
       12000,
       'The page took too long to read. Try again.',
     );
     if (!reply?.success || !reply.data) throw new Error(reply?.error || 'Could not read this page.');
-    setSteps('extract');
-    const raw = reply.data;
-
-    if (state.mode === 'b2b') {
-      const text = String(raw.kind === 'list' ? raw.pageText : (raw.jobDescription || raw.pageText) || '');
-      const blocks = splitCvBlocks(text);
-      setSteps('check');
-      if (!blocks.length) throw new Error('No readable CV text on this screen.');
-      state.screenCvs = blocks.map((block, index) => ({ name: cvName(block, index), text: block.slice(0, 12000) }));
-      renderScreenCvs();
-      setSteps('done');
-      setStatus('ok', blocks.length > 1 ? `${blocks.length} CVs read from this screen.` : '1 CV read from this screen.');
-      return;
+    if (state.page?.url && reply.data.pageUrl && !PAGE.samePage(state.page.url, reply.data.pageUrl)) {
+      throw new Error('The active page changed during the read. Read it again.');
     }
-
-    if (raw.discarded && raw.discardReason === 'list') {
-      throw new Error('This looks like a list of jobs. Open one job, then scan.');
+    const scan = buildScan(reply.data, 'page');
+    if (state.page?.url && !PAGE.samePage(state.page.url, scan.url)) {
+      throw new Error('The extracted page does not match the active tab.');
     }
-    const job = buildJob(raw);
-    setSteps('check');
-    if (job.description.length < 80) throw new Error('No job description found. Open the full job page, then scan.');
-    state.job = job;
-    renderJob();
-    setSteps('done');
-    setStatus('ok', job.platform === 'Upwork' ? 'Upwork job scanned.' : 'Page scanned.');
+    state.scan = scan;
+    if (scan.state === 'extracted') setStatus('ok', 'Content extracted from the current page.');
+    else setStatus('err', scan.stateLabel);
+    showView('page');
+    render();
   } catch (err) {
-    setSteps(null);
-    setStatus('err', String(err?.message || err || 'Scan failed. Try again.'));
-  } finally {
-    state.scanning = false;
-    $('scan').disabled = false;
-    $('scan').textContent = 'Scan active screen';
+    state.scan = null;
+    state.analysis = null;
+    setStatus('err', String(err?.message || err || 'The page could not be read.'));
+    render();
   }
 }
 
-/* ── Send to the web app ─────────────────────────────────────────────────── */
+function useManualText() {
+  const text = String($('manualText').value || '').trim();
+  const scan = buildScan({
+    pageUrl: currentUrl() || 'manual:pasted-text',
+    pageTitle: 'Pasted job text',
+    jobTitle: 'Pasted job text',
+    jobDescription: text,
+    pageText: text,
+    hash: `manual|${text.length}|${currentUrl()}`,
+  }, 'manual');
+  state.scan = scan;
+  state.analysis = null;
+  setStatus(scan.state === 'extracted' ? 'ok' : 'err', scan.stateLabel);
+  render();
+}
+
+function profilePayload() {
+  const settings = state.settings || {};
+  const skills = String(settings.skills || '').split(/[,|\n]+/).map((item) => item.trim()).filter((item) => item.length >= 2).slice(0, 24);
+  return {
+    skills,
+    experience: settings.experience || settings.pastWins || '',
+    profession: settings.profession || '',
+    hourlyRate: settings.hourlyRate || '',
+    portfolio: settings.portfolio || '',
+    pastWins: settings.pastWins || '',
+  };
+}
+
+function analysisFromResponses(scan, parsed, matched) {
+  const required = []
+    .concat(parsed?.requiredSkills || [])
+    .concat(matched?.jobParsing?.requiredSkills || [])
+    .map((item) => clip(item, 60))
+    .filter(Boolean)
+    .filter((item, index, all) => all.indexOf(item) === index)
+    .slice(0, 12);
+  const supported = (parsed?.matchedSkills || []).map((item) => clip(item, 80)).filter(Boolean);
+  const missing = (parsed?.missingSkills || []).map((item) => clip(item, 80)).filter(Boolean);
+  const gaps = []
+    .concat(parsed?.gaps || [])
+    .concat((matched?.gapAnalysis?.gaps || []).map((item) => item?.area || item?.detail || item))
+    .map((item) => clip(item, 160))
+    .filter(Boolean);
+  const steps = (matched?.applicationTips || []).map((item) => clip(item, 180)).filter(Boolean);
+  const unclear = [];
+  if (!scan.budget) unclear.push('Compensation was not present on the extracted page.');
+  if (!scan.company) unclear.push('Company or client was not present on the extracted page.');
+  if (!required.length) unclear.push('The page did not state a clear required-skill list.');
+  if (parsed?.onboardingRequired) unclear.push('A fit estimate needs skills saved on the Sovereign profile.');
+  const score = parsed?.match_score ?? parsed?.matchScore ?? matched?.matchScore;
+  const fitScore = parsed?.onboardingRequired || matched?.onboardingRequired || !Number.isFinite(Number(score))
+    ? null
+    : Number(score);
+  return {
+    url: scan.url,
+    hash: scan.hash,
+    title: scan.title || parsed?.jobTitle || 'Analysis completed',
+    summary: clip(parsed?.matchNarrative || parsed?.matchMessage || matched?.matchNarrative || scan.description, 500),
+    requiredSkills: required,
+    supported,
+    partial: [],
+    missing,
+    unclear,
+    gaps,
+    steps: steps.length ? steps : ['Review the extracted requirements against your saved CV.', 'Open the full analysis in Sovereign before writing.'],
+    fitScore,
+  };
+}
+
+async function analyze(matchOnly) {
+  if (state.analyzing) return;
+  if (!scanIsCurrent() || state.scan.state !== 'extracted') {
+    setStatus('err', 'Read the current page before analysis. A previous result is not reused.');
+    return;
+  }
+  const scan = state.scan;
+  state.analyzing = true;
+  state.analysis = null;
+  setStatus('busy', matchOnly ? 'Matching your saved profile…' : 'Analysis in progress…');
+  showView('analysis');
+  render();
+  try {
+    const profile = profilePayload();
+    const parsedReply = await withTimeout(chrome.runtime.sendMessage({
+      type: 'PARSE_DOM',
+      payload: {
+        pageText: scan.pageText,
+        pageTitle: scan.title,
+        pageUrl: scan.url,
+        jobTitle: scan.title,
+        jobDescription: scan.description,
+        requiredSkills: scan.skills,
+        budget: scan.budget,
+        clientHistory: scan.company,
+        structuredJob: {
+          title: scan.title,
+          description: scan.description,
+          skills: scan.skills,
+          budget: scan.budget,
+          clientInfo: scan.company,
+        },
+        scoreOnly: true,
+        ...profile,
+      },
+    }), 35000, 'Analysis timed out. Try again.');
+    if (!parsedReply?.success) throw new Error(parsedReply?.error || 'Analysis failed.');
+    if (parsedReply.data?.discarded) throw new Error(parsedReply.data.matchNarrative || 'This page could not be analyzed.');
+    if (!PAGE.samePage(scan.url, currentUrl()) && scan.source !== 'manual') {
+      throw new Error('The page changed during analysis. Read the current page again.');
+    }
+    let matched = null;
+    const matchReply = await withTimeout(chrome.runtime.sendMessage({
+      type: 'SMART_MATCH',
+      payload: {
+        jobDescription: scan.description,
+        jobTitle: scan.title,
+        requiredSkills: scan.skills,
+        budget: scan.budget,
+        clientHistory: scan.company,
+        cvText: state.personalCv?.text || '',
+        ...profile,
+      },
+    }), 50000, 'Profile match timed out. Try again.');
+    if (matchReply?.success) matched = matchReply.data;
+    else if (matchOnly) throw new Error(matchReply?.error || 'Profile match failed.');
+    if (!PAGE.samePage(scan.url, state.scan?.url) || state.scan?.hash !== scan.hash) {
+      throw new Error('The page changed during analysis. The earlier result was discarded.');
+    }
+    state.analysis = analysisFromResponses(scan, parsedReply.data || {}, matched);
+    setStatus('ok', 'Analysis completed for the current page.');
+    await loadAccount({ refresh: true });
+  } catch (err) {
+    state.analysis = null;
+    setStatus('err', String(err?.message || err || 'Analysis failed.'));
+  } finally {
+    state.analyzing = false;
+    render();
+  }
+}
 
 async function handOff(payload, path) {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -315,54 +470,74 @@ async function handOff(payload, path) {
   }
 }
 
-async function openJob() {
-  if (!state.job) return;
+function jobPayload() {
+  const scan = state.scan;
+  return {
+    title: scan.title,
+    description: scan.description,
+    skills: scan.skills,
+    budget: scan.budget,
+    client: scan.company,
+    location: scan.location,
+    url: scan.url,
+  };
+}
+
+async function openJob(intent, path) {
+  if (!scanIsCurrent() || state.scan.state !== 'extracted') {
+    setStatus('err', 'Read the current page before opening it in Sovereign.');
+    return;
+  }
   await handOff({
     kind: 'job',
-    job: state.job,
+    intent,
+    job: jobPayload(),
     cv: state.personalCv ? { name: state.personalCv.name, text: state.personalCv.text } : null,
-  }, '/dashboard');
-  setStatus('ok', 'Opened in Sovereign. Review and write the proposal there.');
+  }, path);
+  setStatus('ok', 'Opened in Sovereign with this page.');
 }
 
-async function openCvs() {
-  const candidates = [
-    ...state.screenCvs,
-    ...state.candidates.map((item) => ({ name: item.name, text: item.text })),
-  ].filter((item) => String(item.text || '').trim().length >= 40);
-  if (!candidates.length) {
-    setStatus('err', 'Scan a screen or upload candidate CVs first.');
+async function saveOpportunity() {
+  if (state.saving) return;
+  if (!scanIsCurrent() || state.scan.state !== 'extracted') {
+    setStatus('err', 'Read the current page before saving it.');
     return;
   }
-  await handOff({ kind: 'candidates', candidates }, '/dashboard/evaluator');
-  setStatus('ok', `Opened ${candidates.length} CV${candidates.length === 1 ? '' : 's'} in CV review.`);
-}
-
-/* ── Uploads ─────────────────────────────────────────────────────────────── */
-
-function renderUploads() {
-  const rows = $('uploadRows');
-  if (state.mode === 'b2b') {
-    rows.innerHTML = state.candidates.map((item, index) => `
-      <div class="row">
-        <div><b>${escapeHtml(item.name)}</b><small>Ready for CV review</small></div>
-        <button type="button" data-remove="${index}">Remove</button>
-      </div>
-    `).join('');
-    if (state.candidates.length && !state.screenCvs.length) {
-      $('cvResult').hidden = false;
-      $('cvRows').innerHTML = '';
+  if (!state.email) {
+    $('queueMsg').textContent = 'Sign in on Sovereign before saving to Apply Queue.';
+    $('queueMsg').className = 'msg err';
+    return;
+  }
+  state.saving = true;
+  render();
+  try {
+    const reply = await withTimeout(chrome.runtime.sendMessage({
+      type: 'SAVE_OPPORTUNITY',
+      payload: {
+        pageUrl: state.scan.url,
+        pageTitle: state.scan.title,
+        pageText: state.scan.description,
+        skills: state.scan.skills,
+      },
+    }), 25000, 'Saving timed out. Try again.');
+    if (!reply?.success) throw new Error(reply?.error || 'Sovereign did not save this opportunity.');
+    const persisted = Number(reply.data?.persisted || 0);
+    if (persisted < 1) {
+      $('queueMsg').textContent = reply.data?.upgradeHint || reply.data?.searchMessage || 'Sovereign did not confirm that this opportunity was saved.';
+      $('queueMsg').className = 'msg err';
+      setStatus('err', 'The opportunity was not saved.');
+    } else {
+      $('queueMsg').textContent = 'Saved to your Sovereign Apply Queue.';
+      $('queueMsg').className = 'msg ok';
+      setStatus('ok', 'Saved to Apply Queue.');
     }
-    return;
+  } catch (err) {
+    $('queueMsg').textContent = String(err?.message || err);
+    $('queueMsg').className = 'msg err';
+  } finally {
+    state.saving = false;
+    render();
   }
-  const cv = state.personalCv;
-  rows.innerHTML = cv
-    ? `<div class="row">
-        <div><b>${escapeHtml(cv.name)}</b><small>Saved ${escapeHtml(new Date(cv.at || Date.now()).toLocaleDateString())} · sent with every scanned job</small></div>
-        <button type="button" data-remove-cv>Remove</button>
-      </div>`
-    : '';
-  $('dropTitle').textContent = cv ? 'Replace your CV' : 'Upload your CV';
 }
 
 function allowedFile(file) {
@@ -378,34 +553,28 @@ async function readCv(file) {
   return String(text).trim().slice(0, 12000);
 }
 
-async function handleFiles(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  if (state.mode !== 'b2b') {
-    const file = files[0];
-    setUploadMsg('', `Reading ${file.name}…`);
-    try {
-      const text = await readCv(file);
-      state.personalCv = { name: file.name, text, at: Date.now() };
-      await storageSet(STORE.DEFAULT_CV, state.personalCv);
-      renderUploads();
-      renderJob();
-      setUploadMsg('ok', 'CV saved. It goes with each job you open in Sovereign.');
-    } catch (err) {
-      setUploadMsg('err', String(err?.message || err));
-    }
-    return;
+async function handlePersonalFiles(fileList) {
+  const file = Array.from(fileList || [])[0];
+  if (!file) return;
+  $('uploadMsg').textContent = `Reading ${file.name}…`;
+  try {
+    const text = await readCv(file);
+    state.personalCv = { name: file.name, text, at: Date.now() };
+    await storageSet(STORE.DEFAULT_CV, state.personalCv);
+    $('uploadMsg').textContent = 'CV saved on this device.';
+    $('uploadMsg').className = 'msg ok';
+  } catch (err) {
+    $('uploadMsg').textContent = String(err?.message || err);
+    $('uploadMsg').className = 'msg err';
   }
-  const room = Math.max(0, MAX_CANDIDATE_FILES - state.candidates.length);
-  const queued = files.slice(0, room);
-  if (!queued.length) {
-    setUploadMsg('err', `Up to ${MAX_CANDIDATE_FILES} CVs at a time.`);
-    return;
-  }
-  setUploadMsg('', `Reading ${queued.length} file${queued.length === 1 ? '' : 's'}…`);
+  render();
+}
+
+async function handleAgencyFiles(fileList) {
+  if (!agencyAllowed()) return;
+  const files = Array.from(fileList || []).slice(0, MAX_CANDIDATE_FILES);
   const errors = [];
-  for (const file of queued) {
-    if (state.candidates.some((item) => item.name === file.name && item.size === file.size)) continue;
+  for (const file of files) {
     try {
       const text = await readCv(file);
       state.candidates.push({ name: file.name, size: file.size, text });
@@ -414,14 +583,93 @@ async function handleFiles(fileList) {
     }
   }
   await storageSet(STORE.CANDIDATE_UPLOADS, state.candidates);
-  renderUploads();
-  if (errors.length) setUploadMsg('err', errors.join(' '));
-  else setUploadMsg('ok', `${state.candidates.length} CV${state.candidates.length === 1 ? '' : 's'} ready for CV review.`);
+  $('agencyMsg').textContent = errors.length ? errors.join(' ') : `${state.candidates.length} CV file${state.candidates.length === 1 ? '' : 's'} ready.`;
+  $('agencyMsg').className = errors.length ? 'msg err' : 'msg ok';
+  render();
 }
 
-function bindUploads() {
-  const drop = $('drop');
-  const input = $('file');
+function splitCvBlocks(text) {
+  const clean = String(text || '').replace(/\r/g, '').trim();
+  if (clean.length < 80) return [];
+  return [clean.slice(0, 12000)];
+}
+
+async function readCvs() {
+  if (!agencyAllowed()) {
+    setStatus('err', 'Agency access is not available for this account.');
+    return;
+  }
+  setStatus('busy', 'Reading CVs on the current page…');
+  try {
+    const reply = await withTimeout(chrome.runtime.sendMessage({ type: 'SCRAPE_ACTIVE_TAB' }), 12000, 'The page took too long to read.');
+    if (!reply?.success || !reply.data) throw new Error(reply?.error || 'Could not read this page.');
+    const text = String(reply.data.pageText || reply.data.jobDescription || '');
+    const blocks = splitCvBlocks(text);
+    if (!blocks.length) throw new Error('No readable CV text on this page.');
+    state.screenCvs = blocks.map((block, index) => ({ name: `CV ${index + 1}`, text: block }));
+    setStatus('ok', 'CV text read from the current page. Review stays in Sovereign.');
+  } catch (err) {
+    state.screenCvs = [];
+    setStatus('err', String(err?.message || err));
+  }
+  render();
+}
+
+async function openCvs() {
+  if (!agencyAllowed()) return;
+  const candidates = [...state.screenCvs, ...state.candidates].filter((item) => String(item.text || '').trim().length >= 40);
+  if (!candidates.length) {
+    setStatus('err', 'Read a CV page or upload candidate CVs first.');
+    return;
+  }
+  await handOff({ kind: 'candidates', candidates }, '/dashboard/evaluator');
+  setStatus('ok', 'Opened CV review in Sovereign.');
+}
+
+async function loadAccount({ refresh = false } = {}) {
+  const [settings, session] = await Promise.all([
+    storageGet(STORE.SETTINGS, {}),
+    storageGet(STORE.SESSION, null),
+  ]);
+  state.settings = settings || {};
+  state.email = String(session?.email || '').trim().toLowerCase();
+  if (refresh && session?.accessToken) {
+    try {
+      const reply = await withTimeout(
+        chrome.runtime.sendMessage({ type: 'FETCH_ME', accessToken: session.accessToken }),
+        8000,
+        'Could not refresh the account.',
+      );
+      if (!reply?.success) throw new Error(reply?.error || 'Could not refresh the account.');
+      state.settings = await storageGet(STORE.SETTINGS, {});
+      state.email = String(reply.data?.email || state.email).trim().toLowerCase();
+    } catch (err) {
+      if (/sign in|session expired/i.test(String(err?.message || err))) {
+        state.email = '';
+        state.settings = {};
+        setStatus('err', 'Session expired. Sign in on Sovereign.');
+      }
+    }
+  }
+  if (!agencyAllowed() && state.view === 'agency') state.view = 'home';
+  render();
+}
+
+async function signOut() {
+  await chrome.runtime.sendMessage({ type: 'LOGOUT' });
+  state.email = '';
+  state.settings = {};
+  state.personalCv = null;
+  state.candidates = [];
+  state.screenCvs = [];
+  state.analysis = null;
+  setStatus('ok', 'Signed out of the extension. Sign out on Sovereign as well if that site is still open.');
+  render();
+}
+
+function bindDrop(dropId, inputId, handler) {
+  const drop = $(dropId);
+  const input = $(inputId);
   drop.addEventListener('click', () => input.click());
   drop.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -437,60 +685,55 @@ function bindUploads() {
   drop.addEventListener('drop', (event) => {
     event.preventDefault();
     drop.classList.remove('over');
-    void handleFiles(event.dataTransfer?.files);
+    void handler(event.dataTransfer?.files);
   });
   input.addEventListener('change', () => {
     const files = input.files;
-    void handleFiles(files).finally(() => { input.value = ''; });
+    void Promise.resolve(handler(files)).finally(() => { input.value = ''; });
   });
-  $('uploadRows').addEventListener('click', async (event) => {
-    const removeIndex = event.target.closest('[data-remove]')?.getAttribute('data-remove');
-    if (removeIndex != null) {
-      state.candidates.splice(Number(removeIndex), 1);
-      await storageSet(STORE.CANDIDATE_UPLOADS, state.candidates);
-      renderUploads();
-      if (!state.candidates.length && !state.screenCvs.length) $('cvResult').hidden = true;
-      return;
-    }
-    if (event.target.closest('[data-remove-cv]')) {
-      state.personalCv = null;
-      await storageSet(STORE.DEFAULT_CV, null);
-      renderUploads();
-      renderJob();
-      setUploadMsg('', 'CV removed from this device.');
-    }
-  });
-}
-
-/* ── Boot ────────────────────────────────────────────────────────────────── */
-
-async function loadAccount({ refresh = false } = {}) {
-  const [settings, session] = await Promise.all([
-    storageGet(STORE.SETTINGS, {}),
-    storageGet(STORE.SESSION, null),
-  ]);
-  state.settings = settings || {};
-  state.email = String(session?.email || state.settings.accountEmail || '').trim().toLowerCase();
-  $('account').textContent = state.email || 'Not signed in';
-  $('signIn').hidden = Boolean(state.email);
-  state.mode = state.settings.workspaceMode === 'b2b' ? 'b2b' : 'b2c';
-  if (refresh && session?.accessToken) {
-    try {
-      await withTimeout(chrome.runtime.sendMessage({ type: 'FETCH_ME', accessToken: session.accessToken }), 5000);
-      state.settings = await storageGet(STORE.SETTINGS, state.settings);
-    } catch { /* keep the cached plan */ }
-  }
 }
 
 async function boot() {
-  $('scan').addEventListener('click', () => { void scan(); });
-  $('openJob').addEventListener('click', () => { void openJob(); });
-  $('openCvs').addEventListener('click', () => { void openCvs(); });
-  $('workspaceSwitch').addEventListener('click', (event) => {
-    const btn = event.target.closest('button[data-mode]');
-    if (btn) void setMode(btn.dataset.mode);
+  $('nav').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-view]');
+    if (button) showView(button.dataset.view);
   });
-  bindUploads();
+  $('homeRead').addEventListener('click', () => { void readPage(); });
+  $('scan').addEventListener('click', () => { void readPage(); });
+  $('homeAnalyze').addEventListener('click', () => { void analyze(false); });
+  $('analyze').addEventListener('click', () => { void analyze(false); });
+  $('matchCv').addEventListener('click', () => { void analyze(true); });
+  $('useManual').addEventListener('click', useManualText);
+  $('openProposal').addEventListener('click', () => { void openJob('proposal', '/dashboard'); });
+  $('openCover').addEventListener('click', () => { void openJob('cover-letter', '/dashboard'); });
+  $('openAnalysis').addEventListener('click', () => { void openJob('analysis', '/dashboard'); });
+  $('openCv').addEventListener('click', () => { void openJob('optimize-cv', '/cv-builder'); });
+  $('saveQueue').addEventListener('click', () => { void saveOpportunity(); });
+  $('addQueue').addEventListener('click', () => { void saveOpportunity(); });
+  $('refreshAccount').addEventListener('click', () => { void loadAccount({ refresh: true }); });
+  $('settingsRefresh').addEventListener('click', () => { void loadAccount({ refresh: true }); });
+  $('signOut').addEventListener('click', () => { void signOut(); });
+  $('scanCvs').addEventListener('click', () => { void readCvs(); });
+  $('openCvs').addEventListener('click', () => { void openCvs(); });
+  $('uploadRows').addEventListener('click', async (event) => {
+    if (!event.target.closest('[data-remove-cv]')) return;
+    state.personalCv = null;
+    await storageSet(STORE.DEFAULT_CV, null);
+    render();
+  });
+  $('cvRows').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-remove-agency]');
+    if (!button) return;
+    const index = Number(button.getAttribute('data-remove-agency'));
+    const combined = [...state.screenCvs, ...state.candidates];
+    combined.splice(index, 1);
+    state.screenCvs = [];
+    state.candidates = combined;
+    await storageSet(STORE.CANDIDATE_UPLOADS, state.candidates);
+    render();
+  });
+  bindDrop('drop', 'file', handlePersonalFiles);
+  bindDrop('agencyDrop', 'agencyFile', handleAgencyFiles);
 
   const savedCv = await storageGet(STORE.DEFAULT_CV, null);
   if (savedCv && String(savedCv.text || '').trim().length >= 20) {
@@ -498,19 +741,34 @@ async function boot() {
   }
   const savedCandidates = await storageGet(STORE.CANDIDATE_UPLOADS, []);
   state.candidates = Array.isArray(savedCandidates) ? savedCandidates.filter((item) => item?.text) : [];
+  $('versionMeta').textContent = `Extension ${typeof EXTENSION_VERSION === 'string' ? EXTENSION_VERSION : '1.9.0'}`;
 
   await loadAccount({ refresh: true });
-  applyMode();
+  await identifyPage();
 
   try {
-    chrome.tabs.onActivated.addListener(() => { void describeActiveTab(); });
-    chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status === 'complete') void describeActiveTab(); });
+    chrome.tabs.onActivated.addListener(() => { void identifyPage(); });
+    chrome.tabs.onUpdated.addListener((_id, info) => {
+      if (info.url || info.status === 'complete') void identifyPage();
+    });
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === 'PAGE_IDENTITY_CHANGED') void identifyPage();
+    });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if (changes[STORE.SETTINGS] || changes[STORE.SESSION]) {
-        void loadAccount().then(applyMode);
+      if (changes[STORE.DEFAULT_CV]) {
+        const next = changes[STORE.DEFAULT_CV].newValue;
+        state.personalCv = next && String(next.text || '').trim().length >= 20 ? next : null;
+      }
+      if (changes[STORE.CANDIDATE_UPLOADS]) {
+        const next = changes[STORE.CANDIDATE_UPLOADS].newValue;
+        state.candidates = Array.isArray(next) ? next.filter((item) => item?.text) : [];
+      }
+      if (changes[STORE.SETTINGS] || changes[STORE.SESSION] || changes[STORE.DEFAULT_CV] || changes[STORE.CANDIDATE_UPLOADS]) {
+        void loadAccount();
       }
     });
+    window.addEventListener('focus', () => { void loadAccount({ refresh: true }); void identifyPage(); });
   } catch { /* not running as an extension */ }
 }
 
