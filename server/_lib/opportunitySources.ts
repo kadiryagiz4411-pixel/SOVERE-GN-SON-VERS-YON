@@ -1,4 +1,6 @@
-import { resolveAndVerifyPublicHost } from './jobIngestion.js';
+import { resolveAndVerifyPublicHost, validateJobUrlSyntax } from './jobIngestion.js';
+import { fetchPinnedPublicUrl, OPPORTUNITY_FETCH_MAX_BYTES } from './pinnedFetch.js';
+import { safeErrorMessage } from './safeLog.js';
 
 export type OpportunityPlatform =
   | 'Fiverr'
@@ -265,13 +267,12 @@ async function fetchText(url: string, timeoutMs: number, headers: Record<string,
     try {
       let current = withCacheBust(url);
       for (let hop = 0; hop < 4; hop += 1) {
-        const parsed = new URL(current);
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Unsupported source protocol');
-        const dnsCheck = await resolveAndVerifyPublicHost(parsed.hostname);
+        const syntax = validateJobUrlSyntax(current);
+        if (syntax.ok === false) throw new Error(syntax.message);
+        const dnsCheck = await resolveAndVerifyPublicHost(syntax.hostname);
         if (dnsCheck.ok === false) throw new Error(dnsCheck.message);
-        const res = await fetch(current, {
+        const res = await fetchPinnedPublicUrl(syntax.url.href, {
           method: 'GET',
-          cache: 'no-store',
           redirect: 'manual',
           signal: ctrl.signal,
           headers: {
@@ -281,14 +282,18 @@ async function fetchText(url: string, timeoutMs: number, headers: Record<string,
             Pragma: 'no-cache',
             ...headers,
           },
+          addresses: dnsCheck.addresses,
+          maxBytes: OPPORTUNITY_FETCH_MAX_BYTES,
         });
         if (res.status >= 300 && res.status < 400) {
           const location = res.headers.get('location');
           if (!location) throw new Error('Source redirect was incomplete');
-          current = new URL(location, current).href;
+          const next = validateJobUrlSyntax(new URL(location, syntax.url.href).href);
+          if (next.ok === false) throw new Error(next.message);
+          current = next.url.href;
           continue;
         }
-        const rebound = await resolveAndVerifyPublicHost(parsed.hostname);
+        const rebound = await resolveAndVerifyPublicHost(syntax.hostname);
         if (rebound.ok === false) throw new Error(rebound.message);
         if (res.status === 429) throw new Error('HTTP 429');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -360,7 +365,7 @@ export async function fetchUpwork(keywords: string[]): Promise<OpportunityItem[]
   }
   return unique;
   } catch (err) {
-    console.warn('[opportunities] Upwork skipped', err);
+    console.warn('[opportunities] Upwork skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -432,7 +437,7 @@ export async function fetchFreelancer(keywords: string[]): Promise<OpportunityIt
     };
   }));
   } catch (err) {
-    console.warn('[opportunities] Freelancer skipped', err);
+    console.warn('[opportunities] Freelancer skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -475,7 +480,7 @@ export async function fetchLinkedIn(keywords: string[]): Promise<OpportunityItem
   }
   return dedupeOpportunities(items.map(withValidUrl));
   } catch (err) {
-    console.warn('[opportunities] LinkedIn skipped', err);
+    console.warn('[opportunities] LinkedIn skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -565,7 +570,7 @@ export async function fetchWeWorkRemotely(keywords: string[]): Promise<Opportuni
   }
   return dedupeOpportunities(items);
   } catch (err) {
-    console.warn('[opportunities] We Work Remotely skipped', err);
+    console.warn('[opportunities] We Work Remotely skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -656,7 +661,7 @@ export async function fetchRemoteCo(keywords: string[]): Promise<OpportunityItem
   }
   return dedupeOpportunities(items);
   } catch (err) {
-    console.warn('[opportunities] Remote.co skipped', err);
+    console.warn('[opportunities] Remote.co skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -672,7 +677,7 @@ export async function fetchIndieHackers(keywords: string[]): Promise<Opportunity
       keywords,
     ));
   } catch (err) {
-    console.warn('[opportunities] Indie Hackers skipped', err);
+    console.warn('[opportunities] Indie Hackers skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -701,7 +706,7 @@ export async function fetchFiverr(keywords: string[]): Promise<OpportunityItem[]
     }
     return dedupeOpportunities(items);
   } catch (err) {
-    console.warn('[opportunities] Fiverr skipped', err);
+    console.warn('[opportunities] Fiverr skipped', safeErrorMessage(err));
     return [];
   }
 }
@@ -807,7 +812,7 @@ export async function collectLiveOpportunities(
           bucket.push(...list);
         })
         .catch((err: unknown) => {
-          console.warn(`[opportunities] ${name} skipped`, err);
+          console.warn(`[opportunities] ${name} skipped`, safeErrorMessage(err));
           recordSourceResult(name, false);
           onFail(err);
         }),
@@ -816,12 +821,12 @@ export async function collectLiveOpportunities(
 
   if (want('Upwork')) {
     runSource('Upwork', () => fetchUpwork(query), (err) => {
-      sources.Upwork = { ok: false, count: 0, error: err instanceof Error ? err.message : 'Upwork feed unavailable' };
+      sources.Upwork = { ok: false, count: 0, error: safeErrorMessage(err) || 'Upwork feed unavailable' };
     });
   }
   if (want('Freelancer')) {
     runSource('Freelancer', () => fetchFreelancer(query), (err) => {
-      sources.Freelancer = { ok: false, count: 0, error: err instanceof Error ? err.message : 'Freelancer API unavailable' };
+      sources.Freelancer = { ok: false, count: 0, error: safeErrorMessage(err) || 'Freelancer API unavailable' };
     });
   }
   if (want('LinkedIn')) {
@@ -829,7 +834,7 @@ export async function collectLiveOpportunities(
       sources.LinkedIn = {
         ok: false,
         count: 0,
-        error: err instanceof Error ? err.message : 'LinkedIn guest feed unavailable',
+        error: safeErrorMessage(err) || 'LinkedIn guest feed unavailable',
         note: 'Use Analyze Active Page on a LinkedIn job to ingest it.',
       };
     });
@@ -841,17 +846,17 @@ export async function collectLiveOpportunities(
   }
   if (want('We Work Remotely')) {
     runSource('We Work Remotely', () => fetchWeWorkRemotely(query), (err) => {
-      sources['We Work Remotely'] = { ok: false, count: 0, error: err instanceof Error ? err.message : 'We Work Remotely feed unavailable' };
+      sources['We Work Remotely'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'We Work Remotely feed unavailable' };
     });
   }
   if (want('Remote.co')) {
     runSource('Remote.co', () => fetchRemoteCo(query), (err) => {
-      sources['Remote.co'] = { ok: false, count: 0, error: err instanceof Error ? err.message : 'Remote.co feed unavailable' };
+      sources['Remote.co'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'Remote.co feed unavailable' };
     });
   }
   if (want('Indie Hackers')) {
     runSource('Indie Hackers', () => fetchIndieHackers(query), (err) => {
-      sources['Indie Hackers'] = { ok: false, count: 0, error: err instanceof Error ? err.message : 'Indie Hackers board unavailable' };
+      sources['Indie Hackers'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'Indie Hackers board unavailable' };
     });
   }
 
@@ -862,7 +867,7 @@ export async function collectLiveOpportunities(
       sources,
     };
   } catch (err) {
-    console.warn('[opportunities] collect skipped', err);
+    console.warn('[opportunities] collect skipped', safeErrorMessage(err));
     return {
       items: sortByMatchDesc(dedupeOpportunities(bucket.map(withValidUrl))).slice(0, 80),
       sources,

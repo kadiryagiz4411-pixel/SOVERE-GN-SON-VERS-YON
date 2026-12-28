@@ -79,9 +79,9 @@ export async function createShareLink(opts: {
     title: opts.title || 'Document reports',
     is_active: true,
   };
-  // Production share_links has no expires_at until the share-link proposal is applied. The default create
-  // path does not send the column. A requested expiry is sent only when asked; if the column is absent the
-  // insert fails before a row exists, and the caller gets a clear error instead of the database message.
+  // The default create path does not send the column. A requested expiry is sent only when asked.
+  // If the column is absent the insert fails before a row exists, and the caller gets a clear error
+  // instead of the database message.
   const { data, error } = await db
     .from('share_links')
     .insert(expiresAt ? { ...row, expires_at: expiresAt } : row)

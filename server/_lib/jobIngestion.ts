@@ -6,7 +6,8 @@
  * - Strict http/https validation; rejects localhost, private, loopback,
  *   link-local, CGNAT, ULA, IPv4-mapped IPv6, and reserved IP ranges.
  * - Validates DNS resolution on every host and every redirect destination
- *   to defend against SSRF and DNS rebinding.
+ *   to defend against SSRF. Default fetches connect only to those validated
+ *   public addresses, so a later DNS rebinding answer cannot change the socket.
  * - Enforces redirect limits, response size limits (streaming), content-type
  *   allowlist, and total request timeouts.
  * - Never forwards user cookies, Authorization headers, or application secrets.
@@ -16,6 +17,7 @@
  */
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { fetchPinnedPublicUrl } from './pinnedFetch.js';
 import {
   compareDocumentTerms,
   extractRequiredSkills,
@@ -1193,7 +1195,6 @@ export async function ingestJobUrl(rawUrl: string, deps: IngestJobUrlDeps = {}):
     };
   }
 
-  const fetchFn = deps.fetchFn || globalThis.fetch;
   const lookupFn = deps.lookupFn || defaultLookup;
   const timeoutMs = deps.timeoutMs ?? JOB_FETCH_TIMEOUT_MS;
   const maxBytes = deps.maxBytes ?? JOB_FETCH_MAX_BYTES;
@@ -1223,17 +1224,28 @@ export async function ingestJobUrl(rawUrl: string, deps: IngestJobUrlDeps = {}):
       }
 
       // Clean minimal outbound headers: NEVER forward user cookies, auth headers, or app secrets.
-      response = await fetchFn(currentUrl.href, {
-        method: 'GET',
-        redirect: 'manual',
-        credentials: 'omit',
-        signal: controller.signal,
-        headers: {
-          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.8,application/json;q=0.6',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'User-Agent': 'SovereignJobAnalyzer/1.0 (+https://sovereignapp.pro)',
-        },
-      });
+      // Default transport pins the TCP connection to the addresses validated above.
+      const outboundHeaders = {
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.8,application/json;q=0.6',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'User-Agent': 'SovereignJobAnalyzer/1.0 (+https://sovereignapp.pro)',
+      };
+      response = deps.fetchFn
+        ? await deps.fetchFn(currentUrl.href, {
+          method: 'GET',
+          redirect: 'manual',
+          credentials: 'omit',
+          signal: controller.signal,
+          headers: outboundHeaders,
+        })
+        : await fetchPinnedPublicUrl(currentUrl.href, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: outboundHeaders,
+          addresses: dnsCheck.addresses,
+          maxBytes,
+        });
 
       const rebound = await resolveAndVerifyPublicHost(currentHost, lookupFn);
       if (rebound.ok === false) {
@@ -1461,12 +1473,15 @@ export async function ingestJobUrl(rawUrl: string, deps: IngestJobUrlDeps = {}):
   } catch (err: unknown) {
     const error = err as { name?: string; message?: string };
     const isTimeout = error?.name === 'AbortError' || error?.name === 'TimeoutError' || /abort|timeout/i.test(String(error?.message || ''));
+    const tooLarge = error?.name === 'ResponseTooLarge' || error?.message === 'response_too_large';
     return {
       ok: false,
-      code: isTimeout ? 'timeout' : 'network_error',
-      message: isTimeout
-        ? 'The job website took too long to respond. Paste the job description below to continue.'
-        : 'Could not retrieve the job listing automatically. Paste the job description below to continue.',
+      code: tooLarge ? 'response_too_large' : isTimeout ? 'timeout' : 'network_error',
+      message: tooLarge
+        ? 'This job page exceeded the maximum supported size (1.5 MB). Paste the job description below to continue.'
+        : isTimeout
+          ? 'The job website took too long to respond. Paste the job description below to continue.'
+          : 'Could not retrieve the job listing automatically. Paste the job description below to continue.',
       fallbackRequired: true,
       sourceUrl,
     };
