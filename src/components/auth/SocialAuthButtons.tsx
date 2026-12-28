@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { startSocialLogin, type SocialProvider } from '@/lib/oauth';
-import type { GuestActionKind } from '@/lib/guestMode';
+import { startGoogleOAuthRedirect, startSocialLogin, type SocialProvider } from '@/lib/oauth';
+import { mountGoogleSignInButton } from '@/lib/googleIdentity';
+import { rememberOauthNext, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
 
 interface SocialAuthButtonsProps {
   redirectPath?: string;
@@ -27,8 +28,48 @@ function GoogleMark() {
 
 export function SocialAuthButtons({ redirectPath, draft, compact }: SocialAuthButtonsProps) {
   const [busy, setBusy] = useState<SocialProvider | null>(null);
+  const [gisReady, setGisReady] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const path = redirectPath || '/dashboard';
+    rememberOauthNext(path);
+    if (draft) {
+      stashGuestDraft({
+        kind: draft.kind,
+        path,
+        jobDescription: draft.jobDescription,
+        generatedProposal: draft.generatedProposal,
+        cvText: draft.cvText,
+      });
+    }
+  }, [redirectPath, draft]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    void mountGoogleSignInButton(host, (result) => {
+      if (cancelled) return;
+      if (result.status === 'signed_in') return;
+      if (result.status === 'cancelled') {
+        setBusy(null);
+        return;
+      }
+      if (result.status === 'error') {
+        toast.error(result.error);
+        setBusy(null);
+      }
+    }).then((ready) => {
+      if (!cancelled) setGisReady(ready);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const run = async (provider: SocialProvider) => {
+    if (busy) return;
     setBusy(provider);
     const { error } = await startSocialLogin(provider, { redirectPath, draft });
     if (error) {
@@ -39,15 +80,41 @@ export function SocialAuthButtons({ redirectPath, draft, compact }: SocialAuthBu
 
   return (
     <div className={compact ? 'flex flex-col gap-2' : 'flex flex-col gap-2.5'}>
-      <button
-        type="button"
-        disabled={Boolean(busy)}
-        onClick={() => void run('google')}
-        className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-70"
-      >
-        <GoogleMark />
-        {busy === 'google' ? 'Connecting…' : 'Continue with Google'}
-      </button>
+      <div
+        ref={hostRef}
+        className={gisReady ? 'flex min-h-12 w-full justify-center' : 'hidden'}
+        aria-hidden={!gisReady}
+      />
+      {!gisReady && (
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => void run('google')}
+          className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-70"
+        >
+          <GoogleMark />
+          {busy === 'google' ? 'Connecting…' : 'Continue with Google'}
+        </button>
+      )}
+      {gisReady && (
+        <button
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => {
+            if (busy) return;
+            setBusy('google');
+            void startGoogleOAuthRedirect().then(({ error }) => {
+              if (error) {
+                toast.error(error);
+                setBusy(null);
+              }
+            });
+          }}
+          className="text-xs text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline disabled:opacity-70"
+        >
+          Use Google sign-in in this window
+        </button>
+      )}
     </div>
   );
 }

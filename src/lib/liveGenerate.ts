@@ -88,12 +88,42 @@ function describeTransportFailure(err: unknown): string {
     : raw;
 }
 
+const PAID_LIVE_PATHS = new Set(['/api/generate-cv', '/api/proposal', '/api/multi-job-proposal']);
+const ambiguousPaidIds = new Map<string, string>();
+const inflightPaidKeys = new Set<string>();
+
+function paidFingerprint(path: string, body: Record<string, unknown>): string {
+  return `${liveApiPath(path)}\n${JSON.stringify(body)}`;
+}
+
 export async function postLiveJson<T>(
   path: string,
   body: Record<string, unknown>,
   options: PostLiveOptions = {},
 ): Promise<LiveJsonResult<T>> {
   const url = `${liveApiPath(path)}?t=${Date.now()}`;
+  const paid = PAID_LIVE_PATHS.has(liveApiPath(path));
+  const fingerprint = paid ? paidFingerprint(path, body) : '';
+
+  // A second click of the same paid request must not open a second charge.
+  // Claim the slot before any await so two clicks cannot both pass this check.
+  if (paid && inflightPaidKeys.has(fingerprint)) {
+    return {
+      ok: false,
+      status: 409,
+      data: { error: 'duplicate_request', message: 'This request is already being processed. Please wait a moment before trying again.' } as T,
+      error: 'duplicate_request',
+    };
+  }
+  if (paid) inflightPaidKeys.add(fingerprint);
+
+  // Reuse the previous id only when the last attempt never received an HTTP
+  // answer. A refunded id is still a replay, so a definite server refusal
+  // starts a new id on the next user action.
+  const requestId = options.requestId
+    || (paid ? ambiguousPaidIds.get(fingerprint) : undefined)
+    || newRequestId();
+
   const token = await resolveAccessToken();
   const customApiKey = resolveOpenAIKey();
   const payload = customApiKey ? { ...body, customApiKey } : { ...body };
@@ -108,7 +138,7 @@ export async function postLiveJson<T>(
         Accept: 'application/json',
         // One id per call. The server uses it to refuse a replay and never to
         // decide a price; credits are charged by the server only.
-        'Idempotency-Key': options.requestId || newRequestId(),
+        'Idempotency-Key': requestId,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(!token ? { 'x-sovereign-guest': guestHeaderValue() } : {}),
       },
@@ -118,6 +148,7 @@ export async function postLiveJson<T>(
     if (json && typeof json === 'object' && 'guestToken' in json) {
       persistGuestToken((json as { guestToken?: string }).guestToken);
     }
+    if (paid) ambiguousPaidIds.delete(fingerprint);
     if (!response.ok) {
       return {
         ok: false,
@@ -128,12 +159,15 @@ export async function postLiveJson<T>(
     }
     return { ok: true, status: response.status, data: json, error: null };
   } catch (err) {
+    if (paid) ambiguousPaidIds.set(fingerprint, requestId);
     return {
       ok: false,
       status: 0,
       data: null,
       error: describeTransportFailure(err),
     };
+  } finally {
+    if (paid) inflightPaidKeys.delete(fingerprint);
   }
 }
 

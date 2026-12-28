@@ -85,6 +85,7 @@ const CVBuilder = () => {
   const [singlePassCredits, setSinglePassCredits] = useState(0);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const generateLockRef = useRef(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [generatedCV, setGeneratedCV] = useState('');
   const [acceptanceScore, setAcceptanceScore] = useState<any>(null);
@@ -222,12 +223,14 @@ const CVBuilder = () => {
   }, [navigate]);
 
   const handleGenerate = async () => {
+    if (generateLockRef.current) return;
+    generateLockRef.current = true;
+    try {
     // ── Auth guard — must come first ────────────────────────────────────────────
     // Re-read from both React state and live session so stale-closure edge cases
     // are covered.  If neither resolves, ask the user to sign in and bail.
     const liveSession = (await supabase.auth.getSession()).data.session;
     const effectiveUser = user ?? liveSession?.user ?? null;
-    console.log('[Auth Check]', { userId: effectiveUser?.id, hasSession: !!liveSession });
     const isGuest = !effectiveUser;
     if (isGuest) {
       stashGuestDraft({
@@ -273,8 +276,6 @@ const CVBuilder = () => {
         return;
       }
     }
-    console.log('[AI Engine Request]', { component: 'CVBuilder', mode: activeTab, userId: effectiveUser?.id, guest: isGuest });
-
     // CV generation is gated by the free allowance and the credit ledger on the server.
     // A browser-only daily counter is not a plan entitlement and must not block a paid generation or a Single Pass.
     let mode: string;
@@ -424,6 +425,9 @@ const CVBuilder = () => {
       toast.error(msg);
     } finally {
       setGenerating(false);
+    }
+    } finally {
+      generateLockRef.current = false;
     }
   };
 

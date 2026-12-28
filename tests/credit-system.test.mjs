@@ -187,10 +187,12 @@ describe('999,999 is never a balance', () => {
     assert.match(session, /setCreditsStatus\('error'\)/);
   });
 
-  test('BYOK never creates a balance and the owner is reported as not charged (-1 remaining), not as credits', () => {
+  test('BYOK never creates a balance and client deduction cannot report a fake unlimited remainder', () => {
     const svc = src('src/services/creditService.ts');
     assert.ok(!/999999|999_999/.test(svc));
-    assert.match(svc, /remaining: -1/);
+    assert.doesNotMatch(svc, /remaining: -1/);
+    assert.match(svc, /Client-side credit deduction is not authoritative/);
+    assert.doesNotMatch(svc, /deduct_monthly_credit/);
     const widget = src('src/components/CreditCounterWidget.tsx');
     assert.match(widget, /creditsStatus/);
   });

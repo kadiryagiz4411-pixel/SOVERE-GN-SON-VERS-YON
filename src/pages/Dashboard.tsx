@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -161,6 +161,7 @@ const Dashboard = () => {
   const [proposalVariants, setProposalVariants] = useState<Array<{id: string; label: string; badge: string; description: string; text: string}> | null>(null);
   const [activeVariant, setActiveVariant] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const generateLockRef = useRef(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -957,6 +958,9 @@ const Dashboard = () => {
   };
 
   const handleGenerate = async () => {
+    if (generateLockRef.current) return;
+    generateLockRef.current = true;
+    try {
     if (!jobDescription.trim()) {
       toast.error(tt('Please enter a job description', 'Lütfen bir iş ilanı girin.'));
       return;
@@ -1185,6 +1189,9 @@ const Dashboard = () => {
       toast.error(msg);
     } finally {
       setIsGenerating(false);
+    }
+    } finally {
+      generateLockRef.current = false;
     }
   };
 

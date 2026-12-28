@@ -138,37 +138,12 @@ export interface DeductResult {
 }
 
 /**
- * Atomically deducts credits via the `deduct_monthly_credit` RPC.
- * Always call `hasEnoughCredits` first (or catch the failure here).
+ * DISABLED. Client-side credit deduction is not authoritative.
+ * Paid actions reserve and settle on the server ledger. This function stays
+ * exported so a future caller fails closed instead of spending credits in the browser.
  */
-export async function deductCredit(userId: string, amount = COST_PER_ACTION): Promise<DeductResult> {
-  try {
-    const { data: auth } = await supabase.auth.getUser();
-    if (isOwnerEmail(auth.user?.email)) {
-      // Owner is not charged; there is no balance to report from this call.
-      return { success: true, remaining: -1 };
-    }
-
-    const { data, error } = await supabase.rpc('deduct_monthly_credit', {
-      user_id_input: userId,
-      amount_input:  amount,
-    });
-
-    if (error) return { success: false, remaining: 0, reason: 'db_error' };
-    if (!data)  return { success: false, remaining: 0, reason: 'insufficient' };
-
-    // Fetch updated balance
-    const status = await fetchCreditStatus(userId);
-    try {
-      const { requestQueueRefill } = await import('@/lib/queueRefill');
-      requestQueueRefill();
-    } catch {
-      /* refill is best-effort */
-    }
-    return { success: true, remaining: status?.remainingCredits ?? 0 };
-  } catch {
-    return { success: false, remaining: 0, reason: 'db_error' };
-  }
+export async function deductCredit(_userId: string, _amount = COST_PER_ACTION): Promise<DeductResult> {
+  return { success: false, remaining: 0, reason: 'db_error' };
 }
 
 // ─── BYOK enforcement ────────────────────────────────────────────────────────
@@ -223,21 +198,12 @@ export async function resolveByokStatus(userId: string): Promise<ByokStatus> {
 }
 
 /**
- * Deducts credits OR short-circuits when BYOK is active.
- * Use this instead of `deductCredit` in all AI generation flows.
+ * DISABLED. BYOK and owner exemptions are decided by the server gate, not here.
  */
 export async function deductCreditOrBypass(
   userId: string,
   amount = COST_PER_ACTION,
 ): Promise<DeductResult & { bypassedViaByok: boolean }> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (isOwnerEmail(auth.user?.email)) {
-    return { success: true, remaining: -1, bypassedViaByok: true };
-  }
-  const byok = await resolveByokStatus(userId);
-  if (byok.isByokActive) {
-    return { success: true, remaining: -1, bypassedViaByok: true };
-  }
   const result = await deductCredit(userId, amount);
   return { ...result, bypassedViaByok: false };
 }

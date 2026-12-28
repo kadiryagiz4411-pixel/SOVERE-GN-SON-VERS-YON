@@ -82,6 +82,7 @@ export const CVOptimizerModal = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
+  const optimizeLockRef = useRef(false);
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const [optimizationNotes, setOptimizationNotes] = useState<{ satisfied: string[]; missing: string[]; guidance: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -225,6 +226,9 @@ export const CVOptimizerModal = ({
   };
 
   const handleUnlockFull = async () => {
+    if (optimizeLockRef.current) return;
+    optimizeLockRef.current = true;
+    try {
     const { data: { user: liveUser } } = await supabase.auth.getUser();
     if (!liveUser) {
       if (!guestCanAct('cv')) {
@@ -351,6 +355,9 @@ export const CVOptimizerModal = ({
       toast.error(`CV Optimization Failed: ${displayMsg}`);
     } finally {
       setIsOptimizing(false);
+    }
+    } finally {
+      optimizeLockRef.current = false;
     }
   };
 

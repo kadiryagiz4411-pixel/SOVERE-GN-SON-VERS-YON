@@ -439,6 +439,43 @@ describe('Request ids: no new id on retry through another path', () => {
     await live.postLiveProposal({ jobDescription: 'x' });
     assert.notEqual(calls[0].headers['Idempotency-Key'], calls[1].headers['Idempotency-Key']);
   });
+
+  test('a transport failure reuses the same paid request id on the next attempt', async () => {
+    let attempt = 0;
+    install(() => {
+      attempt += 1;
+      if (attempt === 1) throw new TypeError('Failed to fetch');
+      return json(200, GOOD_PROPOSAL);
+    });
+    const first = await live.postLiveProposal({ jobDescription: 'retry-same' });
+    const second = await live.postLiveProposal({ jobDescription: 'retry-same' });
+    assert.equal(first.status, 0);
+    assert.equal(second.ok, true);
+    assert.equal(calls[0].headers['Idempotency-Key'], calls[1].headers['Idempotency-Key']);
+  });
+
+  test('a definite server refusal does not reuse the paid request id', async () => {
+    let attempt = 0;
+    install(() => {
+      attempt += 1;
+      if (attempt === 1) return json(402, { error: 'Insufficient credits. Required: 20' });
+      return json(200, GOOD_PROPOSAL);
+    });
+    const first = await live.postLiveProposal({ jobDescription: 'no-reuse' });
+    const second = await live.postLiveProposal({ jobDescription: 'no-reuse' });
+    assert.equal(first.status, 402);
+    assert.equal(second.ok, true);
+    assert.notEqual(calls[0].headers['Idempotency-Key'], calls[1].headers['Idempotency-Key']);
+  });
+
+  test('client deductCredit no longer calls the credit RPC', async () => {
+    const credits = await import('../src/services/creditService.ts');
+    globalThis.__supabaseCalls.length = 0;
+    const result = await credits.deductCredit('00000000-0000-4000-8000-000000000001', 20);
+    assert.equal(result.success, false);
+    assert.equal(globalThis.__supabaseCalls.some((call) => call.kind === 'rpc'), false);
+    assert.doesNotMatch(read('src/services/creditService.ts'), /deduct_monthly_credit/);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

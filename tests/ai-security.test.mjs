@@ -1170,7 +1170,7 @@ describe('7. every affected endpoint accepts a valid user and is gated', () => {
   });
 
   test('the client sends a request id and the batch client sends its session token', () => {
-    assert.match(read('src/lib/liveGenerate.ts'), /'Idempotency-Key': (?:options\.requestId \|\| )?newRequestId\(\)/);
+    assert.match(read('src/lib/liveGenerate.ts'), /'Idempotency-Key': requestId/);
     assert.match(read('src/lib/ai/evaluator.ts'), /Authorization: `Bearer \$\{accessToken\}`/);
     assert.match(read('server/_lib/cors.ts'), /Idempotency-Key/);
   });
