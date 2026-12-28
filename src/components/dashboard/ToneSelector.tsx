@@ -13,9 +13,13 @@ const translations = {
     direct: 'Direct / High-Value',
     professional: 'Professional / Corporate',
     friendly: 'Friendly / Casual',
+    technical: 'Technical / Detailed',
+    consultative: 'Persuasive / Consultative',
     directDesc: 'Bold, results-focused, authority',
     professionalDesc: 'Formal, structured, traditional',
     friendlyDesc: 'Warm, approachable, conversational',
+    technicalDesc: 'Names the actual tools, constraints and sequence of work',
+    consultativeDesc: 'Frames the employer problem, evidence, and a practical next step',
   },
   tr: {
     label: 'Ses Tonu',
@@ -50,16 +54,18 @@ const tones = [
   { id: 'direct', emoji: '🎯' },
   { id: 'professional', emoji: '💼' },
   { id: 'friendly', emoji: '😊' },
+  { id: 'technical', emoji: '🛠️' },
+  { id: 'consultative', emoji: '💬' },
 ] as const;
 
 export const ToneSelector = ({ selectedTone, onToneChange }: ToneSelectorProps) => {
   const { language } = useLanguage();
-  const t = translations[language] || translations.en;
+  const t = { ...translations.en, ...(translations[language] || {}) };
 
   return (
     <div className="mt-3">
       <label className="text-xs font-medium text-muted-foreground mb-2 block">{t.label}</label>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
         {tones.map((tone) => {
           const label = t[tone.id as keyof typeof t] as string;
           const desc = t[`${tone.id}Desc` as keyof typeof t] as string;

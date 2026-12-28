@@ -26,6 +26,7 @@ import { buildReportExportRows, EXPORT_HEADERS, exportReportsPDF, exportReportsT
 import { downloadXlsx } from "@/lib/xlsxExport";
 import { logComplianceEvent, fetchComplianceLogs, downloadComplianceExport } from "@/lib/complianceAudit";
 import EvidenceReportView from "./EvidenceReportView";
+import { supabase } from "@/integrations/supabase/client";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import { useTierAccess } from "@/hooks/useTierAccess";
 import { UpgradeModal } from "@/components/entitlements/UpgradeModal";
@@ -401,6 +402,9 @@ export default function DocumentReportList({ records, isLoading, onRefresh, onRe
                           </Button>
                         )}
                         {record.processing_status === "completed" && report && <EvidenceReportView report={report} />}
+                        {record.processing_status === "completed" && (
+                          <ReviewerNotes recordId={record.id} />
+                        )}
                         {record.processing_status === "completed" && !report && (
                           <p className="text-sm text-slate-400" data-testid="legacy-record-note">
                             This document was processed by an earlier version of the product. That version stored automated
@@ -471,5 +475,48 @@ export default function DocumentReportList({ records, isLoading, onRefresh, onRe
         requiredTier="enterprise"
       />
     </>
+  );
+}
+
+function ReviewerNotes({ recordId }: { recordId: string }) {
+  const storageKey = `sovereign_b2b_review_${recordId}`;
+  const [notes, setNotes] = useState(() => {
+    try { return localStorage.getItem(storageKey) || ""; } catch { return ""; }
+  });
+  const [status, setStatus] = useState("unreviewed");
+  const [savedWhere, setSavedWhere] = useState("Notes stay on this device until the reviewer fields are available in the database.");
+
+  const save = async () => {
+    try { localStorage.setItem(storageKey, notes); } catch { /* storage unavailable */ }
+    const { error } = await supabase
+      .from("candidate_evaluations")
+      .update({ reviewer_notes: notes, review_status: status } as never)
+      .eq("id", recordId);
+    setSavedWhere(error
+      ? "Saved on this device. The shared reviewer fields are not on the live database yet."
+      : "Saved for this organization document. This is a human review note, not a hiring decision.");
+  };
+
+  return (
+    <div className="mt-4 space-y-2 border-t border-slate-800 pt-3">
+      <p className="text-xs font-medium text-slate-300">Human review</p>
+      <select
+        className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+        value={status}
+        onChange={(event) => setStatus(event.target.value)}
+      >
+        <option value="unreviewed">Unreviewed</option>
+        <option value="needs_review">Needs manual review</option>
+        <option value="reviewed">Reviewed</option>
+      </select>
+      <textarea
+        className="min-h-[72px] w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder="Reviewer notes about the document evidence. Do not enter a hiring decision here."
+      />
+      <Button type="button" size="sm" variant="outline" onClick={() => void save()}>Save review notes</Button>
+      <p className="text-[11px] text-slate-500">{savedWhere}</p>
+    </div>
   );
 }

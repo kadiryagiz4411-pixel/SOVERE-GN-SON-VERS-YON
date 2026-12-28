@@ -15,6 +15,10 @@ import { decideApplyQueueScan } from '@/lib/paidOperations';
 import { opportunityToQueueRow } from '@/lib/opportunityFallback';
 import { fetchLiveOpportunities, isIndiePlatform, normalizeOpportunityUrl, type OpportunityFilter } from '@/lib/opportunities';
 import { skillsForMatching } from '@/lib/matchScore';
+import { COMPENSATION_NOT_DISCLOSED, evaluateOpportunityRelevance, parseCompensation, profileSearchKeywords, normalizeOpportunityProfile, visibilitySummary } from '@/lib/opportunityIntel';
+import { trackEvent } from '@/lib/analytics';
+import { evaluateApplicationReadiness, FIT_SCORE_EXPLANATION } from '@/lib/applicationQuality';
+import { computeCareerInsights } from '@/lib/careerIntelligence';
 import { OpportunitiesScanner, OpportunityJobLink } from '@/components/apply/OpportunitiesScanner';
 import { useApplyQueue } from '@/hooks/useApplyQueue';
 import { MonsterScore } from '@/components/MonsterScore';
@@ -22,7 +26,7 @@ import { PoachBanner } from '@/components/PoachBanner';
 import { computeMonsterScore } from '@/lib/monsterScore';
 import { inspectHiringTarget, stashPoachJob } from '@/services/poachingEngine';
 import {
-  Loader2, Crown, Copy,
+  Loader2, Copy,
   ChevronDown, Target, TrendingUp,
   Shield, Sparkles,
 } from 'lucide-react';
@@ -60,6 +64,7 @@ const ApplyQueue = () => {
   const [editingProposal, setEditingProposal] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
   const [platformFilter, setPlatformFilter] = useState<OpportunityFilter>('All');
+  const [scanSummary, setScanSummary] = useState('');
 
   const txt = {
     title: language === 'tr' ? 'Akıllı Başvuru Kuyruğu' : language === 'de' ? 'Intelligente Bewerbungswarteschlange' : language === 'fr' ? 'File de candidature intelligente' : 'Preloaded Apply Queue',
@@ -75,18 +80,14 @@ const ApplyQueue = () => {
     editProposal: language === 'tr' ? 'Teklifi Düzenle' : language === 'de' ? 'Vorschlag bearbeiten' : language === 'fr' ? 'Modifier la proposition' : 'Edit Proposal',
     all: language === 'tr' ? 'Tümü' : language === 'de' ? 'Alle' : language === 'fr' ? 'Tout' : 'All',
     pending: language === 'tr' ? 'Bekleyen' : language === 'de' ? 'Ausstehend' : language === 'fr' ? 'En attente' : 'Pending',
-    upgradeNeeded: language === 'tr' ? 'Bu özellik Pro veya Elite plan gerektirir' : language === 'de' ? 'Pro- oder Elite-Plan erforderlich' : language === 'fr' ? 'Plan Pro ou Elite requis' : 'Upgrade to Pro or Elite to use Apply Queue',
   };
 
   const handleScan = async () => {
-    // Fail closed. The old credit-based scan trusted a client-side balance check
-    // and charged through a best-effort client RPC whose failure was ignored, so
-    // a scan could succeed without any credit enforcement. Only entitled
-    // accounts scan; everyone else gets an unavailable message instead of a
-    // scan the client cannot charge for.
-    const access = decideApplyQueueScan({ entitled: isUnlimitedUser });
+    // Search uses 0 credits. Signed-in accounts may discover listings; unpaid
+    // accounts receive a limited visibility slice. The client never charges credits.
+    const access = decideApplyQueueScan({ entitled: isUnlimitedUser, signedIn: Boolean(user?.id) });
     if (!access.allowed) {
-      toast.error(access.message ?? 'Scans are temporarily unavailable.');
+      toast.error(access.message ?? 'Please sign in to search for opportunities.');
       return;
     }
     if (!user?.id) {
@@ -101,19 +102,33 @@ const ApplyQueue = () => {
       ],
       profession: String(profile?.profession_cluster || ''),
     });
+    const opportunityProfile = normalizeOpportunityProfile({
+      skills: profileSkills,
+      profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+      onboardingRole: String(profile?.onboarding_role || ''),
+      experience: String(profile?.experience || ''),
+    });
+    const searchTerms = profileSearchKeywords(opportunityProfile);
+    if (!searchTerms.length) {
+      toast.message(language === 'tr'
+        ? 'Fırsat aramak için profilinize bir rol veya beceri ekleyin.'
+        : 'Add a role or skills to your profile before searching for opportunities.');
+      return;
+    }
     setScanning(true);
+    trackEvent('opportunity_search_started', { source: 'apply_queue' });
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 20000);
 
     try {
-      const query = profileSkills.join(',');
+      const query = searchTerms.join(',');
       const { data: sessionData } = await supabase.auth.getSession();
       const live = await fetchLiveOpportunities({
         query,
         platform: 'All',
         signal: controller.signal,
         accessToken: sessionData.session?.access_token,
-        skills: profileSkills,
+        skills: searchTerms,
         persist: true,
         profile: {
           skills: profileSkills,
@@ -124,7 +139,10 @@ const ApplyQueue = () => {
       });
 
       const existing = new Set(items.map((item) => normalizeOpportunityUrl(item.job_url)));
-      const fresh = live.items.filter((item) => item.url && !existing.has(normalizeOpportunityUrl(item.url)));
+      const fresh = live.items.filter((item) => {
+        if (!item.url || existing.has(normalizeOpportunityUrl(item.url))) return false;
+        return evaluateOpportunityRelevance(opportunityProfile, item).eligible;
+      });
       const batchId = crypto.randomUUID();
       const matchProfile = {
         skills: profileSkills,
@@ -141,9 +159,25 @@ const ApplyQueue = () => {
 
       // No client-side credit deduction: the client never charges for a scan.
 
-      const added = Number(live.persisted || 0) || fresh.length;
-      if (live.items.length) {
-        toast.success(`${added} ${language === 'tr' ? 'yeni canlı fırsat eklendi' : 'new live opportunities added'} (${live.items.length} scanned)`);
+      const eligible = Number(live.eligibleCount || 0);
+      const visibleLimit = Number(live.visibleLimit || live.items.length || 0);
+      const summary = live.upgradeHint || visibilitySummary({
+        eligibleCount: eligible,
+        visibleLimit,
+        fullAccess: isUnlimitedUser,
+      });
+      setScanSummary(summary);
+      if (live.searchOutcome === 'PARTIAL_RESULTS' || live.searchOutcome === 'SOURCE_UNAVAILABLE' || live.searchOutcome === 'SEARCH_FAILED') {
+        trackEvent(live.searchOutcome === 'SEARCH_FAILED' ? 'opportunity_search_failed' : 'opportunity_search_partial', { outcome: live.searchOutcome });
+        toast.message(live.searchMessage || live.searchOutcome);
+      } else if (live.searchOutcome === 'NO_RESULTS' || eligible === 0) {
+        trackEvent('opportunity_search_completed', { eligible: 0 });
+        toast.message(live.searchMessage || (language === 'tr'
+          ? 'Mevcut kriterlerinize uyan fırsat bulunamadı.'
+          : "We couldn't find opportunities that meet your current criteria."));
+      } else if (live.items.length) {
+        trackEvent('opportunity_search_completed', { eligible });
+        toast.success(summary);
       } else {
         toast.message(language === 'tr'
           ? 'Yeni ilan gelmedi. Mevcut kuyruk korundu.'
@@ -205,16 +239,27 @@ const ApplyQueue = () => {
           </div>
         </div>
 
-        {!isPaid ? (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-8 text-center">
-            <Crown className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-foreground mb-2">{txt.upgradeNeeded}</h2>
-            <Button asChild className="mt-4">
-              <Link to="/pricing">{language === 'tr' ? 'Planları Gör' : 'View Plans'}</Link>
-            </Button>
-          </div>
-        ) : (
           <>
+            {!isPaid && (
+              <div className="mb-6 rounded-xl border border-border bg-card p-4">
+                <p className="text-sm text-foreground">
+                  Signed-in accounts can search the same opportunity sources and see a limited number of genuinely matching listings. Search uses 0 credits.
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Pro or Elite shows the full matching set. Hidden results are a visibility limit, not locked fake cards.
+                </p>
+              </div>
+            )}
+            {scanSummary && (
+              <div className="mb-4 rounded-xl border border-border bg-card p-4" data-testid="opportunity-visibility">
+                <p className="text-sm text-foreground">{scanSummary}</p>
+                {!isPaid && (
+                  <Button asChild variant="outline" size="sm" className="mt-3">
+                    <Link to="/pricing">{language === 'tr' ? 'Planları Gör' : 'View plans for full matching results'}</Link>
+                  </Button>
+                )}
+              </div>
+            )}
             {/* Controls */}
             <div className="mb-6">
               <OpportunitiesScanner
@@ -242,6 +287,19 @@ const ApplyQueue = () => {
                 ))}
               </div>
             </div>
+
+            {items.length > 0 && (
+              <div className="mb-4 rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-semibold uppercase text-muted-foreground mb-1">From the listings currently in your queue</p>
+                <p className="text-sm text-foreground/80">{computeCareerInsights(items.map((item) => ({
+                  title: item.job_title,
+                  description: item.job_description,
+                  skills: item.skills_matched,
+                  budget: item.budget,
+                  platform: item.platform,
+                })), Array.isArray(profile?.skills) ? profile.skills : []).scopeNote}</p>
+              </div>
+            )}
 
             {/* Queue List */}
             {loading ? (
@@ -301,7 +359,14 @@ const ApplyQueue = () => {
                               )}
                             </div>
                             <h3 className="text-sm font-semibold text-foreground truncate">{item.job_title}</h3>
-                            <p className="text-xs text-muted-foreground">{item.company} • {item.budget}</p>
+                            <p className="text-xs text-muted-foreground">{item.company}</p>
+                            <p className="text-xs font-medium text-foreground mt-1">
+                              {parseCompensation(item.budget).disclosed ? parseCompensation(item.budget).display : (item.budget || COMPENSATION_NOT_DISCLOSED)}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {language === 'tr' ? 'Son kaynak kontrolü' : 'Last source check'}: {item.scanned_at ? new Date(item.scanned_at).toLocaleString() : '—'}
+                              <span className="block">Listing status is unconfirmed until the original page is rechecked. A source fetch is not proof the job is still open.</span>
+                            </p>
                             <div className="mt-2" onClick={(e) => e.stopPropagation()}>
                               <OpportunityJobLink
                                 url={item.job_url}
@@ -316,7 +381,7 @@ const ApplyQueue = () => {
                           <div className="flex gap-2">
                             <div className={`flex flex-col items-center min-w-[55px] rounded-lg p-2 bg-gradient-to-b ${getScoreBg(item.match_score)}`}>
                               <span className={`text-lg font-bold ${getScoreColor(item.match_score)}`}>{item.match_score}%</span>
-                              <span className="text-[8px] text-muted-foreground uppercase">Match</span>
+                              <span className="text-[8px] text-muted-foreground uppercase">Fit</span>
                             </div>
                             <div className={`flex flex-col items-center min-w-[55px] rounded-lg p-2 bg-gradient-to-b ${getScoreBg(item.acceptance_probability)}`}>
                               <span className={`text-lg font-bold ${getScoreColor(item.acceptance_probability)}`}>{item.acceptance_probability}%</span>
@@ -358,6 +423,27 @@ const ApplyQueue = () => {
                             <p className="text-sm text-foreground/80 whitespace-pre-line">{item.job_description}</p>
                           </div>
 
+                          {(() => {
+                            const readiness = evaluateApplicationReadiness({
+                              jobText: `${item.job_title}\n${item.job_description}`,
+                              documentText: editingProposal[item.id] ?? item.generated_proposal,
+                              evidenceText: `${(profile?.skills || []).join(', ')}\n${profile?.experience || ''}`,
+                              requirements: item.skills_matched,
+                              hasCv: Boolean(profile?.experience || (profile?.skills || []).length),
+                              hasProposal: Boolean((editingProposal[item.id] ?? item.generated_proposal ?? '').trim()),
+                            });
+                            return (
+                              <div className="rounded-lg border border-border p-3 space-y-1">
+                                <h4 className="text-xs font-semibold uppercase text-muted-foreground">Application readiness</h4>
+                                <p className="text-[11px] text-muted-foreground">{readiness.readinessNote}</p>
+                                {readiness.warnings.map((warning) => <p key={warning} className="text-xs text-foreground/80">{warning}</p>)}
+                                {readiness.missingItems.length > 0 && (
+                                  <p className="text-xs text-foreground/80">Missing before review: {readiness.missingItems.join(', ')}. You can still proceed after reviewing this warning.</p>
+                                )}
+                              </div>
+                            );
+                          })()}
+
                           {/* Why this job */}
                           <div>
                             <h4 className="text-xs font-semibold text-amber-500 uppercase mb-2 flex items-center gap-1">
@@ -386,7 +472,7 @@ const ApplyQueue = () => {
                               />
                             </div>
                             <p className="text-[10px] text-muted-foreground mt-1">
-                              Advisory fit estimate only. It is not an acceptance probability and not a measure of client quality or competition.
+                              Advisory fit estimate only. It is not an acceptance probability and not a measure of client quality or competition. {FIT_SCORE_EXPLANATION}
                             </p>
                           </div>
 
@@ -424,6 +510,38 @@ const ApplyQueue = () => {
                               >
                                 <Copy className="w-4 h-4 mr-1" /> {txt.copyProposal}
                               </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={async () => {
+                                  if (!user?.id) return;
+                                  const { data: existing } = await supabase
+                                    .from('applications')
+                                    .select('id')
+                                    .eq('user_id', user.id)
+                                    .eq('job_url', item.job_url)
+                                    .limit(1);
+                                  if (existing?.length) {
+                                    toast.message(language === 'tr' ? 'Bu ilan zaten kayıtlı.' : 'This listing is already in your pipeline.');
+                                    return;
+                                  }
+                                  const { error } = await supabase.from('applications').insert({
+                                    user_id: user.id,
+                                    job_title: item.job_title,
+                                    company: item.company,
+                                    job_url: item.job_url,
+                                    job_description: item.job_description,
+                                    generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
+                                    notes: '',
+                                    status: 'saved',
+                                  });
+                                  if (error) { toast.error('Could not save'); return; }
+                                  trackEvent('opportunity_saved', { platform: item.platform });
+                                  toast.success(language === 'tr' ? 'Başvuru hattına kaydedildi' : 'Saved to your application pipeline');
+                                }}
+                              >
+                                {language === 'tr' ? 'Kaydet' : 'Save'}
+                              </Button>
                               <OpportunityJobLink
                                 url={item.job_url}
                                 platform={item.platform}
@@ -431,6 +549,27 @@ const ApplyQueue = () => {
                                 label={txt.viewOriginal}
                                 className="ml-auto"
                               />
+                              <Button
+                                size="sm"
+                                onClick={async () => {
+                                  if (!user?.id) return;
+                                  const { error } = await supabase.from('applications').insert({
+                                    user_id: user.id,
+                                    job_title: item.job_title,
+                                    company: item.company,
+                                    job_url: item.job_url,
+                                    job_description: item.job_description,
+                                    generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
+                                    notes: '',
+                                    status: 'applied',
+                                  });
+                                  if (error) { toast.error('Could not confirm'); return; }
+                                  trackEvent('opportunity_application_confirmed', { platform: item.platform });
+                                  toast.success(language === 'tr' ? 'Başvuru kaydedildi. Gönderimi siz yaptığınız için işaretlendi.' : 'Marked as applied because you confirmed you submitted it.');
+                                }}
+                              >
+                                {language === 'tr' ? 'Başvurdum' : 'I applied'}
+                              </Button>
                             </div>
                           )}
                         </div>
@@ -441,7 +580,6 @@ const ApplyQueue = () => {
               </div>
             )}
           </>
-        )}
       </div>
     </AppShell>
   );

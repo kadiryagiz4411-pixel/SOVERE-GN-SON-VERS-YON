@@ -383,14 +383,21 @@ describe('8. Interview simulation cannot bypass the ledger', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('9. Apply-queue scans cannot succeed past failed credit enforcement', () => {
-  test('a non-entitled account is refused with the unavailable message', () => {
-    const d = paid.decideApplyQueueScan({ entitled: false });
+  test('an unsigned account is refused', () => {
+    const d = paid.decideApplyQueueScan({ entitled: false, signedIn: false });
     assert.equal(d.allowed, false);
-    assert.equal(d.message, paid.APPLY_QUEUE_PAID_SCAN_UNAVAILABLE_MESSAGE);
+    assert.equal(d.message, paid.APPLY_QUEUE_SIGN_IN_MESSAGE);
   });
 
-  test('an entitled account (no credit charge) keeps scanning', () => {
-    assert.deepEqual(paid.decideApplyQueueScan({ entitled: true }), { allowed: true, message: null });
+  test('a signed-in free account may run a 0-credit discovery scan', () => {
+    const d = paid.decideApplyQueueScan({ entitled: false, signedIn: true });
+    assert.equal(d.allowed, true);
+    assert.equal(d.discoveryOnly, true);
+    assert.equal(d.message, null);
+  });
+
+  test('an entitled account (no credit charge) keeps full scanning', () => {
+    assert.deepEqual(paid.decideApplyQueueScan({ entitled: true, signedIn: true }), { allowed: true, message: null, discoveryOnly: false });
   });
 
   test('ApplyQueue: no client credit RPC, no client balance gate, access is decided before the lookup', () => {

@@ -12,6 +12,21 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { User } from '@supabase/supabase-js';
+import {
+  PIPELINE_STATUSES,
+  PIPELINE_STATUS_LABELS,
+  interviewPrepFromEvidence,
+  learningObservations,
+  normalizePipelineStatus,
+  pipelineStats,
+  followUpFromRecord,
+  pipelineWritePayload,
+  readPipelineMeta,
+  rejectionReviewObservations,
+  type PipelineStatus,
+} from '@/lib/applicationPipeline';
+import { trackEvent } from '@/lib/analytics';
+import { Input as DateInput } from '@/components/ui/input';
 
 interface Application {
   id: string;
@@ -28,13 +43,18 @@ interface Application {
   updated_at: string;
 }
 
-const COLUMNS = [
-  { id: 'applied', label: '📨 Applied', color: 'border-blue-500/30 bg-blue-500/5' },
-  { id: 'awaiting', label: '⏳ Awaiting', color: 'border-amber-500/30 bg-amber-500/5' },
-  { id: 'interview', label: '🎯 Interview', color: 'border-purple-500/30 bg-purple-500/5' },
-  { id: 'won', label: '🏆 Won', color: 'border-green-500/30 bg-green-500/5' },
-  { id: 'lost', label: '❌ Lost', color: 'border-destructive/30 bg-destructive/5' },
-];
+const COLUMN_COLORS: Record<PipelineStatus, string> = {
+  saved: 'border-slate-500/30 bg-slate-500/5',
+  preparing: 'border-cyan-500/30 bg-cyan-500/5',
+  ready_to_apply: 'border-indigo-500/30 bg-indigo-500/5',
+  applied: 'border-blue-500/30 bg-blue-500/5',
+  waiting: 'border-amber-500/30 bg-amber-500/5',
+  interview: 'border-purple-500/30 bg-purple-500/5',
+  offer: 'border-green-500/30 bg-green-500/5',
+  rejected: 'border-destructive/30 bg-destructive/5',
+  withdrawn: 'border-muted bg-muted/20',
+  closed: 'border-muted bg-muted/10',
+};
 
 const translations = {
   en: {
@@ -182,10 +202,11 @@ const ApplicationPipeline = () => {
       company: newApp.company,
       job_url: newApp.job_url,
       notes: newApp.notes,
-      status: 'applied',
+      status: 'saved',
     });
     if (error) { toast.error('Failed to add'); return; }
-    toast.success('Application added!');
+    trackEvent('application_created', { status: 'saved' });
+    toast.success('Saved. Mark it applied only after you submit it yourself.');
     setNewApp({ job_title: '', company: '', job_url: '', notes: '' });
     setShowAddForm(false);
     await fetchApplications(user.id);
@@ -198,6 +219,9 @@ const ApplicationPipeline = () => {
       .eq('id', appId);
     if (error) { toast.error('Failed to update'); return; }
     setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: newStatus } : a));
+    trackEvent('application_status_updated', { status: newStatus });
+    if (newStatus === 'interview') trackEvent('application_interview_marked');
+    if (newStatus === 'offer' || newStatus === 'rejected') trackEvent('application_outcome_reported', { outcome: newStatus });
     toast.success(`Moved to ${newStatus}`);
   };
 
@@ -216,7 +240,9 @@ const ApplicationPipeline = () => {
     );
   }
 
-  const getColumnApps = (status: string) => applications.filter(a => a.status === status);
+  const getColumnApps = (status: string) => applications.filter(a => normalizePipelineStatus(a.status) === status);
+  const stats = pipelineStats(applications);
+  const observations = learningObservations(applications, {});
 
   return (
     <SwipeablePageWrapper>
@@ -244,6 +270,34 @@ const ApplicationPipeline = () => {
 
         <main className="container mx-auto px-4 py-6 pb-24 lg:pb-8">
           <p className="text-sm text-muted-foreground text-center mb-6">{t.subtitle}</p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6" data-testid="pipeline-stats">
+            {[
+              ['Saved', stats.saved],
+              ['Prepared', stats.prepared],
+              ['Submitted', stats.submitted],
+              ['Waiting', stats.waiting],
+              ['Interviews', stats.interviews],
+              ['Offers', stats.offers],
+              ['Rejected', stats.rejections],
+              ['Follow-ups due', stats.followUpsDue],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-xl border border-border bg-card p-3">
+                <p className="text-[11px] text-muted-foreground">{label}</p>
+                <p className="text-xl font-semibold text-foreground">{value}</p>
+              </div>
+            ))}
+          </div>
+          {stats.total === 0 && (
+            <p className="text-sm text-muted-foreground text-center mb-4">No applications yet. Save an opportunity from Apply Queue, then confirm when you have applied.</p>
+          )}
+          {observations.length > 0 && (
+            <div className="rounded-xl border border-border bg-card p-4 mb-6">
+              <p className="text-xs font-semibold uppercase text-muted-foreground mb-2">From your application history</p>
+              <ul className="space-y-1">
+                {observations.map((item) => <li key={item} className="text-sm text-foreground/80">{item}</li>)}
+              </ul>
+            </div>
+          )}
 
           {/* Add Form Modal */}
           {showAddForm && (
@@ -271,7 +325,8 @@ const ApplicationPipeline = () => {
 
           {/* Kanban Board - horizontal scroll on mobile */}
           <div className="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory">
-            {COLUMNS.map((col) => {
+            {PIPELINE_STATUSES.map((status) => {
+              const col = { id: status, label: PIPELINE_STATUS_LABELS[status][language === 'tr' ? 'tr' : 'en'], color: COLUMN_COLORS[status] };
               const colApps = getColumnApps(col.id);
               return (
                 <div key={col.id} className={`min-w-[260px] sm:min-w-[220px] flex-1 rounded-xl border ${col.color} p-3 snap-start`}>
@@ -309,7 +364,53 @@ const ApplicationPipeline = () => {
                                   <ExternalLink className="w-3 h-3" /> {language === 'tr' ? 'İlanı aç' : 'Open job'}
                                 </a>
                               )}
-                              {app.notes && <p className="text-xs text-muted-foreground">{app.notes}</p>}
+                              {readPipelineMeta(app.notes).userNotes && <p className="text-xs text-muted-foreground">{readPipelineMeta(app.notes).userNotes}</p>}
+                              <label className="block text-[10px] text-muted-foreground">
+                                Follow-up date
+                                <DateInput
+                                  type="date"
+                                  className="mt-1 h-8 text-xs"
+                                  value={followUpFromRecord(app).followUpDate || ''}
+                                  onChange={async (event) => {
+                                    const payload = pipelineWritePayload({
+                                      notes: app.notes,
+                                      followUpDate: event.target.value,
+                                      followUpDone: false,
+                                      sourceUrl: app.job_url || undefined,
+                                      proposalSnapshot: app.generated_proposal || undefined,
+                                    });
+                                    let { error } = await supabase.from('applications').update(payload as never).eq('id', app.id);
+                                    if (error) {
+                                      const fallback = await supabase.from('applications').update({ notes: payload.notes }).eq('id', app.id);
+                                      error = fallback.error;
+                                    }
+                                    if (error) { toast.error('Could not save follow-up'); return; }
+                                    trackEvent('application_followup_scheduled');
+                                    setApplications((prev) => prev.map((row) => row.id === app.id ? { ...row, notes: payload.notes } : row));
+                                  }}
+                                />
+                              </label>
+                              {normalizePipelineStatus(app.status) === 'interview' && (
+                                <div className="text-xs space-y-1">
+                                  <p className="font-medium">Interview preparation from the saved listing and CV evidence</p>
+                                  {interviewPrepFromEvidence({ jobText: app.job_description || app.job_title, cvText: app.generated_proposal || '' }).questions.map((question) => (
+                                    <p key={question}>{question}</p>
+                                  ))}
+                                </div>
+                              )}
+                              {normalizePipelineStatus(app.status) === 'rejected' && (
+                                <div className="text-xs space-y-1">
+                                  <p className="font-medium">Optional document review. These are not employer rejection reasons.</p>
+                                  {rejectionReviewObservations({
+                                    jobText: app.job_description || '',
+                                    cvText: app.generated_proposal || '',
+                                    proposalText: app.generated_proposal || '',
+                                  }).map((item) => <p key={item}>{item}</p>)}
+                                </div>
+                              )}
+                              {normalizePipelineStatus(app.status) === 'offer' && (
+                                <p className="text-xs text-foreground">You recorded an offer. That outcome belongs to you and the employer; Sovereign does not claim to have caused it.</p>
+                              )}
                             </div>
                           )}
 
@@ -321,18 +422,16 @@ const ApplicationPipeline = () => {
                             >
                               {expandedCard === app.id ? (language === 'tr' ? 'Kapat' : 'Close') : (language === 'tr' ? 'Detay' : 'Details')}
                             </button>
-                            <div className="flex gap-0.5">
-                              {COLUMNS.filter(c => c.id !== col.id).map((target) => (
-                                <button
-                                  key={target.id}
-                                  onClick={() => handleStatusChange(app.id, target.id)}
-                                  className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                                  title={target.label}
-                                >
-                                  {target.label.split(' ')[0]}
-                                </button>
+                            <select
+                              className="text-[10px] bg-muted text-foreground rounded px-1 py-0.5"
+                              value={normalizePipelineStatus(app.status)}
+                              onChange={(event) => handleStatusChange(app.id, event.target.value)}
+                              aria-label="Application status"
+                            >
+                              {PIPELINE_STATUSES.map((id) => (
+                                <option key={id} value={id}>{PIPELINE_STATUS_LABELS[id][language === 'tr' ? 'tr' : 'en']}</option>
                               ))}
-                            </div>
+                            </select>
                           </div>
 
                           <p className="text-[10px] text-muted-foreground mt-1">

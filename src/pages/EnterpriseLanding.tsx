@@ -48,7 +48,7 @@ export default function EnterpriseLanding() {
           Sovereign extracts what a document states and where it mentions a job requirement. It does not score, rank, shortlist or reject people.
         </p>
         <ul className="mt-6 list-disc space-y-2 pl-5 text-sm text-zinc-400">
-          <li>Bulk upload is limited to {MAX_BULK_UPLOAD_FILES} files in one queue.</li>
+          <li>Bulk upload is limited to {MAX_BULK_UPLOAD_FILES.toLocaleString('en-US')} files in one queue. That figure is an upload queue limit, not a verified full-batch processing result.</li>
           <li>A file that contains several CVs is limited to {MAX_MULTI_CV_DOCUMENTS} documents.</li>
           <li>Client share links are read-only. Visitors cannot approve or reject anyone.</li>
           <li>Document analysis is not charged against subscription credits.</li>

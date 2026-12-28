@@ -10,6 +10,7 @@ import { completeChatDetailed, parseJsonObject } from './_lib/complete.js';
 import { sanitizeAiText } from './_lib/sanitize.js';
 import { finalizeGeneratedProposal } from './_lib/cvIntegrity.js';
 import { HUMAN_SAMPLING, HUMAN_WRITING_RULES, PROPOSAL_CLOSER_RULES } from './_lib/tone.js';
+import { applyVoiceShape, buildEvidenceContext, evaluateWritingQuality, resolveVoiceMode, stripUnsupportedSentences, voiceInstruction } from './_lib/writingIntelligence.js';
 import { languageLock, resolveOutputLanguage } from './_lib/outputLanguage.js';
 import { runWithGate } from './_lib/aiGate.js';
 import { safeErrorMessage } from './_lib/safeLog.js';
@@ -120,6 +121,7 @@ async function handleRequest(req: Request, route: ProposalRouteOptions = ORDINAR
     const generated = await completeChatDetailed(apiKey, {
       system: `${PROPOSAL_CLOSER_RULES}
 ${HUMAN_WRITING_RULES}
+${voiceInstruction(body.tone || body.culturalTone)}
 ${languageLock(langName, resolvedLanguage.code)}
 TRUTHFULNESS & SECURITY RULES:
 - Never invent previous clients, projects, portfolio items, employers, years of experience, certifications, or achievements that are not in the candidate details below.
@@ -168,7 +170,16 @@ ${safeJobBlock}`,
     if (finalized.ok === false) {
       return jsonNoStore({ success: false, error: finalized.reason || AI_BUSY_MESSAGE }, drafted ? 502 : 500);
     }
-    const proposal = finalized.proposal;
+    const evidence = buildEvidenceContext({ cvText, skills, experience, profession });
+    const reviewed = stripUnsupportedSentences(finalized.proposal, evidence) || finalized.proposal;
+    const voiced = applyVoiceShape(reviewed, resolveVoiceMode(body.tone || body.culturalTone));
+    const quality = evaluateWritingQuality({
+      text: voiced,
+      jobText: jobDescription,
+      evidence,
+      voiceMode: body.tone || body.culturalTone,
+    });
+    const proposal = voiced.length >= 80 ? voiced : (reviewed.length >= 80 ? reviewed : finalized.proposal);
 
     return jsonNoStore({
       success: true,
@@ -176,6 +187,12 @@ ${safeJobBlock}`,
       proposalText: proposal,
       painPoint: sanitizeAiText(String(parsed.painPoint || '')),
       title: sanitizeAiText(String(parsed.title || '')),
+      writingQuality: {
+        issues: quality.issues,
+        generic: quality.generic,
+        revisionRecommended: quality.revisionRecommended,
+        unsupportedClaims: quality.unsupportedClaims,
+      },
     });
   } catch (error: unknown) {
     const err = error as { message?: string; response?: { data?: unknown } };

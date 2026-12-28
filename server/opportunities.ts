@@ -1,6 +1,7 @@
 import { jsonNoStore, preflightNoStore, readJsonBody } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { firstEnv } from './_lib/env.js';
+import { checkRateLimit, clientAddressKey } from './_lib/rateLimit.js';
 import { scoreOpportunity, type MatchProfile } from './_lib/matchScore.js';
 import {
   collectLiveOpportunities,
@@ -13,6 +14,20 @@ import {
   type OpportunityItem,
   type OpportunityPlatform,
 } from './_lib/opportunitySources.js';
+import {
+  applyFreeVisibility,
+  classifySearchOutcome,
+  COMPENSATION_NOT_DISCLOSED,
+  dedupeNormalized,
+  evaluateOpportunityRelevance,
+  listingStatusFromFeedFetch,
+  normalizeOpportunityProfile,
+  parseCompensation,
+  profileSearchKeywords,
+  searchOutcomeMessage,
+  visibilitySummary,
+  type OpportunityProfile,
+} from './_lib/opportunityIntel.js';
 
 export type { OpportunityItem, OpportunityPlatform };
 
@@ -23,6 +38,37 @@ export const config = { runtime: 'nodejs', maxDuration: 25 };
 function bearerToken(req: Request): string {
   const header = req.headers.get('authorization') || req.headers.get('Authorization') || '';
   return header.replace(/^Bearer\s+/i, '').trim();
+}
+
+async function callerEntitlement(req: Request): Promise<{ userId: string; entitled: boolean }> {
+  const token = bearerToken(req);
+  if (!token) return { userId: '', entitled: false };
+  const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
+  const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
+  if (!supabaseUrl || !anon) return { userId: '', entitled: false };
+  try {
+    const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: anon },
+    });
+    if (!userRes.ok) return { userId: '', entitled: false };
+    const user = await userRes.json().catch(() => ({})) as { id?: string };
+    const userId = String(user.id || '');
+    if (!userId) return { userId: '', entitled: false };
+    const profileRes = await fetch(
+      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access,is_superadmin&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+      { headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' } },
+    );
+    const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];
+    const row = profiles[0] || {};
+    const plan = `${row.plan_type || ''} ${row.subscription_plan || ''} ${row.subscription_tier || ''}`.toLowerCase();
+    const entitled = row.apply_queue_access === true
+      || row.b2b_access === true
+      || row.is_superadmin === true
+      || /(^|[^a-z])(pro|elite|enterprise|agency|b2b)/.test(plan);
+    return { userId, entitled };
+  } catch {
+    return { userId: '', entitled: false };
+  }
 }
 
 function normalizeQueueUrl(url: string): string {
@@ -56,13 +102,7 @@ async function persistIngestedJobs(
       { headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' } },
     );
     const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];
-    const row = profiles[0] || {};
-    const plan = `${row.plan_type || ''} ${row.subscription_plan || ''} ${row.subscription_tier || ''}`.toLowerCase();
-    const entitled = row.apply_queue_access === true
-      || row.b2b_access === true
-      || row.is_superadmin === true
-      || /(^|[^a-z])(pro|elite|enterprise|agency|b2b)/.test(plan);
-    if (!entitled) return 0;
+    if (!profiles.length) return 0;
 
     let existingRes = await fetch(
       `${supabaseUrl}/rest/v1/apply_queue?select=job_url&user_id=eq.${encodeURIComponent(userId)}&order=match_score.desc&limit=120`,
@@ -118,7 +158,9 @@ async function persistIngestedJobs(
           job_description: String(item.description || '').slice(0, 8000),
           match_score: score,
           acceptance_probability: scored.complete ? scored.acceptanceScore : 0,
-          match_reasoning: scored.complete
+          match_reasoning: (item as OpportunityItem & { whyMatched?: string[] }).whyMatched?.length
+            ? (item as OpportunityItem & { whyMatched?: string[] }).whyMatched
+            : scored.complete
             ? [
                 scored.matchedSkills.length
                   ? `Matched skills: ${scored.matchedSkills.slice(0, 4).join(', ')}`
@@ -177,7 +219,9 @@ async function handleRequest(req: Request): Promise<Response> {
     let platform = platformParam(url.searchParams.get('platform'));
     const ingested: OpportunityItem[] = [];
     let profile: MatchProfile = { skills: keywords };
+    let opportunityProfile: OpportunityProfile = normalizeOpportunityProfile({ skills: keywords });
     let refillRequested = req.method === 'GET';
+    let searchFailed = false;
 
     if (req.method === 'POST') {
       const body = await readJsonBody<{
@@ -189,7 +233,7 @@ async function handleRequest(req: Request): Promise<Response> {
         q?: string;
         query?: string;
         skills?: string[];
-        profile?: MatchProfile;
+        profile?: MatchProfile & Partial<OpportunityProfile>;
         refill?: boolean;
       }>(req);
       const extra = parseKeywords(body.q || body.query || '');
@@ -202,8 +246,17 @@ async function handleRequest(req: Request): Promise<Response> {
         profession: body.profile?.profession,
         hourlyRate: body.profile?.hourlyRate,
       };
+      opportunityProfile = normalizeOpportunityProfile({
+        ...body.profile,
+        skills: profile.skills,
+        profession: profile.profession,
+        experience: profile.experience,
+      });
       ingested.push(...fromExtensionPayload(body, profile.skills.length ? profile.skills : extra));
     }
+
+    const searchTerms = profileSearchKeywords(opportunityProfile);
+    const liveKeywords = searchTerms.length ? searchTerms : (profile.skills.length ? profile.skills : keywords);
 
     let live: { items: OpportunityItem[]; sources: Record<string, { ok?: boolean; count?: number; note?: string; error?: string }> } = {
       items: [],
@@ -212,14 +265,15 @@ async function handleRequest(req: Request): Promise<Response> {
     if (refillRequested || req.method === 'GET') {
       try {
         live = await collectLiveOpportunities(
-          profile.skills.length ? profile.skills : keywords,
+          liveKeywords,
           req.method === 'POST' && refillRequested ? 'All' : platform,
         );
       } catch (err) {
+        searchFailed = true;
         console.warn('[opportunities] live collect skipped', err);
       }
     }
-    const items = dedupeOpportunities([...ingested, ...live.items]);
+    const items = dedupeNormalized(dedupeOpportunities([...ingested, ...live.items]));
     const matchesPlatform = (item: OpportunityItem) => {
       if (platform === 'All') return true;
       if (platform === 'Remote') return isIndiePlatform(item.platform);
@@ -229,25 +283,41 @@ async function handleRequest(req: Request): Promise<Response> {
       onboardingRequired?: boolean;
       matchMessage?: string;
       acceptanceScore?: number;
+      whyMatched?: string[];
+      missingRequirements?: string[];
+      fitBand?: string;
+      compensationDisplay?: string;
+      lastVerifiedAt?: string;
+      listingStatus?: string;
     }> = [];
     try {
       filtered = sortByMatchDesc(
-        items.filter(matchesPlatform).map(withValidUrl).map((item) => {
+        items.filter(matchesPlatform).map(withValidUrl).flatMap((item) => {
           try {
+            const relevance = evaluateOpportunityRelevance(opportunityProfile, item);
+            if (!relevance.eligible) return [];
             const scored = scoreOpportunity(profile, item.title, item.description, item.budget, item.skills);
-            const score = scored.complete ? scored.matchScore : 0;
-            return {
+            const compensation = parseCompensation(`${item.budget || ''} ${item.description || ''}`);
+            const score = relevance.matchScore ?? (scored.complete ? scored.matchScore : 0);
+            return [{
               ...item,
-              compatibilityScore: score,
-              matchScore: score,
-              matchPercentage: score,
+              budget: compensation.disclosed ? compensation.display : COMPENSATION_NOT_DISCLOSED,
+              compatibilityScore: score ?? 0,
+              matchScore: score ?? 0,
+              matchPercentage: score ?? 0,
               acceptanceScore: scored.complete ? scored.acceptanceScore : 0,
-              skills: scored.matchedSkills.length ? scored.matchedSkills : item.skills,
-              onboardingRequired: !scored.complete,
-              matchMessage: scored.message,
-            };
+              skills: relevance.matchedSkills.length ? relevance.matchedSkills : (scored.matchedSkills.length ? scored.matchedSkills : item.skills),
+              onboardingRequired: relevance.fitBand === 'insufficient' || !scored.complete,
+              matchMessage: relevance.fitBand === 'insufficient' ? relevance.gapExplanation : scored.message,
+              whyMatched: relevance.whyMatched,
+              missingRequirements: relevance.missingRequirements,
+              fitBand: relevance.fitBand,
+              compensationDisplay: compensation.display,
+              lastVerifiedAt: new Date().toISOString(),
+              listingStatus: listingStatusFromFeedFetch(),
+            }];
           } catch {
-            return withValidUrl(item);
+            return [withValidUrl(item)];
           }
         }),
       );
@@ -256,38 +326,75 @@ async function handleRequest(req: Request): Promise<Response> {
       filtered = items.filter(matchesPlatform).map(withValidUrl);
     }
 
+    const access = await callerEntitlement(req);
+    const rate = checkRateLimit(
+      `opportunities:${access.userId || clientAddressKey(req)}`,
+      access.entitled ? { limit: 20, windowMs: 10 * 60 * 1000 } : { limit: 8, windowMs: 10 * 60 * 1000 },
+    );
+    if (!rate.allowed) {
+      return jsonNoStore({
+        success: false,
+        generatedAt: new Date().toISOString(),
+        count: 0,
+        items: [],
+        opportunities: [],
+        sources: {},
+        persisted: 0,
+        searchOutcome: 'SEARCH_FAILED',
+        searchMessage: 'Opportunity search is temporarily limited. Please try again shortly. This is not a finding that no jobs exist.',
+      }, 429);
+    }
+
+    const visibility = applyFreeVisibility(filtered, access.entitled);
+    const visible = visibility.visible;
     let persisted = 0;
     try {
-      if (req.method === 'POST' && bearerToken(req)) {
+      if (req.method === 'POST' && bearerToken(req) && access.userId) {
         const toPersist = refillRequested
-          ? filtered
-          : filtered.filter((item) => ingested.some((row) => normalizeQueueUrl(row.url) === normalizeQueueUrl(item.url)));
+          ? visible
+          : visible.filter((item) => ingested.some((row) => normalizeQueueUrl(row.url) === normalizeQueueUrl(item.url)));
         persisted = await persistIngestedJobs(req, toPersist, profile);
       }
     } catch (err) {
       console.warn('[opportunities] persist skipped', err);
     }
 
+    const outcome = classifySearchOutcome({
+      searchFailed,
+      sources: live.sources,
+      eligibleCount: filtered.length,
+    });
+    const upgradeHint = access.userId && !access.entitled
+      ? visibilitySummary({ eligibleCount: filtered.length, visibleLimit: visibility.visibleLimit, fullAccess: false })
+      : '';
+
     return jsonNoStore({
-      success: true,
+      success: !searchFailed,
       generatedAt: new Date().toISOString(),
-      count: filtered.length,
-      items: filtered,
-      opportunities: filtered,
+      count: visible.length,
+      items: visible,
+      opportunities: visible,
       sources: live.sources,
       persisted,
-      onboardingRequired: filtered.some((item) => item.onboardingRequired),
+      onboardingRequired: visible.some((item) => item.onboardingRequired),
+      searchOutcome: outcome,
+      searchMessage: searchOutcomeMessage(outcome),
+      eligibleCount: visibility.eligibleCount,
+      visibleLimit: visibility.visibleLimit,
+      upgradeHint,
     });
   } catch (err: unknown) {
     console.warn('[opportunities] handler skipped', err);
     return jsonNoStore({
-      success: true,
+      success: false,
       generatedAt: new Date().toISOString(),
       count: 0,
       items: [],
       opportunities: [],
       sources: {},
       persisted: 0,
+      searchOutcome: 'SEARCH_FAILED',
+      searchMessage: searchOutcomeMessage('SEARCH_FAILED'),
     });
   }
 }

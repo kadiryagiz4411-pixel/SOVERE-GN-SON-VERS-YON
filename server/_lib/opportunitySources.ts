@@ -38,9 +38,9 @@ export interface SourceStatus {
   error?: string;
 }
 
-const DEFAULT_KEYWORDS = ['React', 'Next.js', 'AI', 'Full-stack', 'Python'];
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const SOURCE_FAILURES = new Map<string, { count: number; openUntil: number }>();
 
 export function parseKeywords(raw?: string): string[] {
   const extra = String(raw || '')
@@ -52,8 +52,25 @@ export function parseKeywords(raw?: string): string[] {
 }
 
 export function searchKeywords(raw?: string): string[] {
-  const parsed = parseKeywords(raw);
-  return parsed.length ? parsed : DEFAULT_KEYWORDS;
+  return parseKeywords(raw);
+}
+
+function sourceCircuitOpen(name: string): boolean {
+  const row = SOURCE_FAILURES.get(name);
+  return Boolean(row && row.openUntil > Date.now());
+}
+
+function recordSourceResult(name: string, ok: boolean): void {
+  const current = SOURCE_FAILURES.get(name) || { count: 0, openUntil: 0 };
+  if (ok) {
+    SOURCE_FAILURES.set(name, { count: 0, openUntil: 0 });
+    return;
+  }
+  const count = current.count + 1;
+  SOURCE_FAILURES.set(name, {
+    count,
+    openUntil: count >= 3 ? Date.now() + 60_000 : 0,
+  });
 }
 
 export function detectPlatform(url: string, fallback?: string): OpportunityPlatform {
@@ -239,27 +256,35 @@ function withCacheBust(url: string): string {
 }
 
 async function fetchText(url: string, timeoutMs: number, headers: Record<string, string> = {}): Promise<string> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(withCacheBust(url), {
-      method: 'GET',
-      cache: 'no-store',
-      redirect: 'follow',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent': BROWSER_UA,
-        Accept: 'application/rss+xml, application/xml, application/json, text/html;q=0.8, */*;q=0.5',
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        Pragma: 'no-cache',
-        ...headers,
-      },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.text();
-  } finally {
-    clearTimeout(timer);
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(withCacheBust(url), {
+        method: 'GET',
+        cache: 'no-store',
+        redirect: 'follow',
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent': BROWSER_UA,
+          Accept: 'application/rss+xml, application/xml, application/json, text/html;q=0.8, */*;q=0.5',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+          ...headers,
+        },
+      });
+      if (res.status === 429) throw new Error('HTTP 429');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
+    } catch (err) {
+      lastError = err;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  throw lastError instanceof Error ? lastError : new Error('Source request failed');
 }
 
 function parseRssItems(xml: string): Array<{ title: string; link: string; description: string; pubDate: string }> {
@@ -474,13 +499,33 @@ function parseHtmlJobLinks(
   return items;
 }
 
+function wwrFeedsForKeywords(keywords: string[]): string[] {
+  const hay = keywords.join(' ').toLowerCase();
+  if (/design|figma|illustrator|brand|ui\/ux|photoshop/.test(hay)) {
+    return [
+      'https://weworkremotely.com/categories/remote-design-jobs.rss',
+      'https://weworkremotely.com/remote-jobs.rss',
+    ];
+  }
+  if (/market|seo|copywrit|content writer/.test(hay)) {
+    return [
+      'https://weworkremotely.com/categories/remote-sales-and-marketing-jobs.rss',
+      'https://weworkremotely.com/remote-jobs.rss',
+    ];
+  }
+  if (/react|python|software|developer|engineer|full.?stack|typescript/.test(hay)) {
+    return [
+      'https://weworkremotely.com/categories/remote-programming-jobs.rss',
+      'https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss',
+      'https://weworkremotely.com/remote-jobs.rss',
+    ];
+  }
+  return ['https://weworkremotely.com/remote-jobs.rss'];
+}
+
 export async function fetchWeWorkRemotely(keywords: string[]): Promise<OpportunityItem[]> {
   try {
-  const feeds = [
-    'https://weworkremotely.com/categories/remote-programming-jobs.rss',
-    'https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss',
-    'https://weworkremotely.com/remote-jobs.rss',
-  ];
+  const feeds = wwrFeedsForKeywords(keywords);
   const pages = await Promise.allSettled(feeds.map((url) => fetchText(url, 5000)));
   const items: OpportunityItem[] = [];
   for (const page of pages) {
@@ -509,9 +554,9 @@ export async function fetchWeWorkRemotely(keywords: string[]): Promise<Opportuni
 
 export async function fetchRemoteCo(keywords: string[]): Promise<OpportunityItem[]> {
   try {
-  const query = encodeURIComponent(keywords[0] || 'developer');
+  if (!keywords[0]) return [];
+  const query = encodeURIComponent(keywords[0]);
   const urls = [
-    'https://remote.co/remote-jobs/developer/',
     `https://remote.co/remote-jobs/search/?search_keywords=${query}`,
     `https://remotive.com/api/remote-jobs?search=${query}&limit=20`,
     'https://remoteok.com/api',
@@ -616,10 +661,10 @@ export async function fetchIndieHackers(keywords: string[]): Promise<Opportunity
 
 export async function fetchFiverr(keywords: string[]): Promise<OpportunityItem[]> {
   try {
-    const query = encodeURIComponent(keywords[0] || 'react');
+    if (!keywords[0]) return [];
+    const query = encodeURIComponent(keywords[0]);
     const urls = [
       `https://www.fiverr.com/search/gigs?query=${query}&source=drop_down_filters`,
-      'https://www.fiverr.com/categories/programming-tech',
     ];
     const pages = await Promise.allSettled(urls.map((url) => fetchText(url, 5000)));
     const items: OpportunityItem[] = [];
@@ -717,22 +762,35 @@ export async function collectLiveOpportunities(
   const tasks: Array<Promise<void>> = [];
   const bucket: OpportunityItem[] = [];
   const query = keywords.length ? keywords : searchKeywords('');
+  if (!query.length) {
+    const note = 'Add a role or skills before searching opportunity sources.';
+    return {
+      items: [],
+      sources: Object.fromEntries(Object.keys(sources).map((name) => [name, { ok: true, count: 0, note }])),
+    };
+  }
 
   const runSource = (
     name: string,
     task: () => Promise<OpportunityItem[]>,
     onFail: (err: unknown) => void,
   ) => {
+    if (sourceCircuitOpen(name)) {
+      sources[name] = { ok: false, count: 0, error: `${name} is temporarily paused after repeated failures` };
+      return;
+    }
     tasks.push(
       Promise.resolve()
         .then(task)
         .then((rows) => {
           const list = Array.isArray(rows) ? rows : [];
+          recordSourceResult(name, true);
           sources[name] = { ok: true, count: list.length, ...(sources[name]?.note ? { note: sources[name].note } : {}) };
           bucket.push(...list);
         })
         .catch((err: unknown) => {
           console.warn(`[opportunities] ${name} skipped`, err);
+          recordSourceResult(name, false);
           onFail(err);
         }),
     );

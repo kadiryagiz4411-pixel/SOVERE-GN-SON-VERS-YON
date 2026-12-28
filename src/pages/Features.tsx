@@ -1,9 +1,12 @@
+import { Link } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { FeaturesSection } from '@/components/landing/FeaturesSection';
 import { SEOHead } from '@/components/seo/SEOHead';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Zap, LineChart, Clock, Users } from 'lucide-react';
+import { PRICING_TIERS, formatMoney, pricingDisplayName } from '@/config/pricing';
+import { MAX_BULK_UPLOAD_FILES } from '@/config/b2bLimits';
 
 const Features = () => {
   const { t } = useLanguage();
@@ -64,7 +67,7 @@ const Features = () => {
                 {t.features.additional?.title || 'And Much More'}
               </h2>
               <p className="text-lg text-muted-foreground">
-                {t.features.additional?.subtitle || 'Everything you need to streamline your freelance business'}
+                {t.features.additional?.subtitle || 'Prepare, review, and track applications from one workspace. Sovereign does not submit applications for you.'}
               </p>
             </div>
 
@@ -86,6 +89,31 @@ const Features = () => {
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+
+        <section className="py-16 bg-background" aria-labelledby="features-plans">
+          <div className="container mx-auto px-4">
+            <h2 id="features-plans" className="text-3xl font-bold text-foreground mb-4">Plans and prices</h2>
+            <p className="text-sm text-muted-foreground mb-6">
+              Plan names and prices come from the same pricing configuration as the pricing page. The Enterprise / Agency upload figure is a queue limit of {MAX_BULK_UPLOAD_FILES.toLocaleString('en-US')} files, not a verified full-batch processing result.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {PRICING_TIERS.map((tier) => (
+                <div key={tier.id} className="rounded-2xl border border-border bg-card p-5">
+                  <h3 className="text-lg font-semibold text-foreground">{pricingDisplayName(tier)}</h3>
+                  <p className="text-sm text-muted-foreground mt-1">{tier.description}</p>
+                  <p className="text-sm text-foreground mt-3">
+                    {tier.isOneTime
+                      ? `${formatMoney(Number(tier.priceMonthly))} one-time`
+                      : `${formatMoney(Number(tier.priceMonthly))} / month`}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground mt-6">
+              Refunds follow the <Link to="/refund" className="underline">Refund Policy</Link>, including mandatory consumer rights where they apply. Sovereign does not offer a voluntary worldwide money-back guarantee.
+            </p>
           </div>
         </section>
       </main>

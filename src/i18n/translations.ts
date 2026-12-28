@@ -64,9 +64,9 @@ export const translations = {
       },
       additional: {
         title: 'And more',
-        subtitle: 'Send, track, and close from one place.',
+        subtitle: 'Prepare, review, and track applications from one workspace. Sovereign does not submit applications for you.',
         instant: {
-          title: 'Instant Generation',
+          title: 'Proposal drafts',
           description: 'Generate a proposal draft that you review before sending. Timing depends on the service.',
         },
         insights: {
@@ -472,9 +472,9 @@ export const translations = {
       },
       additional: {
         title: 'Ve Daha Fazlası',
-        subtitle: 'Serbest çalışma işinizi hızlandırmak için gereken her şey',
+        subtitle: 'Başvuruları tek yerden hazırlayın, inceleyin ve takip edin. Sovereign sizin yerinize başvuru göndermez.',
         instant: {
-          title: 'Anında Üretim',
+          title: 'Teklif taslakları',
           description: 'Göndermeden önce inceleyeceğiniz bir teklif taslağı oluşturun. Süre hizmete bağlıdır.',
         },
         insights: {
@@ -869,9 +869,9 @@ export const translations = {
       },
       additional: {
         title: 'Und vieles mehr',
-        subtitle: 'Alles, was Sie brauchen, um Ihr Freelance-Geschäft zu vereinfachen',
+        subtitle: 'Bewerbungen an einem Ort vorbereiten, prüfen und verfolgen. Sovereign sendet keine Bewerbung für Sie.',
         instant: {
-          title: 'Sofortige Erstellung',
+          title: 'Angebotsentwürfe',
           description: 'Erstellen Sie einen Angebotsentwurf, den Sie vor dem Senden prüfen. Die Dauer hängt vom Dienst ab.',
         },
         insights: {
@@ -1266,9 +1266,9 @@ export const translations = {
       },
       additional: {
         title: 'Et bien plus',
-        subtitle: 'Tout ce qu\'il faut pour simplifier votre activité freelance',
+        subtitle: 'Préparez, relisez et suivez vos candidatures au même endroit. Sovereign n\'envoie pas de candidature à votre place.',
         instant: {
-          title: 'Génération instantanée',
+          title: 'Brouillons de proposition',
           description: 'Générez un brouillon de proposition que vous relisez avant l\'envoi. Le délai dépend du service.',
         },
         insights: {

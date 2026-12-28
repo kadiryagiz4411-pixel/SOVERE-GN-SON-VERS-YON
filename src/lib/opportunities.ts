@@ -32,6 +32,12 @@ export interface OpportunityItem {
   matchScore?: number;
   matchPercentage?: number;
   clientCountry?: string;
+  whyMatched?: string[];
+  missingRequirements?: string[];
+  fitBand?: string;
+  compensationDisplay?: string;
+  lastVerifiedAt?: string;
+  listingStatus?: string;
 }
 
 export interface OpportunityScanResponse {
@@ -42,6 +48,11 @@ export interface OpportunityScanResponse {
   sources?: Record<string, { ok?: boolean; count?: number; note?: string; error?: string }>;
   persisted?: number;
   error?: string;
+  searchOutcome?: string;
+  searchMessage?: string;
+  eligibleCount?: number;
+  visibleLimit?: number;
+  upgradeHint?: string;
 }
 
 export const OPPORTUNITY_PLATFORMS: Array<OpportunityFilter> = [
@@ -174,6 +185,8 @@ export async function fetchLiveOpportunities(opts: {
         sources: data.sources || {},
         persisted: 0,
         error: data.error,
+        searchOutcome: data.searchOutcome || 'SEARCH_FAILED',
+        searchMessage: data.searchMessage || "We couldn't complete your opportunity search. Please try again.",
       };
     }
     const rawItems = Array.isArray(data.items) && data.items.length
@@ -191,6 +204,11 @@ export async function fetchLiveOpportunities(opts: {
       sources: data.sources || {},
       persisted: Number(data.persisted || 0),
       error: data.error,
+      searchOutcome: data.searchOutcome,
+      searchMessage: data.searchMessage,
+      eligibleCount: data.eligibleCount,
+      visibleLimit: data.visibleLimit,
+      upgradeHint: data.upgradeHint,
     };
   } catch (err) {
     console.warn('[opportunities] scan failed', err);

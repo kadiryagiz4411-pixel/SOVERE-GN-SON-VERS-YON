@@ -132,16 +132,21 @@ export const INTERVIEW_AI_UNAVAILABLE_NOTICE =
 export const APPLY_QUEUE_PAID_SCAN_UNAVAILABLE_MESSAGE =
   'Credit-based scans are temporarily unavailable while they move to our secure server-side credit system.';
 
+export const APPLY_QUEUE_SIGN_IN_MESSAGE = 'Please sign in to search for opportunities.';
+
 /**
- * Apply-queue scan access. The scan itself is a live listing lookup; the only
- * paid variant charged 30 credits from the browser (client balance check plus a
- * best-effort client RPC), which cannot be trusted. Entitled accounts keep
- * scanning; everyone else fails closed instead of running a scan whose charge
- * the client cannot guarantee.
+ * Apply-queue discovery. Opportunity search uses 0 credits. Signed-in accounts
+ * may run a live lookup; unpaid accounts receive a limited visibility slice.
+ * The old browser credit charge remains disabled: the client never deducts credits.
  */
-export function decideApplyQueueScan(input: { entitled: boolean }): { allowed: boolean; message: string | null } {
-  if (input.entitled) return { allowed: true, message: null };
-  return { allowed: false, message: APPLY_QUEUE_PAID_SCAN_UNAVAILABLE_MESSAGE };
+export function decideApplyQueueScan(input: { entitled: boolean; signedIn?: boolean }): {
+  allowed: boolean;
+  message: string | null;
+  discoveryOnly: boolean;
+} {
+  if (input.entitled) return { allowed: true, message: null, discoveryOnly: false };
+  if (input.signedIn) return { allowed: true, message: null, discoveryOnly: true };
+  return { allowed: false, message: APPLY_QUEUE_SIGN_IN_MESSAGE, discoveryOnly: false };
 }
 
 /** Organization invitations are not sent by email: no delivery service is connected. */

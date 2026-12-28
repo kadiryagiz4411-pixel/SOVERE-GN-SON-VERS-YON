@@ -35,6 +35,8 @@ import { fetchProfileByAuthId } from "@/lib/profileQuery";
 import { useSession } from "@/contexts/SessionContext";
 import { OrganizationConnect } from "@/components/b2b/OrganizationConnect";
 import { SharedBatchResults } from "@/components/b2b/SharedBatchResults";
+import { computeBatchInsights } from "@/lib/b2b/batchInsights";
+import { trackEvent } from "@/lib/analytics";
 
 interface OrgInfo {
   id: string;
@@ -556,6 +558,13 @@ export default function B2BDashboard() {
 
 function BatchOverviewPanel({ records, jobTitle }: { records: DocumentRecord[]; jobTitle?: string }) {
   const completed = records.filter(c => c.processing_status === "completed");
+  const insights = computeBatchInsights(records.map((record) => ({
+    processingStatus: record.processing_status,
+    report: getDocumentReport(record),
+  })));
+  useEffect(() => {
+    if (insights.processed > 0) trackEvent("b2b_batch_report_viewed", { processed: insights.processed });
+  }, [insights.processed]);
   if (records.length === 0) {
     return (
       <EmptyState
@@ -589,6 +598,57 @@ function BatchOverviewPanel({ records, jobTitle }: { records: DocumentRecord[]; 
           </div>
         ))}
       </div>
+
+      {insights.processed > 0 && (
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 space-y-2">
+          <h4 className="text-sm font-medium text-slate-300">Batch document insights</h4>
+          <p className="text-xs text-slate-400">{insights.summary}</p>
+          <p className="text-xs text-slate-500">Coverage: {insights.coverage}. Failed documents are excluded from skill and requirement counts.</p>
+          {insights.missingRequirements.length > 0 && (
+            <p className="text-xs text-slate-500">
+              Most frequently not found in submitted documents: {insights.missingRequirements.map((item) => `${item.name} (${item.count} of ${insights.processed})`).join(", ")}.
+              “Not found” means the document did not establish the item.
+            </p>
+          )}
+          <p className="text-xs text-slate-500">
+            {insights.manualReview} of {insights.processed} successfully processed document{insights.processed === 1 ? "" : "s"} need a human look because some requirements were partial, missing, or unclear. This is not a ranking.
+          </p>
+        </div>
+      )}
+      {insights.processed > 0 && (
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4 space-y-3" data-testid="evidence-matrix">
+          <h4 className="text-sm font-medium text-slate-300">Requirement evidence matrix</h4>
+          <p className="text-xs text-slate-500">Each row is a document. Status describes the submitted document, not the person. Documents stay in upload order.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-300">
+              <thead>
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Document</th>
+                  <th className="py-1 pr-3 font-medium">Requirement</th>
+                  <th className="py-1 pr-3 font-medium">Status</th>
+                  <th className="py-1 font-medium">Excerpt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.filter((record) => record.processing_status === "completed").flatMap((record) => {
+                  const report = getDocumentReport(record);
+                  if (!report) return [];
+                  return report.requirements.map((item) => (
+                    <tr key={`${record.id}-${item.requirement}`} className="border-t border-slate-700/70 align-top">
+                      <td className="py-2 pr-3">{report.documentLabel}</td>
+                      <td className="py-2 pr-3">{item.requirement}</td>
+                      <td className="py-2 pr-3">
+                        {item.status === "evidence_found" ? "Supported" : item.status === "partial_evidence" ? "Partially supported" : "Not found in the submitted document"}
+                      </td>
+                      <td className="py-2">{item.evidence[0]?.excerpt || item.note || "No excerpt available."}</td>
+                    </tr>
+                  ));
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
         <h4 className="text-sm font-medium text-slate-300 mb-2">About these reports</h4>

@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { AvatarUpload } from '@/components/profile/AvatarUpload';
 import { UserStatsCard } from '@/components/profile/UserStatsCard';
 import { PortfolioManager, type PortfolioProject } from '@/components/dashboard/PortfolioManager';
+import { VOICE_MODE_LABELS, defaultVoiceProfile, deriveVoiceDimensions, type VoiceMode, type VoiceProfile } from '@/lib/writingIntelligence';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { resolveDisplayTier } from '@/lib/displayTier';
@@ -68,6 +69,26 @@ const ProfileSettings = () => {
   const subscription = useSubscription();
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [voiceProfile, setVoiceProfile] = useState<VoiceProfile>(() => {
+    try {
+      const raw = localStorage.getItem('sovereign_voice_profile');
+      if (raw) return JSON.parse(raw) as VoiceProfile;
+      const mode = (localStorage.getItem('sovereign_voice_mode') || 'professional_concise') as VoiceMode;
+      return defaultVoiceProfile(mode);
+    } catch {
+      return defaultVoiceProfile();
+    }
+  });
+
+  const saveVoiceProfile = (next: VoiceProfile) => {
+    setVoiceProfile(next);
+    try {
+      localStorage.setItem('sovereign_voice_profile', JSON.stringify(next));
+      localStorage.setItem('sovereign_voice_mode', next.enabled ? next.mode : 'professional_concise');
+      if (!next.enabled) localStorage.setItem('sovereign_voice_disabled', '1');
+      else localStorage.removeItem('sovereign_voice_disabled');
+    } catch { /* storage unavailable */ }
+  };
 
   const handleSaveByok = () => {
     const trimmed = byokKey.trim();
@@ -557,6 +578,65 @@ const ProfileSettings = () => {
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Your Voice, Your Experience</Label>
+              <p className="text-xs text-muted-foreground">
+                This writing preference changes tone only. It never overrides facts from your CV or profile. You do not need to upload private writing samples.
+              </p>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={voiceProfile.enabled}
+                  onChange={(event) => saveVoiceProfile({ ...voiceProfile, enabled: event.target.checked })}
+                />
+                Use my writing profile
+              </label>
+              <select
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                value={voiceProfile.mode}
+                disabled={!voiceProfile.enabled}
+                onChange={(event) => {
+                  const mode = event.target.value as VoiceMode;
+                  saveVoiceProfile({
+                    ...voiceProfile,
+                    mode,
+                    dimensions: deriveVoiceDimensions(voiceProfile.sampleText, mode),
+                  });
+                }}
+              >
+                {(Object.keys(VOICE_MODE_LABELS) as VoiceMode[]).map((mode) => (
+                  <option key={mode} value={mode}>{VOICE_MODE_LABELS[mode]}</option>
+                ))}
+              </select>
+              <Textarea
+                value={voiceProfile.sampleText}
+                disabled={!voiceProfile.enabled}
+                onChange={(event) => {
+                  const sampleText = event.target.value;
+                  saveVoiceProfile({
+                    ...voiceProfile,
+                    sampleText,
+                    dimensions: deriveVoiceDimensions(sampleText, voiceProfile.mode),
+                  });
+                }}
+                placeholder="Optional: paste a short writing sample you approve. This stays in this browser unless you later save it to your account."
+                className="min-h-[80px] text-sm"
+              />
+              <dl className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                {Object.entries(voiceProfile.dimensions).map(([key, value]) => (
+                  <div key={key}><dt className="capitalize">{key}</dt><dd className="text-foreground">{String(value)}</dd></div>
+                ))}
+              </dl>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => saveVoiceProfile(defaultVoiceProfile())}
+              >
+                Reset writing profile
+              </Button>
             </div>
 
             {/* Submit */}

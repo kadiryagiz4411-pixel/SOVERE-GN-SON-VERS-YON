@@ -24,6 +24,7 @@ import { useHardLoadingTimeout } from "@/hooks/useHardLoadingTimeout";
 import { PauseAccountModal } from "@/components/subscription/PauseAccountModal";
 import { SubscriptionPausedBanner } from "@/components/subscription/SubscriptionPausedBanner";
 import { InvoiceRequestModal } from "@/components/InvoiceRequestModal";
+import { trackEvent } from "@/lib/analytics";
 
 interface UserBilling {
   planType: string;
@@ -246,6 +247,10 @@ export default function Billing() {
                   type="button"
                   onClick={async () => {
                     try {
+                      const reason = window.prompt("Optional: why are you opening cancellation or billing changes? This does not block cancellation.");
+                      if (reason && reason.trim()) {
+                        trackEvent("subscription_cancel_feedback", { reason: reason.trim().slice(0, 80) });
+                      }
                       await subscription.openPortal();
                     } catch {
                       toast.error("Could not open customer portal");

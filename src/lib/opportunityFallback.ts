@@ -1,5 +1,6 @@
 import { resolveOpportunityHref, type OpportunityItem } from '@/lib/opportunities';
 import { scoreOpportunity, type MatchProfile } from '@/lib/matchScore';
+import { COMPENSATION_NOT_DISCLOSED, evaluateOpportunityRelevance, parseCompensation } from '@/lib/opportunityIntel';
 
 export interface QueueOpportunityRow {
   job_title: string;
@@ -29,18 +30,26 @@ export function opportunityToQueueRow(
   profile?: MatchProfile,
 ): QueueOpportunityRow {
   const match = scoreOpportunity(profile, item.title, item.description, item.budget, item.skills);
-  const score = match.complete ? match.matchScore : 0;
+  const relevance = evaluateOpportunityRelevance({
+    skills: profile?.skills,
+    primaryRole: profile?.profession,
+    experienceText: profile?.experience,
+  }, item);
+  const compensation = parseCompensation(`${item.budget || ''} ${item.compensationDisplay || ''} ${item.description || ''}`);
+  const score = relevance.matchScore ?? (match.complete ? match.matchScore : 0);
   const acceptance = match.complete ? match.acceptanceScore : 0;
   return {
     job_title: item.title,
     company: item.clientCountry ? `${item.platform} · ${item.clientCountry}` : item.platform,
     platform: item.platform,
-    budget: item.budget || '',
+    budget: compensation.disclosed ? compensation.display : COMPENSATION_NOT_DISCLOSED,
     job_url: resolveOpportunityHref(item.platform, item.url, item.title),
     job_description: item.description,
     match_score: score,
     acceptance_probability: acceptance,
-    match_reasoning: match.complete
+    match_reasoning: (item.whyMatched && item.whyMatched.length ? item.whyMatched : relevance.whyMatched).length
+      ? (item.whyMatched && item.whyMatched.length ? item.whyMatched : relevance.whyMatched)
+      : match.complete
       ? [
           match.matchedSkills.length
             ? `Matched skills: ${match.matchedSkills.slice(0, 4).join(', ')}`
@@ -48,7 +57,7 @@ export function opportunityToQueueRow(
           match.missingSkills.length
             ? `Job also asks for: ${match.missingSkills.slice(0, 4).join(', ')}`
             : 'Required skills largely overlap your profile',
-          item.budget ? `Budget ${item.budget}` : 'Open the listing to confirm budget',
+          compensation.disclosed ? compensation.display : COMPENSATION_NOT_DISCLOSED,
         ]
       : [match.message || 'Complete onboarding to calculate match scores'],
     rejection_reason: null,
