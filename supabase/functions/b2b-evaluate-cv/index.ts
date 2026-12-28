@@ -43,7 +43,7 @@ const MAX_EVALUATIONS_PER_MINUTE = 30;
 // MAX_BULK_UPLOAD_FILES): an organization may not have more documents than this waiting or in flight at once.
 // Counted from the organization's own rows, so a client that skips the interface check is still refused here.
 const MAX_QUEUED_DOCUMENTS = 2000;
-const MAX_CV_CHARS = 20000;
+const MAX_CV_CHARS = 12000;
 const MAX_JD_CHARS = 8000;
 
 function bad(status: number, error: string, message: string): Response {
@@ -83,9 +83,9 @@ Deno.serve(async (req: Request) => {
     if (!body || typeof body !== "object") return bad(400, "invalid_body", "Invalid request body.");
     const evaluationId = typeof body.evaluation_id === "string" ? body.evaluation_id : "";
     const cvText = clampText(body.cv_text, MAX_CV_CHARS);
-    const jobDescription = clampText(body.job_description, MAX_JD_CHARS);
-    const jobTitle = clampText(body.job_title, 200);
-    const requirements = parseRequirements([
+    let jobDescription = clampText(body.job_description, MAX_JD_CHARS);
+    let jobTitle = clampText(body.job_title, 200);
+    let requirements = parseRequirements([
       ...(Array.isArray(body.required_skills) ? body.required_skills : []),
       ...(Array.isArray(body.requirements) ? body.requirements : []),
     ].filter((s): s is string => typeof s === "string").slice(0, 60).map((s) => s.slice(0, 200)));
@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
       .eq("organization_id", caller.orgId)
       .in("processing_status", ["pending", "processing"]);
     if (queueError) return bad(503, "queue_check_unavailable", "Please try again shortly.");
-    if ((queued ?? 0) > MAX_QUEUED_DOCUMENTS) {
+    if ((queued ?? 0) >= MAX_QUEUED_DOCUMENTS) {
       return bad(429, "queue_limit_exceeded", `At most ${MAX_QUEUED_DOCUMENTS} documents can be queued for analysis at once. Wait for the queue to finish and upload the rest.`);
     }
 
@@ -129,13 +129,33 @@ Deno.serve(async (req: Request) => {
       .eq("id", evaluationId)
       .eq("organization_id", caller.orgId)
       .in("processing_status", ["pending", "failed"])
-      .select("id, candidate_name");
+      .select("id, candidate_name, job_posting_id");
     if (claimError) return bad(503, "claim_failed", "The analysis could not be started. Please try again.");
     if (!claimed || claimed.length !== 1) {
       return bad(409, "evaluation_unavailable", "This document does not exist, is not yours, or was already processed.");
     }
     claimedId = claimed[0].id as string;
     const documentLabel = typeof claimed[0].candidate_name === "string" ? claimed[0].candidate_name : "";
+    const jobPostingId = typeof claimed[0].job_posting_id === "string" ? claimed[0].job_posting_id : "";
+    if (jobPostingId) {
+      const { data: storedJob } = await supabase
+        .from("job_postings")
+        .select("title, description, required_skills, nice_to_have_skills")
+        .eq("id", jobPostingId)
+        .eq("organization_id", caller.orgId)
+        .maybeSingle();
+      if (!storedJob) {
+        await releaseClaim(supabase, claimedId, "Stored job posting is unavailable");
+        return bad(409, "job_unavailable", "The saved job posting for this document could not be loaded.");
+      }
+      jobTitle = clampText(storedJob.title, 200);
+      jobDescription = clampText(storedJob.description, MAX_JD_CHARS);
+      const storedRequirements = [
+        ...(Array.isArray(storedJob.required_skills) ? storedJob.required_skills : []),
+        ...(Array.isArray(storedJob.nice_to_have_skills) ? storedJob.nice_to_have_skills : []),
+      ].filter((item): item is string => typeof item === "string");
+      if (storedRequirements.length) requirements = parseRequirements(storedRequirements.slice(0, 60).map((item) => item.slice(0, 200)));
+    }
 
     const openaiKey = getOpenAIApiKey();
     if (!openaiKey) {

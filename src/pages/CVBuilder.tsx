@@ -12,6 +12,7 @@ import { STARTUP_TIMEOUT_MS } from '@/lib/withTimeout';
 import { useSession } from '@/contexts/SessionContext';
 import { OWNER_EMAIL } from '@/lib/superadmin';
 import { invokeCvFunction } from '@/lib/edgeFunctions';
+import { readDeviceVoiceProfile } from '@/lib/writingProfileStore';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { isPaidPlan, isElitePlan } from '@/lib/plans';
 import { monthlyPriceLabel } from '@/config/money';
@@ -341,6 +342,10 @@ const CVBuilder = () => {
         outputLanguage,
         existingCvText,
         formData: activeTab === 'form' ? formData : undefined,
+        tone: (() => {
+          const voice = readDeviceVoiceProfile(session?.user?.id);
+          return voice.enabled ? voice.mode : undefined;
+        })(),
       });
 
       if (error || !result) {

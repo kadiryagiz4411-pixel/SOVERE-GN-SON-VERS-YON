@@ -44,6 +44,7 @@ import { exportProposalAsDOCX, exportProposalAsPDF } from '@/lib/cvExport';
 import { ProposalDocumentView } from '@/components/documents/DocumentViews';
 import { recordProductActionAndTrackRepeat, trackEvent } from '@/lib/analytics';
 import { guestCanAct, openGuestGate, recordGuestAction, stashGuestDraft } from '@/lib/guestMode';
+import { readDeviceVoiceProfile } from '@/lib/writingProfileStore';
 
 export interface JobUrlProposalWorkflowProps {
   userId?: string | null;
@@ -236,6 +237,10 @@ export function JobUrlProposalWorkflow({
           platformType: resolvedPlatform,
           outputLanguage: outputLanguage || language,
           culturalTone,
+          tone: (() => {
+            const voice = readDeviceVoiceProfile(userId);
+            return voice.enabled ? voice.mode : undefined;
+          })(),
           customProfession: profilePayload.profession || undefined,
           userProfile: {
             skills: profilePayload.skills || [],

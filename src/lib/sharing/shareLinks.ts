@@ -112,8 +112,9 @@ export async function createShareLink(opts: {
 
 /** Closes a link. Only the link's owner can (row level security); the link stops opening at once. */
 export async function revokeShareLink(shareId: string): Promise<void> {
-  const { error } = await db.from('share_links').update({ is_active: false }).eq('id', shareId);
+  const { data, error } = await db.from('share_links').update({ is_active: false }).eq('id', shareId).select('id');
   if (error) throw new Error(error.message || 'Could not close the link');
+  if (!data?.length) throw new Error('Could not close the link');
 }
 
 export function shareUrl(code: string): string {

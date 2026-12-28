@@ -9,6 +9,7 @@ import { jsPDF } from "jspdf";
 import type { DocumentRecord } from "@/services/b2bEvaluationEngine";
 import { getDocumentReport } from "@/services/b2bEvaluationEngine";
 import { REPORT_NOTICE, reportToRows } from "@/lib/b2b/evidenceReport";
+import { csvCell } from "@/lib/spreadsheetSafe";
 
 export const EXPORT_HEADERS = ["Document", "Section", "Item", "Finding", "Excerpt from document"] as const;
 
@@ -30,11 +31,7 @@ export function buildReportExportRows(records: DocumentRecord[]): ExportRow[] {
 
 function escapeCsv(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
+  return csvCell(value);
 }
 
 export function buildReportCsv(records: DocumentRecord[], jobTitle: string, orgName: string): string {

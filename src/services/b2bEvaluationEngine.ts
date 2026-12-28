@@ -111,7 +111,7 @@ export class ConcurrencyQueue {
 
 export async function extractTextFromFile(file: File): Promise<string> {
   const text = await readDocumentText(file);
-  return text.slice(0, 8000);
+  return text.slice(0, 12000);
 }
 
 // ─── Upload single CV to storage ─────────────────────────────────────────────
@@ -247,7 +247,12 @@ export async function createEvaluationRecord(params: {
       job_posting_id: params.jobPostingId,
       organization_id: params.organizationId,
       cv_storage_path: params.cvStoragePath,
-      candidate_name: params.fileName.replace(/\.[^.]+$/, "").replace(/[_-]/g, " "),
+      candidate_name: params.fileName
+        .replace(/\.[^.]+$/, "")
+        .replace(/[_-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 140) || "Document",
       processing_status: "pending",
     })
     .select("id")
@@ -400,20 +405,37 @@ export async function processBulkCVs(options: BulkProcessOptions): Promise<void>
         return;
       }
       try {
+        const documentLabel = file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[_-]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 140) || "Document";
+        const existing = await findExistingEvaluationRecord({
+          organizationId: orgId,
+          jobPostingId: jobPosting.id,
+          documentLabel,
+        });
+        if (existing?.processing_status === "completed") {
+          onItemUpdate(index, { status: "done", progress: 100, evaluationId: existing.id, candidateName: documentLabel });
+          return;
+        }
+
         // 1. Upload
         onItemUpdate(index, { status: "uploading", progress: 5 });
-        const storagePath = await uploadCV(file, orgId, jobPosting.id, (pct) => {
+        const storagePath = existing?.cv_storage_path || await uploadCV(file, orgId, jobPosting.id, (pct) => {
           onItemUpdate(index, { progress: Math.round(pct * 0.4) });
         });
 
         // 2. Create DB record
         onItemUpdate(index, { progress: 45 });
-        const evalId = await createEvaluationRecord({
+        const evalId = existing?.id || await createEvaluationRecord({
           jobPostingId: jobPosting.id,
           organizationId: orgId,
           cvStoragePath: storagePath,
           fileName: file.name,
         });
+        if (existing?.id) await resetEvaluationRecordForRetry(existing.id, orgId);
 
         // 3. Extract text
         onItemUpdate(index, { status: "evaluating", progress: 55, evaluationId: evalId });

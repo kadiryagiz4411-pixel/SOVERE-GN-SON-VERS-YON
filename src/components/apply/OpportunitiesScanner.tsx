@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Loader2, Sparkles, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { OPPORTUNITY_PLATFORMS, resolveOpportunityHref, type OpportunityFilter, type OpportunityPlatform } from '@/lib/opportunities';
+import { trackEventOncePerSession } from '@/lib/analytics';
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -51,26 +52,39 @@ export function OpportunityJobLink({
   url,
   platform,
   title,
+  opportunityId,
   label = 'View / Apply on Platform ↗',
   className,
 }: {
   url?: string | null;
   platform?: string;
   title?: string;
+  opportunityId?: string;
   label?: string;
   className?: string;
 }) {
   const href = resolveOpportunityHref(platform || 'Upwork', url, title);
+  const canOpen = Boolean(href && href !== '#' && /^https?:\/\//i.test(href));
   return (
     <a
-      href={href}
+      href={canOpen ? href : undefined}
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
         'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-[0_0_0_1px_rgba(16,185,129,0.35)]',
         className,
       )}
-      onClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!canOpen) {
+          event.preventDefault();
+          return;
+        }
+        const id = String(opportunityId || '').trim();
+        if (id) {
+          trackEventOncePerSession('opportunity_viewed', id, { opportunity_id: id, platform: platform || 'unknown' });
+        }
+      }}
     >
       <ExternalLink className="w-3.5 h-3.5" />
       {label}

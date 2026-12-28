@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import { BULK_INVITE_UNAVAILABLE_MESSAGE } from '@/lib/paidOperations';
 import { asIcon } from '@/lib/safeIcon';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface OrgMember {
@@ -52,7 +53,7 @@ interface OrgInfo {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function downloadCSV(filename: string, rows: string[][]) {
-  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const csv = rows.map(r => r.map(c => csvQuotedCell(c)).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

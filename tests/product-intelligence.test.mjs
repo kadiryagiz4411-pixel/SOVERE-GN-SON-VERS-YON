@@ -239,8 +239,12 @@ test('feedback codes produce a real revision without inventing facts', () => {
   const missing = writing.applyFeedbackRevision({
     text: 'I designed brand systems in Figma.',
     code: 'missing_detail',
+    jobText: 'Need a Figma designer with a portfolio.',
+    evidence: writing.buildEvidenceContext({ cvText: 'Designed brand systems in Figma.', skills: ['Figma'] }),
   });
-  assert.equal(missing, 'I designed brand systems in Figma.');
+  assert.notEqual(missing, 'I designed brand systems in Figma.');
+  assert.match(missing, /Figma/);
+  assert.doesNotMatch(missing, /48%|Acme|\$10,000/);
 });
 
 test('application readiness stays separate from fit score', () => {

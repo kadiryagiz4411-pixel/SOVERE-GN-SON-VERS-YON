@@ -395,6 +395,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (event === 'SIGNED_OUT') {
           // A personal OpenAI key must not outlive the session on a shared browser.
           try { localStorage.removeItem('sovereign_byok_key'); } catch { /* storage unavailable */ }
+          try { localStorage.removeItem('sovereign_voice_mode'); } catch { /* storage unavailable */ }
         }
         setCreditsBalance(0);
         setRemainingCredits(0);

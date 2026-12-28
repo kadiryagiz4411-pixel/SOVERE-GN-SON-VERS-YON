@@ -1235,6 +1235,17 @@ export async function ingestJobUrl(rawUrl: string, deps: IngestJobUrlDeps = {}):
         },
       });
 
+      const rebound = await resolveAndVerifyPublicHost(currentHost, lookupFn);
+      if (rebound.ok === false) {
+        return {
+          ok: false,
+          code: rebound.code,
+          message: rebound.message,
+          fallbackRequired: rebound.code === 'dns_failed',
+          sourceUrl,
+        };
+      }
+
       if (response.status >= 300 && response.status < 400) {
         const locationHeader = response.headers.get('location');
         if (!locationHeader) {

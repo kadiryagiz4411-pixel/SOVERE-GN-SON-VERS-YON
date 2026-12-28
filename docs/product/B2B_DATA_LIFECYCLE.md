@@ -23,8 +23,15 @@ This is a technical map of the current Agency workflow. It is not a DPA and not 
 ## What is not implemented
 
 - Automatic expiry of uploaded documents.
-- Default redaction of contact details before OpenAI.
+- Default redaction of contact details before OpenAI. A local helper can redact emails and phone numbers with placeholders, but it is disabled because Privacy Policy currently states that those details are sent as-is, and name redaction cannot be guaranteed without damaging evidence.
 - A signed DPA.
 - Configurable retention schedules.
+- Search-vector cleanup beyond deleting the `candidate_evaluations` row, which also holds `cv_text_extracted` and `embedding`. If row deletion fails after the file is removed, those extracted fields remain until the deletion is retried.
+
+## Authorization notes
+
+- Document SELECT/INSERT/UPDATE currently key off `profiles.org_id`.
+- Document DELETE keys off `organization_members` role `owner` or `hr_manager`.
+- A membership mismatch between those two sources is a remaining owner review item. It was not changed in Production.
 
 Do not change Privacy Policy wording to claim these controls until they exist and legal review is complete.

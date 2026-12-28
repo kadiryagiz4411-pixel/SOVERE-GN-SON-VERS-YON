@@ -11,6 +11,7 @@ import { logComplianceEvent, downloadComplianceExport, fetchComplianceLogs } fro
 import { toast } from 'sonner';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { readDocumentText } from '@/lib/documentText';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 import EvidenceReportView from '@/components/b2b/EvidenceReportView';
 import {
   buildTextMatchReport, parseRequirements, reportToRows, type EvidenceReport,
@@ -94,7 +95,7 @@ export default function BatchUpload() {
       setExportLock(true);
       return;
     }
-    const body = exportRows().map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const body = exportRows().map((r) => r.map((c) => csvQuotedCell(c)).join(',')).join('\n');
     const blob = new Blob([`${headers.join(',')}\n${body}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

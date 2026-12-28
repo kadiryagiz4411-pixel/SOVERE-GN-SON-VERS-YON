@@ -41,6 +41,7 @@ import {
   type SavedCvRecord,
 } from '@/lib/savedCvStore';
 import { PaidOperationError, runPaidCv } from '@/lib/paidOperations';
+import { readDeviceVoiceProfile } from '@/lib/writingProfileStore';
 import { newRequestId } from '@/lib/liveGenerate';
 import { authorizePremiumDownload } from '@/lib/downloads';
 import { exportCVAsDOCX, exportCVAsPDF } from '@/lib/cvExport';
@@ -125,6 +126,7 @@ export function JobUrlCvWorkflow({
   const [tailoredCv, setTailoredCv] = useState('');
   const [viewMode, setViewMode] = useState<'preview' | 'edit' | 'diff'>('preview');
   const [tailoredSaved, setTailoredSaved] = useState(false);
+  const [optimizedScore, setOptimizedScore] = useState<number | null>(null);
   const [exporting, setExporting] = useState<'pdf' | 'docx' | null>(null);
 
   useEffect(() => {
@@ -320,11 +322,23 @@ export function JobUrlCvWorkflow({
           targetCompany: analysis.companyName !== 'Not specified' ? analysis.companyName : '',
           jobDescription: analysis.jobDescription,
           outputLanguage: outputLanguage || language,
+          tone: (() => {
+            const voice = readDeviceVoiceProfile(userId);
+            return voice.enabled ? voice.mode : undefined;
+          })(),
         },
         { requestId },
       );
 
       setTailoredCv(text);
+      setOptimizedScore(null);
+      const rescored = await analyzeJobListing({
+        mode: 'manual',
+        workflow: 'cv',
+        jobDescription: analysis.jobDescription,
+        cvText: text,
+      });
+      if (rescored.ok && rescored.cvComparison) setOptimizedScore(rescored.cvComparison.fitScoreEstimate);
       setLastGenerateRequestId(null);
       setViewMode('preview');
       setStage('result');
@@ -1010,7 +1024,7 @@ export function JobUrlCvWorkflow({
                   originalCV={cvText}
                   optimizedCV={tailoredCv}
                   originalScore={comparison?.fitScoreEstimate ?? null}
-                  optimizedScore={comparison ? Math.min(99, comparison.fitScoreEstimate + 12) : null}
+                  optimizedScore={optimizedScore}
                   injectedKeywords={comparison?.matchedSkills.slice(0, 8) ?? []}
                   quantifiedBullets={0}
                   isPaid={isPaid}

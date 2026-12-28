@@ -123,6 +123,7 @@ export async function invokeCvFunction<T>(body: {
   outputLanguage?: string;
   existingCvText?: string;
   formData?: unknown;
+  tone?: string;
 }): Promise<EdgeInvokeResult<T>> {
   const live = await postLiveCv(body as Record<string, unknown>);
   const cvText = readGeneratedText(live.data, ['cv', 'proposal', 'proposalText']);

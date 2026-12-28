@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { spreadsheetSafeText } from '@/lib/spreadsheetSafe';
 
 function xmlEscape(value: string): string {
   return value
@@ -13,7 +14,7 @@ function cellXml(value: string | number, ref: string): string {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return `<c r="${ref}" t="n"><v>${value}</v></c>`;
   }
-  return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(String(value ?? ''))}</t></is></c>`;
+  return `<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(spreadsheetSafeText(value))}</t></is></c>`;
 }
 
 function colLetter(index: number): string {

@@ -45,6 +45,10 @@ import { FitScorePanicTester } from '@/components/growth/FitScorePanicTester';
 import { ActivationGuide } from '@/components/growth/ActivationGuide';
 import { NextBestAction } from '@/components/dashboard/NextBestAction';
 import { WritingFeedbackBar } from '@/components/writing/WritingFeedbackBar';
+import { buildEvidenceContext } from '@/lib/writingIntelligence';
+import { hydrateVoiceProfile, readDeviceVoiceProfile } from '@/lib/writingProfileStore';
+import { listSavedCvs } from '@/lib/savedCvStore';
+import { makeCode } from '@/lib/sharing/shareLinks';
 import { ActivatingPassOverlay } from '@/components/billing/ActivatingPassOverlay';
 import { pollBillingActivation } from '@/lib/billing/pollActivation';
 import { jobBriefFromHandoff, readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
@@ -621,6 +625,11 @@ const Dashboard = () => {
     }
   }, []);
 
+  useEffect(() => {
+    const ownerId = session?.user?.id || user?.id;
+    if (ownerId) void hydrateVoiceProfile(ownerId);
+  }, [session?.user?.id, user?.id]);
+
   // Auth check
   useEffect(() => {
 
@@ -1013,7 +1022,18 @@ const Dashboard = () => {
 
       const proposalPayload = {
         jobDescription,
-        tone: canAccessFeature(currentPlan, 'hasToneOptimization') ? selectedTone : undefined,
+        tone: (() => {
+          const voice = typeof window !== 'undefined' ? readDeviceVoiceProfile(session?.user?.id || user?.id) : null;
+          if (canAccessFeature(currentPlan, 'hasToneOptimization') && selectedTone && selectedTone !== 'professional') return selectedTone;
+          if (voice?.enabled) return voice.mode;
+          return canAccessFeature(currentPlan, 'hasToneOptimization') ? selectedTone : undefined;
+        })(),
+        cvText: (() => {
+          const ownerId = session?.user?.id || user?.id;
+          const saved = ownerId ? listSavedCvs(ownerId)[0]?.text : '';
+          if (saved) return saved;
+          try { return localStorage.getItem('sovereign_last_cv') || undefined; } catch { return undefined; }
+        })(),
         userProfile: profile ? {
           skills: profile?.skills,
           experience: profile?.experience,
@@ -1223,7 +1243,7 @@ const Dashboard = () => {
     }
     try {
       // Generate a unique token
-      const token = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+      const token = makeCode();
       
       // Save proposal with share token
       const { error } = await supabase
@@ -2207,7 +2227,24 @@ const Dashboard = () => {
                       documentKind="proposal"
                       currentText={getActiveProposalText()}
                       jobText={jobDescription}
-                      onApplyRevision={(text) => setGeneratedProposal(text)}
+                      userId={session?.user?.id || user?.id}
+                      evidence={buildEvidenceContext({
+                        cvText: (() => {
+                          const ownerId = session?.user?.id || user?.id;
+                          const saved = ownerId ? listSavedCvs(ownerId)[0]?.text : '';
+                          if (saved) return saved;
+                          try { return localStorage.getItem('sovereign_last_cv') || ''; } catch { return ''; }
+                        })(),
+                        skills: Array.isArray(profile?.skills) ? profile.skills : [],
+                        experience: String(profile?.experience || ''),
+                        profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+                      })}
+                      onApplyRevision={(text) => {
+                        setGeneratedProposal(text);
+                        if (proposalVariants && activeVariant) {
+                          setProposalVariants((prev) => prev?.map((variant) => variant.id === activeVariant ? { ...variant, text } : variant) || null);
+                        }
+                      }}
                     />
                   </div>
 

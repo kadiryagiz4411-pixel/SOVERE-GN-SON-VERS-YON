@@ -122,7 +122,7 @@ export function pipelineWritePayload(input: {
     source_url?: string;
     proposal_snapshot?: string;
   } = { notes: writePipelineMeta(parsed.userNotes, meta) };
-  if (input.followUpDate !== undefined) payload.follow_up_at = input.followUpDate ? `${input.followUpDate}T00:00:00.000Z` : null;
+  if (input.followUpDate !== undefined) payload.follow_up_at = input.followUpDate ? `${input.followUpDate}T12:00:00.000Z` : null;
   if (input.followUpDone !== undefined) payload.follow_up_done = input.followUpDone;
   if (input.sourceUrl) payload.source_url = input.sourceUrl;
   if (input.proposalSnapshot) payload.proposal_snapshot = input.proposalSnapshot;

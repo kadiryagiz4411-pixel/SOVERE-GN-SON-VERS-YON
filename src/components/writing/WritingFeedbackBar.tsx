@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { applyFeedbackRevision, feedbackAction } from '@/lib/writingIntelligence';
+import { applyFeedbackRevision, buildEvidenceContext, feedbackAction, type EvidenceContext } from '@/lib/writingIntelligence';
+import { readDeviceVoiceProfile } from '@/lib/writingProfileStore';
 import { trackEvent } from '@/lib/analytics';
 
 const OPTIONS = [
@@ -19,11 +20,15 @@ export function WritingFeedbackBar({
   documentKind,
   currentText,
   jobText,
+  evidence,
+  userId,
   onApplyRevision,
 }: {
   documentKind: 'proposal' | 'cv' | 'cover_letter';
   currentText?: string;
   jobText?: string;
+  evidence?: EvidenceContext;
+  userId?: string | null;
   onApplyRevision?: (text: string) => void;
 }) {
   const [note, setNote] = useState('');
@@ -42,11 +47,13 @@ export function WritingFeedbackBar({
               const action = feedbackAction(option.id);
               setNote(action);
               if (currentText && onApplyRevision) {
+                const profile = typeof window !== 'undefined' ? readDeviceVoiceProfile(userId) : null;
                 const revised = applyFeedbackRevision({
                   text: currentText,
                   code: option.id,
                   jobText,
-                  voiceMode: typeof window !== 'undefined' ? localStorage.getItem('sovereign_voice_mode') || 'professional_concise' : 'professional_concise',
+                  evidence: evidence || buildEvidenceContext({}),
+                  voiceMode: profile?.enabled ? profile.mode : 'professional_concise',
                 });
                 if (revised && revised !== currentText) {
                   onApplyRevision(revised);
@@ -72,5 +79,5 @@ export function WritingFeedbackBar({
 }
 
 function optionNeedsUserFact(note: string): boolean {
-  return /Ask the user for the missing fact/i.test(note);
+  return /ask the user for the missing fact/i.test(note);
 }

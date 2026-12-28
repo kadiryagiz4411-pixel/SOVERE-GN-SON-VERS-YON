@@ -72,7 +72,7 @@ async function callerEntitlement(req: Request): Promise<{ userId: string; entitl
 }
 
 function normalizeQueueUrl(url: string): string {
-  return String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+  return String(url || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
 }
 
 async function persistIngestedJobs(
@@ -146,7 +146,15 @@ async function persistIngestedJobs(
           item.budget,
           item.skills,
         );
-        const score = scored.complete ? scored.matchScore : 0;
+        const relevance = evaluateOpportunityRelevance(
+          normalizeOpportunityProfile({
+            skills: profile.skills,
+            profession: profile.profession,
+            experienceText: profile.experience,
+          }),
+          item,
+        );
+        const score = relevance.matchScore ?? (scored.complete ? scored.matchScore : 0);
         return {
           user_id: userId,
           batch_id: batchId,
@@ -177,7 +185,7 @@ async function persistIngestedJobs(
       });
 
     if (!rows.length) return 0;
-    await fetch(`${supabaseUrl}/rest/v1/apply_queue`, {
+    const persistRes = await fetch(`${supabaseUrl}/rest/v1/apply_queue`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -187,6 +195,7 @@ async function persistIngestedJobs(
       },
       body: JSON.stringify(rows),
     });
+    if (!persistRes.ok) return 0;
     return rows.length;
   } catch {
     return 0;

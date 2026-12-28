@@ -2,11 +2,11 @@
  * Document report CSV / Excel export helpers (long format, no scores, no ranking).
  */
 import { downloadXlsx } from '@/lib/xlsxExport';
+import { csvCell } from '@/lib/spreadsheetSafe';
 import { EXPORT_HEADERS, type ExportRow } from '@/utils/b2bExport';
 
 function csv(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
-  return value;
+  return csvCell(value);
 }
 
 function downloadBlob(filename: string, contents: string, mime: string) {

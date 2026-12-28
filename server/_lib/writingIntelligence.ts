@@ -38,7 +38,7 @@ export const WRITING_FEEDBACK_ACTIONS: Record<string, string> = {
   not_specific: 'Add the employer’s deliverable, constraint or question from the listing.',
   not_like_me: 'Match the selected voice mode and the user’s documented wording.',
   incorrect_information: 'Remove any claim that is not in the evidence context.',
-  missing_detail: 'Ask the user for the missing fact or omit the claim.',
+  missing_detail: 'Add only a documented job detail, or ask the user for the missing fact.',
 };
 
 const GENERIC_OPENINGS = [
@@ -297,6 +297,52 @@ export function applyVoiceShape(text: string, mode: VoiceMode): string {
   return facts;
 }
 
+function jobRequirementHints(jobText: string): string[] {
+  const text = String(jobText || '');
+  const hints: string[] = [];
+  const patterns = [
+    /\b(?:figma|react|python|excel|shopify|portfolio|typescript|sql|photoshop|illustrator)\b/gi,
+    /\b(?:must have|required|need(?:ed)?)\s+([a-z0-9+.#\- ]{3,40})/gi,
+  ];
+  for (const re of patterns) {
+    for (const match of text.matchAll(re)) {
+      const value = String(match[1] || match[0] || '').trim();
+      if (value) hints.push(value);
+    }
+  }
+  return [...new Set(hints.map((item) => item.replace(/\s+/g, ' ')))].slice(0, 8);
+}
+
+function supportedJobDetail(jobText: string, evidence: EvidenceContext | undefined, draft: string): string | null {
+  const source = String(evidence?.sourceText || '').toLowerCase();
+  if (!source) return null;
+  for (const hint of jobRequirementHints(jobText)) {
+    const token = hint.toLowerCase();
+    if (token.length < 3) continue;
+    if (source.includes(token) && !draft.toLowerCase().includes(token)) return hint;
+  }
+  const facts = [...(evidence?.verifiedFacts || []), ...(evidence?.extractedFacts || [])]
+    .map((item) => String(item).trim())
+    .filter((item) => item.length >= 4 && item.length <= 80);
+  for (const fact of facts) {
+    const token = fact.toLowerCase();
+    if (source.includes(token) && !draft.toLowerCase().includes(token.slice(0, 24))) return fact;
+  }
+  return null;
+}
+
+function missingDetailRevision(draft: string, jobText: string, evidence?: EvidenceContext): string {
+  const supported = supportedJobDetail(jobText, evidence, draft);
+  if (supported) {
+    return `${draft} Documented evidence supports ${supported} for this role.`.trim();
+  }
+  const missing = jobRequirementHints(jobText).find((hint) => !draft.toLowerCase().includes(hint.toLowerCase()));
+  if (missing) {
+    return `${draft} [Add a documented detail about ${missing} only if this is true for you.]`.trim();
+  }
+  return `${draft} [Add the missing job-specific detail only if you can support it from your own evidence.]`.trim();
+}
+
 export function applyFeedbackRevision(input: {
   text: string;
   code: string;
@@ -307,29 +353,37 @@ export function applyFeedbackRevision(input: {
   const original = String(input.text || '').trim();
   if (!original) return original;
   const code = String(input.code || '');
-  if (code === 'incorrect_information' && input.evidence) {
+  const jobHint = sentences(String(input.jobText || ''))[0] || '';
+  if (code === 'incorrect_information') {
+    if (!input.evidence) return `${original} [Remove any claim that is not in your approved CV or profile.]`.trim();
     return stripUnsupportedSentences(original, input.evidence) || original;
   }
   if (code === 'too_long') {
-    return sentences(original).slice(0, 6).join(' ');
+    const shortened = sentences(original).slice(0, 6).join(' ');
+    return shortened === original ? sentences(original).slice(0, Math.max(1, sentences(original).length - 1)).join(' ') : shortened;
   }
   if (code === 'too_generic' || code === 'not_specific') {
-    const jobHint = sentences(String(input.jobText || ''))[0] || '';
-    if (jobHint && !original.toLowerCase().includes(jobHint.slice(0, 24).toLowerCase())) {
-      return `${jobHint.replace(/\.$/, '')}. ${original.replace(/^(?:I am excited to apply[^.]*\.\s*)/i, '')}`.trim();
-    }
+    const stripped = original.replace(/^(?:I am excited to apply[^.]*\.\s*|I am writing to express[^.]*\.\s*)/i, '').trim() || original;
+    const hint = jobHint.replace(/\.$/, '').trim().slice(0, 180);
+    if (hint && !stripped.toLowerCase().includes(hint.toLowerCase())) return `${hint}. ${stripped}`.trim();
+    if (hint) return stripped;
+    return `${stripped} This draft needs the employer's stated deliverable before it is specific.`.trim();
   }
   if (code === 'sounds_robotic' || code === 'too_formal') {
-    return applyVoiceShape(original.replace(/\b(?:I am writing to express|passionate professional|results-driven)\b[^.]*\./gi, '').trim() || original, 'friendly_natural');
+    const cleaned = original.replace(/\b(?:I am writing to express|passionate professional|results-driven|hereby|esteemed)\b[^.]*\.?/gi, '').trim() || original;
+    const voiced = applyVoiceShape(cleaned, 'friendly_natural');
+    return voiced === original ? applyVoiceShape(`${original}`.replace(/\bI am\b/g, "I'm"), 'friendly_natural') : voiced;
   }
   if (code === 'too_casual') {
-    return applyVoiceShape(original, 'professional_concise');
+    const voiced = applyVoiceShape(original, 'professional_concise');
+    return voiced === original ? original.replace(/\bI'm\b/g, 'I am').replace(/\bgonna\b/gi, 'going to') : voiced;
   }
   if (code === 'not_like_me') {
-    return applyVoiceShape(original, resolveVoiceMode(input.voiceMode));
+    const voiced = applyVoiceShape(original, resolveVoiceMode(input.voiceMode));
+    return voiced === original ? applyVoiceShape(original, resolveVoiceMode(input.voiceMode) === 'friendly_natural' ? 'professional_concise' : 'friendly_natural') : voiced;
   }
   if (code === 'missing_detail') {
-    return original;
+    return missingDetailRevision(original, String(input.jobText || ''), input.evidence);
   }
   return original;
 }

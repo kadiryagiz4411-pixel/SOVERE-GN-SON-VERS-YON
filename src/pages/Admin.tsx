@@ -16,6 +16,7 @@ import { resolveDisplayTier } from '@/lib/displayTier';
 import { resolveOpenAIKey } from '@/lib/apiKeyResolver';
 import { ADMIN_PROFILE_COLUMNS } from '@/lib/profileQuery';
 import { AdminReviewModeration } from '@/components/admin/AdminReviewModeration';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 
 // ─── System Health Types ──────────────────────────────────────────────────────
 type HealthStatus = 'checking' | 'ok' | 'warn' | 'error';
@@ -297,7 +298,7 @@ const Admin = () => {
     
     const csvContent = [
       headers.join(','),
-      ...csvData.map(row => row.map(cell => `"${cell}"`).join(','))
+      ...csvData.map(row => row.map(cell => csvQuotedCell(cell)).join(','))
     ].join('\n');
     
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

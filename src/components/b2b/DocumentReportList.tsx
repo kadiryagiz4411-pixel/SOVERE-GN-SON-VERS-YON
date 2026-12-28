@@ -486,6 +486,23 @@ function ReviewerNotes({ recordId }: { recordId: string }) {
   const [status, setStatus] = useState("unreviewed");
   const [savedWhere, setSavedWhere] = useState("Notes stay on this device until the reviewer fields are available in the database.");
 
+  useEffect(() => {
+    let cancelled = false;
+    void supabase
+      .from("candidate_evaluations")
+      .select("reviewer_notes, review_status")
+      .eq("id", recordId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return;
+        const row = data as { reviewer_notes?: string | null; review_status?: string | null };
+        if (row.reviewer_notes) setNotes(row.reviewer_notes);
+        if (row.review_status) setStatus(row.review_status);
+        setSavedWhere("Loaded from this organization document. This is a human review note, not a hiring decision.");
+      });
+    return () => { cancelled = true; };
+  }, [recordId]);
+
   const save = async () => {
     try { localStorage.setItem(storageKey, notes); } catch { /* storage unavailable */ }
     const { error } = await supabase

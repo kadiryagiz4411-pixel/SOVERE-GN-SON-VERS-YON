@@ -15,7 +15,8 @@ import { decideApplyQueueScan } from '@/lib/paidOperations';
 import { opportunityToQueueRow } from '@/lib/opportunityFallback';
 import { fetchLiveOpportunities, isIndiePlatform, normalizeOpportunityUrl, type OpportunityFilter } from '@/lib/opportunities';
 import { skillsForMatching } from '@/lib/matchScore';
-import { COMPENSATION_NOT_DISCLOSED, evaluateOpportunityRelevance, parseCompensation, profileSearchKeywords, normalizeOpportunityProfile, visibilitySummary } from '@/lib/opportunityIntel';
+import { COMPENSATION_NOT_DISCLOSED, applyFreeVisibility, evaluateOpportunityRelevance, listingStatusMessage, parseCompensation, profileSearchKeywords, normalizeOpportunityProfile, visibilitySummary } from '@/lib/opportunityIntel';
+import { applicationWriteKey, decideApplicationWrite, findExistingApplication, isMissingColumn, isUniqueViolation, withApplicationWriteLock, type ExistingApplicationRef } from '@/lib/applicationIdentity';
 import { trackEvent } from '@/lib/analytics';
 import { evaluateApplicationReadiness, FIT_SCORE_EXPLANATION } from '@/lib/applicationQuality';
 import { computeCareerInsights } from '@/lib/careerIntelligence';
@@ -40,6 +41,49 @@ const PLATFORM_COLORS: Record<string, string> = {
   'Remote.co': 'bg-teal-500/15 text-teal-400 border-teal-500/30',
   'Indie Hackers': 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
 };
+
+async function loadApplicationRefs(userId: string): Promise<ExistingApplicationRef[]> {
+  const full = await supabase
+    .from('applications')
+    .select('id, job_url, status, notes, opportunity_id')
+    .eq('user_id', userId);
+  if (!full.error) return (full.data || []) as unknown as ExistingApplicationRef[];
+  const fallback = await supabase
+    .from('applications')
+    .select('id, job_url, status, notes')
+    .eq('user_id', userId);
+  return (fallback.data || []) as unknown as ExistingApplicationRef[];
+}
+
+async function insertApplicationRow(row: Record<string, unknown>) {
+  const first = await supabase.from('applications').insert(row as never);
+  if (first.error && row.opportunity_id && isMissingColumn(first.error, 'opportunity_id')) {
+    const { opportunity_id: _opportunityId, ...rest } = row;
+    return supabase.from('applications').insert(rest as never);
+  }
+  return first;
+}
+
+function opportunityProfileFromUser(profile: Record<string, unknown> | null | undefined, profileSkills: string[]) {
+  const workMode = String(profile?.work_mode || '').toLowerCase();
+  const workArrangement = workMode.includes('remote') ? 'remote'
+    : workMode.includes('hybrid') ? 'hybrid'
+      : workMode.includes('site') || workMode.includes('office') ? 'onsite'
+        : 'unspecified';
+  let cvText = '';
+  try { cvText = localStorage.getItem('sovereign_last_cv') || localStorage.getItem('sovereign_default_cv_text') || ''; } catch { /* storage unavailable */ }
+  const projects = Array.isArray(profile?.portfolio_projects) ? profile.portfolio_projects as Array<{ url?: string }> : [];
+  const portfolioUrl = String(projects.find((project) => project?.url)?.url || '');
+  return normalizeOpportunityProfile({
+    skills: profileSkills,
+    profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+    onboardingRole: String(profile?.onboarding_role || ''),
+    experience: String(profile?.experience || ''),
+    cvText,
+    portfolioUrl,
+    workArrangement: workArrangement as 'remote' | 'hybrid' | 'onsite' | 'unspecified',
+  });
+}
 
 const ApplyQueue = () => {
   // Use the global SessionContext user — it is always resolved before the
@@ -102,12 +146,7 @@ const ApplyQueue = () => {
       ],
       profession: String(profile?.profession_cluster || ''),
     });
-    const opportunityProfile = normalizeOpportunityProfile({
-      skills: profileSkills,
-      profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
-      onboardingRole: String(profile?.onboarding_role || ''),
-      experience: String(profile?.experience || ''),
-    });
+    const opportunityProfile = opportunityProfileFromUser(profile as Record<string, unknown> | null, profileSkills);
     const searchTerms = profileSearchKeywords(opportunityProfile);
     if (!searchTerms.length) {
       toast.message(language === 'tr'
@@ -196,13 +235,43 @@ const ApplyQueue = () => {
     }
   };
 
+  const opportunityProfile = opportunityProfileFromUser(
+    profile as Record<string, unknown> | null,
+    skillsForMatching({
+      skills: [
+        ...(Array.isArray(profile?.skills) ? profile.skills : []),
+        String(profile?.onboarding_role || ''),
+        String(profile?.onboarding_industry || ''),
+      ],
+      profession: String(profile?.profession_cluster || ''),
+    }),
+  );
+  const eligibleQueue = [...items]
+    .filter((item, index, rows) => rows.findIndex((row) => normalizeOpportunityUrl(row.job_url) === normalizeOpportunityUrl(item.job_url)) === index)
+    .filter((item) => evaluateOpportunityRelevance(opportunityProfile, {
+      title: item.job_title,
+      description: item.job_description,
+      url: item.job_url,
+      skills: item.skills_matched,
+      budget: item.budget,
+    }).eligible)
+    .sort((a, b) => Number(b.match_score || 0) - Number(a.match_score || 0));
+  const visibility = applyFreeVisibility(eligibleQueue, isUnlimitedUser);
+  const visibleIds = new Set(visibility.visible.map((item) => item.id));
+  const queueSummary = visibilitySummary({
+    eligibleCount: visibility.eligibleCount,
+    visibleLimit: visibility.visibleLimit,
+    fullAccess: isUnlimitedUser,
+  });
+
   const filtered = [...items]
     .filter((i) => {
       const statusOk = filter === 'all' || i.status === filter;
       const platformOk = platformFilter === 'All'
         || (platformFilter === 'Remote' && isIndiePlatform(i.platform))
         || i.platform === platformFilter;
-      return statusOk && platformOk;
+      const visibilityOk = isUnlimitedUser || visibleIds.has(i.id) || i.status === 'applied';
+      return statusOk && platformOk && visibilityOk;
     })
     .sort((a, b) => {
       const aScore = Number(a.match_score || 0);
@@ -250,9 +319,9 @@ const ApplyQueue = () => {
                 </p>
               </div>
             )}
-            {scanSummary && (
+            {(scanSummary || (!isPaid && items.length > 0)) && (
               <div className="mb-4 rounded-xl border border-border bg-card p-4" data-testid="opportunity-visibility">
-                <p className="text-sm text-foreground">{scanSummary}</p>
+                <p className="text-sm text-foreground">{scanSummary || queueSummary}</p>
                 {!isPaid && (
                   <Button asChild variant="outline" size="sm" className="mt-3">
                     <Link to="/pricing">{language === 'tr' ? 'Planları Gör' : 'View plans for full matching results'}</Link>
@@ -365,13 +434,14 @@ const ApplyQueue = () => {
                             </p>
                             <p className="text-[10px] text-muted-foreground">
                               {language === 'tr' ? 'Son kaynak kontrolü' : 'Last source check'}: {item.scanned_at ? new Date(item.scanned_at).toLocaleString() : '—'}
-                              <span className="block">Listing status is unconfirmed until the original page is rechecked. A source fetch is not proof the job is still open.</span>
+                              <span className="block">{listingStatusMessage('unknown')}</span>
                             </p>
                             <div className="mt-2" onClick={(e) => e.stopPropagation()}>
                               <OpportunityJobLink
                                 url={item.job_url}
                                 platform={item.platform}
                                 title={item.job_title}
+                                opportunityId={item.id}
                                 label={txt.viewOriginal}
                               />
                             </div>
@@ -515,29 +585,43 @@ const ApplyQueue = () => {
                                 variant="outline"
                                 onClick={async () => {
                                   if (!user?.id) return;
-                                  const { data: existing } = await supabase
-                                    .from('applications')
-                                    .select('id')
-                                    .eq('user_id', user.id)
-                                    .eq('job_url', item.job_url)
-                                    .limit(1);
-                                  if (existing?.length) {
-                                    toast.message(language === 'tr' ? 'Bu ilan zaten kayıtlı.' : 'This listing is already in your pipeline.');
-                                    return;
-                                  }
-                                  const { error } = await supabase.from('applications').insert({
-                                    user_id: user.id,
-                                    job_title: item.job_title,
-                                    company: item.company,
-                                    job_url: item.job_url,
-                                    job_description: item.job_description,
-                                    generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
-                                    notes: '',
-                                    status: 'saved',
+                                  const result = await withApplicationWriteLock(applicationWriteKey(user.id, item.job_url, item.id), async () => {
+                                    const rows = await loadApplicationRefs(user.id);
+                                    const existing = findExistingApplication(rows, { jobUrl: item.job_url, opportunityId: item.id });
+                                    const decision = decideApplicationWrite({
+                                      intent: 'save',
+                                      jobUrl: item.job_url,
+                                      opportunityId: item.id,
+                                      existing,
+                                    });
+                                    if (decision.action === 'duplicate' || decision.action === 'invalid') {
+                                      toast.message(decision.message);
+                                      return decision;
+                                    }
+                                    const insertRow = {
+                                      user_id: user.id,
+                                      job_title: item.job_title,
+                                      company: item.company,
+                                      job_url: item.job_url,
+                                      job_description: item.job_description,
+                                      generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
+                                      notes: '',
+                                      status: 'saved' as const,
+                                      opportunity_id: item.id,
+                                    };
+                                    const { error } = await insertApplicationRow(insertRow);
+                                    if (error && isUniqueViolation(error)) {
+                                      toast.message('This listing is already in your pipeline. The existing application was left unchanged.');
+                                      return decision;
+                                    }
+                                    if (error) { toast.error('Could not save'); return decision; }
+                                    trackEvent('opportunity_saved', { platform: item.platform });
+                                    toast.success(language === 'tr' ? 'Başvuru hattına kaydedildi' : 'Saved to your application pipeline');
+                                    return decision;
                                   });
-                                  if (error) { toast.error('Could not save'); return; }
-                                  trackEvent('opportunity_saved', { platform: item.platform });
-                                  toast.success(language === 'tr' ? 'Başvuru hattına kaydedildi' : 'Saved to your application pipeline');
+                                  if (result && 'locked' in result) {
+                                    toast.message('This listing is already being saved. The existing request was left unchanged.');
+                                  }
                                 }}
                               >
                                 {language === 'tr' ? 'Kaydet' : 'Save'}
@@ -546,6 +630,7 @@ const ApplyQueue = () => {
                                 url={item.job_url}
                                 platform={item.platform}
                                 title={item.job_title}
+                                opportunityId={item.id}
                                 label={txt.viewOriginal}
                                 className="ml-auto"
                               />
@@ -553,19 +638,63 @@ const ApplyQueue = () => {
                                 size="sm"
                                 onClick={async () => {
                                   if (!user?.id) return;
-                                  const { error } = await supabase.from('applications').insert({
-                                    user_id: user.id,
-                                    job_title: item.job_title,
-                                    company: item.company,
-                                    job_url: item.job_url,
-                                    job_description: item.job_description,
-                                    generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
-                                    notes: '',
-                                    status: 'applied',
+                                  const result = await withApplicationWriteLock(applicationWriteKey(user.id, item.job_url, item.id), async () => {
+                                    const rows = await loadApplicationRefs(user.id);
+                                    const existing = findExistingApplication(rows, { jobUrl: item.job_url, opportunityId: item.id });
+                                    const decision = decideApplicationWrite({
+                                      intent: 'confirm_applied',
+                                      jobUrl: item.job_url,
+                                      opportunityId: item.id,
+                                      existing,
+                                    });
+                                    if (decision.action === 'duplicate' || decision.action === 'invalid') {
+                                      toast.message(decision.message);
+                                      return decision;
+                                    }
+                                    if (decision.action === 'confirm_existing') {
+                                      const { error } = await supabase
+                                        .from('applications')
+                                        .update({
+                                          status: 'applied',
+                                          generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
+                                        })
+                                        .eq('id', decision.id)
+                                        .eq('user_id', user.id);
+                                      if (error) { toast.error('Could not confirm'); return decision; }
+                                      await supabase.from('apply_queue').update({ status: 'applied' }).eq('id', item.id).eq('user_id', user.id);
+                                      trackEvent('opportunity_application_confirmed', { platform: item.platform });
+                                      toast.success(language === 'tr' ? 'Başvuru kaydedildi. Gönderimi siz yaptığınız için işaretlendi.' : 'Marked as applied because you confirmed you submitted it.');
+                                      return decision;
+                                    }
+                                    const { error } = await insertApplicationRow({
+                                      user_id: user.id,
+                                      job_title: item.job_title,
+                                      company: item.company,
+                                      job_url: item.job_url,
+                                      job_description: item.job_description,
+                                      generated_proposal: editingProposal[item.id] ?? item.generated_proposal,
+                                      notes: '',
+                                      status: 'applied',
+                                      opportunity_id: item.id,
+                                    });
+                                    if (error && isUniqueViolation(error)) {
+                                      const raced = findExistingApplication(await loadApplicationRefs(user.id), { jobUrl: item.job_url, opportunityId: item.id });
+                                      if (raced && ['saved', 'preparing', 'ready_to_apply'].includes(String(raced.status || '').toLowerCase())) {
+                                        const confirmed = await supabase.from('applications').update({ status: 'applied' }).eq('id', raced.id).eq('user_id', user.id);
+                                        if (confirmed.error) { toast.error('Could not confirm'); return decision; }
+                                      } else {
+                                        toast.message('This listing is already in your pipeline. Status and notes were left unchanged.');
+                                        return decision;
+                                      }
+                                    } else if (error) { toast.error('Could not confirm'); return decision; }
+                                    await supabase.from('apply_queue').update({ status: 'applied' }).eq('id', item.id).eq('user_id', user.id);
+                                    trackEvent('opportunity_application_confirmed', { platform: item.platform });
+                                    toast.success(language === 'tr' ? 'Başvuru kaydedildi. Gönderimi siz yaptığınız için işaretlendi.' : 'Marked as applied because you confirmed you submitted it.');
+                                    return decision;
                                   });
-                                  if (error) { toast.error('Could not confirm'); return; }
-                                  trackEvent('opportunity_application_confirmed', { platform: item.platform });
-                                  toast.success(language === 'tr' ? 'Başvuru kaydedildi. Gönderimi siz yaptığınız için işaretlendi.' : 'Marked as applied because you confirmed you submitted it.');
+                                  if (result && 'locked' in result) {
+                                    toast.message('This listing is already being saved. The existing request was left unchanged.');
+                                  }
                                 }}
                               >
                                 {language === 'tr' ? 'Başvurdum' : 'I applied'}

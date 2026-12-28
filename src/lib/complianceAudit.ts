@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 
 export interface ComplianceAuditEntry {
   id?: string;
@@ -80,7 +81,7 @@ export function downloadComplianceExport(entries: ComplianceAuditEntry[]): void 
         e.resource_type ?? '',
         e.resource_id ?? '',
         e.legal_basis ?? '',
-      ].map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','),
+      ].map((c) => csvQuotedCell(c)).join(','),
     ),
   ];
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });

@@ -25,6 +25,7 @@ import {
   rejectionReviewObservations,
   type PipelineStatus,
 } from '@/lib/applicationPipeline';
+import { decideApplicationWrite, findExistingApplication, isUniqueViolation } from '@/lib/applicationIdentity';
 import { trackEvent } from '@/lib/analytics';
 import { Input as DateInput } from '@/components/ui/input';
 
@@ -41,6 +42,8 @@ interface Application {
   notes: string;
   created_at: string;
   updated_at: string;
+  follow_up_at?: string | null;
+  follow_up_done?: boolean | null;
 }
 
 const COLUMN_COLORS: Record<PipelineStatus, string> = {
@@ -145,6 +148,9 @@ const ApplicationPipeline = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const [newApp, setNewApp] = useState({ job_title: '', company: '', job_url: '', notes: '' });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cvEvidence, setCvEvidence] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -160,12 +166,30 @@ const ApplicationPipeline = () => {
           { timedOut: true as const, data: { session: null }, error: null },
         );
         if (cancelled) return;
-        if (result.timedOut) return;
+        if (result.timedOut) {
+          setLoadError('Your session took too long to load. Reload this page to see your applications.');
+          return;
+        }
         if (!result.data.session) { navigate('/auth'); return; }
         setUser(result.data.session.user);
         await fetchApplications(result.data.session.user.id);
+        const { data: profileRow } = await supabase
+          .from('profiles')
+          .select('experience, portfolio_projects')
+          .eq('user_id', result.data.session.user.id)
+          .maybeSingle();
+        let cvText = String((profileRow as { experience?: string } | null)?.experience || '');
+        try { cvText = localStorage.getItem('sovereign_last_cv') || cvText; } catch { /* storage unavailable */ }
+        if (!cancelled) {
+          setCvEvidence(cvText);
+          const projects = Array.isArray((profileRow as { portfolio_projects?: Array<{ url?: string }> } | null)?.portfolio_projects)
+            ? (profileRow as { portfolio_projects: Array<{ url?: string }> }).portfolio_projects
+            : [];
+          setPortfolioUrl(String(projects.find((project) => project?.url)?.url || ''));
+        }
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'ApplicationPipeline session', err);
+        if (!cancelled) setLoadError('Applications could not be loaded. Reload this page and try again.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -179,23 +203,42 @@ const ApplicationPipeline = () => {
 
   const fetchApplications = async (userId: string) => {
     try {
-      const { data, error } = await withTimeout(
+      const result = await withTimeout(
         supabase
           .from('applications')
           .select('*')
           .eq('user_id', userId)
-          .order('created_at', { ascending: false }),
+          .order('created_at', { ascending: false })
+          .then((response) => ({ timedOut: false as const, ...response })),
         STARTUP_TIMEOUT_MS,
-        { data: null, error: null },
+        { timedOut: true as const, data: null, error: null },
       );
-      if (!error && data) setApplications(data as Application[]);
+      if (result.timedOut) {
+        setLoadError('Applications took too long to load. Reload this page and try again.');
+        return;
+      }
+      if (result.error) {
+        setLoadError('Applications could not be loaded. Reload this page and try again.');
+        return;
+      }
+      setLoadError(null);
+      setApplications((result.data || []) as Application[]);
     } catch (err) {
       console.error('[Sovereign Load Error]:', 'ApplicationPipeline fetch', err);
+      setLoadError('Applications could not be loaded. Reload this page and try again.');
     }
   };
 
   const handleAdd = async () => {
     if (!user || !newApp.job_title.trim()) return;
+    if (newApp.job_url.trim()) {
+      const existing = findExistingApplication(applications, { jobUrl: newApp.job_url });
+      const decision = decideApplicationWrite({ intent: 'save', jobUrl: newApp.job_url, existing });
+      if (decision.action === 'duplicate' || decision.action === 'invalid') {
+        toast.message(decision.message);
+        return;
+      }
+    }
     const { error } = await supabase.from('applications').insert({
       user_id: user.id,
       job_title: newApp.job_title,
@@ -204,6 +247,10 @@ const ApplicationPipeline = () => {
       notes: newApp.notes,
       status: 'saved',
     });
+    if (error && isUniqueViolation(error)) {
+      toast.message('This listing is already in your pipeline. The existing application was left unchanged.');
+      return;
+    }
     if (error) { toast.error('Failed to add'); return; }
     trackEvent('application_created', { status: 'saved' });
     toast.success('Saved. Mark it applied only after you submit it yourself.');
@@ -240,9 +287,17 @@ const ApplicationPipeline = () => {
     );
   }
 
+  if (loadError && !applications.length) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-6">
+        <p className="text-sm text-muted-foreground text-center">{loadError}</p>
+      </div>
+    );
+  }
+
   const getColumnApps = (status: string) => applications.filter(a => normalizePipelineStatus(a.status) === status);
   const stats = pipelineStats(applications);
-  const observations = learningObservations(applications, {});
+  const observations = learningObservations(applications, { portfolioUrl });
 
   return (
     <SwipeablePageWrapper>
@@ -386,14 +441,47 @@ const ApplicationPipeline = () => {
                                     }
                                     if (error) { toast.error('Could not save follow-up'); return; }
                                     trackEvent('application_followup_scheduled');
-                                    setApplications((prev) => prev.map((row) => row.id === app.id ? { ...row, notes: payload.notes } : row));
+                                    setApplications((prev) => prev.map((row) => row.id === app.id ? {
+                                      ...row,
+                                      notes: payload.notes,
+                                      follow_up_at: payload.follow_up_at,
+                                      follow_up_done: payload.follow_up_done,
+                                    } : row));
                                   }}
                                 />
                               </label>
+                              {followUpFromRecord(app).followUpDate && (
+                                <label className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                                  <input
+                                    type="checkbox"
+                                    checked={followUpFromRecord(app).followUpDone}
+                                    onChange={async (event) => {
+                                      const payload = pipelineWritePayload({
+                                        notes: app.notes,
+                                        followUpDate: followUpFromRecord(app).followUpDate,
+                                        followUpDone: event.target.checked,
+                                      });
+                                      let { error } = await supabase.from('applications').update(payload as never).eq('id', app.id);
+                                      if (error) {
+                                        const fallback = await supabase.from('applications').update({ notes: payload.notes }).eq('id', app.id);
+                                        error = fallback.error;
+                                      }
+                                      if (error) { toast.error('Could not save follow-up'); return; }
+                                      setApplications((prev) => prev.map((row) => row.id === app.id ? {
+                                        ...row,
+                                        notes: payload.notes,
+                                        follow_up_at: payload.follow_up_at,
+                                        follow_up_done: payload.follow_up_done,
+                                      } : row));
+                                    }}
+                                  />
+                                  Follow-up done
+                                </label>
+                              )}
                               {normalizePipelineStatus(app.status) === 'interview' && (
                                 <div className="text-xs space-y-1">
                                   <p className="font-medium">Interview preparation from the saved listing and CV evidence</p>
-                                  {interviewPrepFromEvidence({ jobText: app.job_description || app.job_title, cvText: app.generated_proposal || '' }).questions.map((question) => (
+                                  {interviewPrepFromEvidence({ jobText: app.job_description || app.job_title, cvText: cvEvidence }).questions.map((question) => (
                                     <p key={question}>{question}</p>
                                   ))}
                                 </div>
@@ -403,7 +491,7 @@ const ApplicationPipeline = () => {
                                   <p className="font-medium">Optional document review. These are not employer rejection reasons.</p>
                                   {rejectionReviewObservations({
                                     jobText: app.job_description || '',
-                                    cvText: app.generated_proposal || '',
+                                    cvText: cvEvidence,
                                     proposalText: app.generated_proposal || '',
                                   }).map((item) => <p key={item}>{item}</p>)}
                                 </div>

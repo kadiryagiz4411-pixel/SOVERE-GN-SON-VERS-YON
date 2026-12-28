@@ -1,3 +1,5 @@
+import { resolveAndVerifyPublicHost } from './jobIngestion.js';
+
 export type OpportunityPlatform =
   | 'Fiverr'
   | 'Upwork'
@@ -261,22 +263,38 @@ async function fetchText(url: string, timeoutMs: number, headers: Record<string,
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(withCacheBust(url), {
-        method: 'GET',
-        cache: 'no-store',
-        redirect: 'follow',
-        signal: ctrl.signal,
-        headers: {
-          'User-Agent': BROWSER_UA,
-          Accept: 'application/rss+xml, application/xml, application/json, text/html;q=0.8, */*;q=0.5',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-          ...headers,
-        },
-      });
-      if (res.status === 429) throw new Error('HTTP 429');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
+      let current = withCacheBust(url);
+      for (let hop = 0; hop < 4; hop += 1) {
+        const parsed = new URL(current);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Unsupported source protocol');
+        const dnsCheck = await resolveAndVerifyPublicHost(parsed.hostname);
+        if (dnsCheck.ok === false) throw new Error(dnsCheck.message);
+        const res = await fetch(current, {
+          method: 'GET',
+          cache: 'no-store',
+          redirect: 'manual',
+          signal: ctrl.signal,
+          headers: {
+            'User-Agent': BROWSER_UA,
+            Accept: 'application/rss+xml, application/xml, application/json, text/html;q=0.8, */*;q=0.5',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            Pragma: 'no-cache',
+            ...headers,
+          },
+        });
+        if (res.status >= 300 && res.status < 400) {
+          const location = res.headers.get('location');
+          if (!location) throw new Error('Source redirect was incomplete');
+          current = new URL(location, current).href;
+          continue;
+        }
+        const rebound = await resolveAndVerifyPublicHost(parsed.hostname);
+        if (rebound.ok === false) throw new Error(rebound.message);
+        if (res.status === 429) throw new Error('HTTP 429');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.text();
+      }
+      throw new Error('Source redirected too many times');
     } catch (err) {
       lastError = err;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));

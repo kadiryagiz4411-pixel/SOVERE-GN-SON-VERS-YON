@@ -15,6 +15,7 @@ import { DocumentCard } from './DocumentCard';
 import { DocumentDrawer } from './DocumentDrawer';
 import type { AnalyzedDocument } from '@/lib/schemas/candidate';
 import { searchReport, reportToRows } from '@/lib/b2b/evidenceReport';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 
 interface DocumentGridProps {
   documents: AnalyzedDocument[];
@@ -26,7 +27,7 @@ type OrderKey = 'file' | 'name';
 
 /** Long-format CSV: one row per finding. No per-person totals. */
 export function documentsToCsv(documents: AnalyzedDocument[]): string {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const esc = (v: string) => csvQuotedCell(v);
   const lines = [['Document', 'Section', 'Item', 'Finding', 'Excerpt from document'].map(esc).join(',')];
   for (const d of documents) {
     for (const r of reportToRows(d.report)) {

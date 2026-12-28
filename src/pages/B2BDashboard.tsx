@@ -231,7 +231,13 @@ export default function B2BDashboard() {
         if (prevReport) cvText = reconstructFactualTextFromReport(prevReport);
       }
       if (cvText.trim().length < 20) {
+        await supabase
+          .from("candidate_evaluations")
+          .update({ processing_status: record.processing_status === "completed" ? "completed" : "failed" })
+          .eq("id", record.id)
+          .eq("organization_id", org.id);
         toast.error("Original CV file is unavailable to retry. Re-upload the document.");
+        await loadCandidates(job.id);
         return;
       }
       await triggerAIEvaluation({
@@ -244,6 +250,11 @@ export default function B2BDashboard() {
       toast.success("Document report refreshed.");
       await loadCandidates(job.id);
     } catch (err) {
+      await supabase
+        .from("candidate_evaluations")
+        .update({ processing_status: record.processing_status === "completed" ? "completed" : "failed" })
+        .eq("id", record.id)
+        .eq("organization_id", org.id);
       toast.error(err instanceof Error ? err.message : "Retry failed.");
       await loadCandidates(job.id);
     }

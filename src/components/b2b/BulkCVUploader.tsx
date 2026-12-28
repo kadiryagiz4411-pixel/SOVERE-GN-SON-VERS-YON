@@ -121,6 +121,11 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
       for (let offset = 0; offset < pendingFiles.length; offset += PROCESS_CHUNK) {
         if (controller.signal.aborted) break;
         const slice = pendingFiles.slice(offset, offset + PROCESS_CHUNK);
+        const sliceIndexes = queue
+          .map((item, index) => ({ item, index }))
+          .filter(({ item }) => item.status === "queued")
+          .slice(offset, offset + PROCESS_CHUNK)
+          .map(({ index }) => index);
         await processBulkCVs({
           files: slice,
           jobPosting,
@@ -128,7 +133,7 @@ export default function BulkCVUploader({ jobPosting, orgId, onComplete }: Props)
           concurrency: 3,
           signal: controller.signal,
           onItemUpdate: (relativeIndex, update) => {
-            updateItem(startIndex + offset + relativeIndex, update);
+            updateItem(sliceIndexes[relativeIndex] ?? startIndex + offset + relativeIndex, update);
             if (update.status === "done") doneCount += 1;
             if (update.status === "error") failedCount += 1;
             if (update.status === "error" && update.error) {

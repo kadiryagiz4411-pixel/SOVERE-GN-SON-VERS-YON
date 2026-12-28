@@ -23,6 +23,7 @@
  */
 
 import { BATCH_PROPOSALS_UNAVAILABLE_MESSAGE } from '@/lib/paidOperations';
+import { csvQuotedCell } from '@/lib/spreadsheetSafe';
 
 export { BATCH_PROPOSALS_UNAVAILABLE_MESSAGE };
 
@@ -113,7 +114,7 @@ export async function runBatchProposals(options: BatchOptions): Promise<BatchRes
 export function exportBatchToCsv(jobs: BatchJob[]): string {
   const header = ['#', 'Status', 'Match Score', 'Client Problem', 'Proposal'].join(',');
   const rows = jobs.map((j) => {
-    const esc = (s: string) => `"${(s ?? '').replace(/"/g, '""')}"`;
+    const esc = (s: string) => csvQuotedCell(s);
     return [
       j.index + 1,
       j.status,

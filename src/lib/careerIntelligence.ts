@@ -57,7 +57,8 @@ export function computeCareerInsights(listings: CareerListing[], profileSkills: 
           : 'unspecified';
     employmentMix[employment] = (employmentMix[employment] || 0) + 1;
     arrangementMix[arrangement] = (arrangementMix[arrangement] || 0) + 1;
-    if (String(item.budget || '').trim()) disclosedCompensation += 1;
+    const budget = String(item.budget || '').trim();
+    if (budget && !/not disclosed/i.test(budget)) disclosedCompensation += 1;
     if (/portfolio/i.test(hay)) portfolioRequired += 1;
   }
   const owned = new Set(profileSkills.map((skill) => skill.toLowerCase()));
@@ -75,8 +76,8 @@ export function computeCareerInsights(listings: CareerListing[], profileSkills: 
     portfolioRequired,
     skillGaps,
     scopeNote: listingCount
-      ? `Among the ${listingCount} verified listing${listingCount === 1 ? '' : 's'} currently in this search, these patterns come only from those listings. They are not a global labor-market claim.`
-      : 'No verified listings are available, so no market pattern is shown.',
+      ? `Among the ${listingCount} listing${listingCount === 1 ? '' : 's'} currently in this search, these patterns come only from those listings. They are not a global labor-market claim. Listing status stays unconfirmed until each original page is rechecked.`
+      : 'No listings are available, so no market pattern is shown.',
   };
 }
 

@@ -11,6 +11,7 @@ import { AvatarUpload } from '@/components/profile/AvatarUpload';
 import { UserStatsCard } from '@/components/profile/UserStatsCard';
 import { PortfolioManager, type PortfolioProject } from '@/components/dashboard/PortfolioManager';
 import { VOICE_MODE_LABELS, defaultVoiceProfile, deriveVoiceDimensions, type VoiceMode, type VoiceProfile } from '@/lib/writingIntelligence';
+import { hydrateVoiceProfile, saveAccountVoiceProfile, writeDeviceVoiceProfile } from '@/lib/writingProfileStore';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { resolveDisplayTier } from '@/lib/displayTier';
@@ -69,25 +70,17 @@ const ProfileSettings = () => {
   const subscription = useSubscription();
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
-  const [voiceProfile, setVoiceProfile] = useState<VoiceProfile>(() => {
-    try {
-      const raw = localStorage.getItem('sovereign_voice_profile');
-      if (raw) return JSON.parse(raw) as VoiceProfile;
-      const mode = (localStorage.getItem('sovereign_voice_mode') || 'professional_concise') as VoiceMode;
-      return defaultVoiceProfile(mode);
-    } catch {
-      return defaultVoiceProfile();
-    }
-  });
+  const [voiceProfile, setVoiceProfile] = useState<VoiceProfile>(() => defaultVoiceProfile());
+  const [voicePersistence, setVoicePersistence] = useState<'account' | 'device'>('device');
 
   const saveVoiceProfile = (next: VoiceProfile) => {
     setVoiceProfile(next);
-    try {
-      localStorage.setItem('sovereign_voice_profile', JSON.stringify(next));
-      localStorage.setItem('sovereign_voice_mode', next.enabled ? next.mode : 'professional_concise');
-      if (!next.enabled) localStorage.setItem('sovereign_voice_disabled', '1');
-      else localStorage.removeItem('sovereign_voice_disabled');
-    } catch { /* storage unavailable */ }
+    writeDeviceVoiceProfile(user?.id, next);
+    if (user?.id) {
+      void saveAccountVoiceProfile(user.id, next).then((result) => {
+        setVoicePersistence(result.saved ? 'account' : 'device');
+      });
+    }
   };
 
   const handleSaveByok = () => {
@@ -221,7 +214,10 @@ const ProfileSettings = () => {
           { timedOut: true as const, data: { session: null }, error: null },
         );
         if (cancelled) return;
-        if (result.timedOut) return;
+        if (result.timedOut) {
+          setLoading(false);
+          return;
+        }
         if (!result.data.session) {
           navigate('/auth');
           return;
@@ -248,6 +244,18 @@ const ProfileSettings = () => {
       subscription.unsubscribe();
     };
   }, [navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateVoiceProfile(user?.id).then((result) => {
+      if (cancelled) return;
+      setVoiceProfile(result.profile);
+      setVoicePersistence(result.persistence);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (profile) {
@@ -317,6 +325,14 @@ const ProfileSettings = () => {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-6">
+        <p className="text-sm text-muted-foreground text-center">Your session took too long to load. Reload this page to open Profile Settings.</p>
       </div>
     );
   }
@@ -621,7 +637,7 @@ const ProfileSettings = () => {
                     dimensions: deriveVoiceDimensions(sampleText, voiceProfile.mode),
                   });
                 }}
-                placeholder="Optional: paste a short writing sample you approve. This stays in this browser unless you later save it to your account."
+                placeholder="Optional: paste a short writing sample you approve. It stays on this device until account storage is available, then it is saved only to your account."
                 className="min-h-[80px] text-sm"
               />
               <dl className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
@@ -629,6 +645,11 @@ const ProfileSettings = () => {
                   <div key={key}><dt className="capitalize">{key}</dt><dd className="text-foreground">{String(value)}</dd></div>
                 ))}
               </dl>
+              <p className="text-[11px] text-muted-foreground">
+                {voicePersistence === 'account'
+                  ? 'This writing profile is saved to your account. Other users cannot read it.'
+                  : 'This writing profile is stored on this device for the signed-in account. Account storage is used after the reviewed database change is applied.'}
+              </p>
               <Button
                 type="button"
                 variant="outline"

@@ -13,14 +13,23 @@ export const COMPENSATION_AMBIGUOUS = 'Compensation information is ambiguous and
 export const INSUFFICIENT_INFORMATION = 'Insufficient information';
 
 export const NO_RESULTS_MESSAGE = "We couldn't find opportunities that meet your current criteria.";
-export const SOURCE_UNAVAILABLE_MESSAGE = 'One of our opportunity sources is temporarily unavailable. Your last verified results remain available with their verification dates.';
+export const SOURCE_UNAVAILABLE_MESSAGE = 'One of our opportunity sources is temporarily unavailable. Previously collected listings may still be shown. A source fetch does not verify that each listing is still open.';
 export const SEARCH_FAILED_MESSAGE = "We couldn't complete your opportunity search. Please try again.";
 export const PARTIAL_RESULTS_MESSAGE = 'Some opportunity sources did not respond. The results below come from sources that succeeded and may be incomplete.';
-export const STALE_RESULTS_MESSAGE = 'These listings could not be reverified. Their last verification time is shown; their current status is unconfirmed.';
+export const STALE_RESULTS_MESSAGE = 'These listings are stale. Their last source-check time is shown; their current status is unconfirmed.';
 
 export type WorkArrangement = 'remote' | 'hybrid' | 'onsite' | 'unspecified';
 export type EmploymentKind = 'freelance' | 'contract' | 'full_time' | 'part_time' | 'internship' | 'unspecified';
 export type ListingStatus = 'active' | 'expired' | 'closed' | 'removed' | 'unknown' | 'verification_failed';
+
+export const LISTING_STATUS_MESSAGES: Record<ListingStatus, string> = {
+  active: 'Listing individually verified as open.',
+  unknown: 'Listing status unconfirmed. A source feed fetch is not proof that this job is still open.',
+  expired: 'Listing is stale or expired.',
+  closed: 'Listing is closed.',
+  removed: 'Listing is no longer available.',
+  verification_failed: 'Listing verification failed. This is not proof that the job expired.',
+};
 export type SearchOutcome = 'OK' | 'NO_RESULTS' | 'SOURCE_UNAVAILABLE' | 'SEARCH_FAILED' | 'PARTIAL_RESULTS' | 'STALE_RESULTS';
 export type FitBand = 'strong' | 'partial' | 'low' | 'insufficient';
 export type EvidenceKind = 'explicit' | 'extracted' | 'inferred' | 'unknown';
@@ -696,6 +705,11 @@ export function listingStatusFromVerification(input: {
 /** A successful feed or search fetch does not verify that each listing is still active. */
 export function listingStatusFromFeedFetch(): ListingStatus {
   return 'unknown';
+}
+
+export function listingStatusMessage(status: ListingStatus | string | null | undefined): string {
+  const key = String(status || 'unknown') as ListingStatus;
+  return LISTING_STATUS_MESSAGES[key] || LISTING_STATUS_MESSAGES.unknown;
 }
 
 export function visibilitySummary(input: {
