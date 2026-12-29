@@ -58,3 +58,15 @@ test('plan-included edge functions refuse a lapsed subscription', () => {
     assert.match(src, /past_due_since/);
   }
 });
+
+test('auto-fill and job recommendations require auth before body validation', () => {
+  for (const file of [
+    'supabase/functions/auto-fill-job/index.ts',
+    'supabase/functions/generate-job-recommendations/index.ts',
+  ]) {
+    const src = read(file);
+    const authAt = src.indexOf('Authorization required');
+    const bodyAt = src.indexOf('await req.json()');
+    assert.ok(authAt > 0 && bodyAt > authAt, file);
+  }
+});
