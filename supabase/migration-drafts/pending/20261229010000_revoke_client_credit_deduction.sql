@@ -1,4 +1,5 @@
--- DRAFT. NOT APPLIED. DO NOT RUN against Production without a verified preflight.
+-- Applied to Production project tgexkepjmxydhmahhcnd on 2026-12-28 after a verified preflight.
+-- The SQL below is unchanged from the authorized draft.
 -- Lives in supabase/migration-drafts/pending so a normal migration run and the
 -- production bundle manifest cannot pick it up.
 --

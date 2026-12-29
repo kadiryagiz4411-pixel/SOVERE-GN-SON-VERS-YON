@@ -14,6 +14,7 @@ describe('client credit deduction revoke draft', () => {
     assert.match(draft, /REVOKE ALL ON FUNCTION public\.apply_credit_change\(uuid, integer, text, text, text, text\) FROM PUBLIC, anon, authenticated/);
     assert.match(draft, /GRANT EXECUTE ON FUNCTION public\.apply_credit_change\(uuid, integer, text, text, text, text\) TO service_role/);
     assert.doesNotMatch(draft, /UPDATE public\.profiles|remaining_credits\s*=/);
-    assert.match(draft, /NOT APPLIED/);
+    assert.match(draft, /tgexkepjmxydhmahhcnd/);
+    assert.doesNotMatch(draft, /INSERT |UPDATE |DELETE |ALTER |DROP |CREATE /);
   });
 });

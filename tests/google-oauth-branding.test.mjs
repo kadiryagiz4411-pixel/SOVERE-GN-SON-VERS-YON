@@ -54,7 +54,9 @@ describe('Google OAuth branding', () => {
     assert.match(oauth, /rememberOauthNext/);
     assert.match(oauth, /stashGuestDraft/);
     assert.match(buttons, /mountGoogleSignInButton/);
-    assert.match(buttons, /startGoogleOAuthRedirect/);
+    assert.doesNotMatch(buttons, /startGoogleOAuthRedirect/);
+    assert.doesNotMatch(buttons, /Use Google sign-in in this window/);
+    assert.match(oauth, /startGoogleOAuthRedirect/);
     assert.doesNotMatch(read('src/config/googleAuth.ts'), /client_secret|GOCSPX-/);
   });
 

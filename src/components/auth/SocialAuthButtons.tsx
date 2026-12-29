@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { startGoogleOAuthRedirect, startSocialLogin, type SocialProvider } from '@/lib/oauth';
+import { startSocialLogin, type SocialProvider } from '@/lib/oauth';
 import { mountGoogleSignInButton } from '@/lib/googleIdentity';
 import { rememberOauthNext, stashGuestDraft, type GuestActionKind } from '@/lib/guestMode';
 
@@ -94,25 +94,6 @@ export function SocialAuthButtons({ redirectPath, draft, compact }: SocialAuthBu
         >
           <GoogleMark />
           {busy === 'google' ? 'Connecting…' : 'Continue with Google'}
-        </button>
-      )}
-      {gisReady && (
-        <button
-          type="button"
-          disabled={Boolean(busy)}
-          onClick={() => {
-            if (busy) return;
-            setBusy('google');
-            void startGoogleOAuthRedirect().then(({ error }) => {
-              if (error) {
-                toast.error(error);
-                setBusy(null);
-              }
-            });
-          }}
-          className="text-xs text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline disabled:opacity-70"
-        >
-          Use Google sign-in in this window
         </button>
       )}
     </div>
