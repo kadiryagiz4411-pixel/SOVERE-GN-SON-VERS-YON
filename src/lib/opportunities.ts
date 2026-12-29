@@ -64,9 +64,7 @@ export const OPPORTUNITY_PLATFORMS: Array<OpportunityFilter> = [
   'Remote',
 ];
 
-export function normalizeOpportunityUrl(url?: string | null): string {
-  return String(url || '').trim().replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase();
-}
+export { normalizeOpportunityIdentityUrl as normalizeOpportunityUrl } from '@/lib/opportunityIdentity';
 
 export function platformSearchUrl(platform: string, query?: string): string {
   const q = encodeURIComponent(String(query || 'developer').trim() || 'developer');

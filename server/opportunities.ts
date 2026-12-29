@@ -30,6 +30,11 @@ import {
   visibilitySummary,
   type OpportunityProfile,
 } from './_lib/opportunityIntel.js';
+import {
+  findRowByIdentityUrl,
+  normalizeOpportunityIdentityUrl,
+  sanitizeOpportunityDescription,
+} from './_lib/opportunityIdentity.js';
 
 export type { OpportunityItem, OpportunityPlatform };
 
@@ -82,7 +87,7 @@ async function callerEntitlement(req: Request): Promise<{ userId: string; entitl
 }
 
 function normalizeQueueUrl(url: string): string {
-  return String(url || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+  return normalizeOpportunityIdentityUrl(url);
 }
 
 async function persistIngestedJobs(
@@ -114,19 +119,11 @@ async function persistIngestedJobs(
     const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];
     if (!profiles.length) return 0;
 
-    let existingRes = await fetch(
-      `${supabaseUrl}/rest/v1/apply_queue?select=job_url&user_id=eq.${encodeURIComponent(userId)}&order=match_score.desc&limit=120`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          apikey: anon,
-          Accept: 'application/json',
-        },
-      },
-    );
-    if (!existingRes.ok) {
-      existingRes = await fetch(
-        `${supabaseUrl}/rest/v1/apply_queue?select=job_url&user_id=eq.${encodeURIComponent(userId)}&limit=120`,
+    const existing = new Set<string>();
+    const pageSize = 500;
+    for (let offset = 0; offset < 20000; offset += pageSize) {
+      const existingRes = await fetch(
+        `${supabaseUrl}/rest/v1/apply_queue?select=job_url&user_id=eq.${encodeURIComponent(userId)}&order=created_at.asc&limit=${pageSize}&offset=${offset}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -135,11 +132,15 @@ async function persistIngestedJobs(
           },
         },
       );
+      if (!existingRes.ok) break;
+      const existingRows = await existingRes.json().catch(() => []);
+      const page = Array.isArray(existingRows) ? existingRows as Array<{ job_url?: string }> : [];
+      for (const row of page) {
+        const identity = normalizeQueueUrl(String(row.job_url || ''));
+        if (identity) existing.add(identity);
+      }
+      if (page.length < pageSize) break;
     }
-    const existingRows = existingRes.ok ? await existingRes.json().catch(() => []) : [];
-    const existing = new Set(
-      (Array.isArray(existingRows) ? existingRows : []).map((row: { job_url?: string }) => normalizeQueueUrl(String(row.job_url || ''))),
-    );
 
     const batchId = crypto.randomUUID();
     const rows = sortByMatchDesc(items)
@@ -195,21 +196,361 @@ async function persistIngestedJobs(
       });
 
     if (!rows.length) return 0;
+    const persistHeaders = {
+      Authorization: `Bearer ${token}`,
+      apikey: anon,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    };
     const persistRes = await fetch(`${supabaseUrl}/rest/v1/apply_queue`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        apikey: anon,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
+      headers: persistHeaders,
       body: JSON.stringify(rows),
     });
-    if (!persistRes.ok) return 0;
-    return rows.length;
+    if (persistRes.ok) return rows.length;
+    const detail = await persistRes.text().catch(() => '');
+    if (!/duplicate key|unique constraint|23505/i.test(detail)) return 0;
+    let inserted = 0;
+    for (const row of rows) {
+      const one = await fetch(`${supabaseUrl}/rest/v1/apply_queue`, {
+        method: 'POST',
+        headers: persistHeaders,
+        body: JSON.stringify([row]),
+      });
+      if (one.ok) inserted += 1;
+    }
+    return inserted;
   } catch {
     return 0;
   }
+}
+
+async function confirmedUser(req: Request): Promise<{ userId: string; token: string; supabaseUrl: string; anon: string } | null> {
+  const token = bearerToken(req);
+  if (!token) return null;
+  const supabaseUrl = firstEnv('SUPABASE_URL', 'VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL').replace(/\/$/, '');
+  const anon = firstEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
+  if (!supabaseUrl || !anon) return null;
+  const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${token}`, apikey: anon },
+  });
+  if (!userRes.ok) return null;
+  const user = await userRes.json().catch(() => ({})) as { id?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
+  const userId = String(user.id || '');
+  if (!userId || (!user.email_confirmed_at && !user.confirmed_at)) return null;
+  return { userId, token, supabaseUrl, anon };
+}
+
+function authHeaders(caller: { token: string; anon: string }): Record<string, string> {
+  return {
+    Authorization: `Bearer ${caller.token}`,
+    apikey: caller.anon,
+    Accept: 'application/json',
+  };
+}
+
+type StoredOpportunityRow = {
+  id?: string;
+  job_url?: string | null;
+  job_title?: string | null;
+  company?: string | null;
+  platform?: string | null;
+  budget?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+};
+
+const opportunityWriteLocks = new Map<string, Promise<unknown>>();
+
+async function withOpportunityWriteLock<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = opportunityWriteLocks.get(key) || Promise.resolve();
+  let release: () => void = () => undefined;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  const chained = previous.catch(() => undefined).then(() => current);
+  opportunityWriteLocks.set(key, chained);
+  await previous.catch(() => undefined);
+  try {
+    return await work();
+  } finally {
+    release();
+    if (opportunityWriteLocks.get(key) === chained) opportunityWriteLocks.delete(key);
+  }
+}
+
+async function listUserRows(
+  caller: { userId: string; token: string; supabaseUrl: string; anon: string },
+  table: 'apply_queue' | 'applications',
+  select: string,
+): Promise<StoredOpportunityRow[]> {
+  const rows: StoredOpportunityRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; offset < 20000; offset += pageSize) {
+    let res = await fetch(
+      `${caller.supabaseUrl}/rest/v1/${table}?select=${select}&user_id=eq.${encodeURIComponent(caller.userId)}&order=created_at.asc&limit=${pageSize}&offset=${offset}`,
+      { headers: authHeaders(caller) },
+    );
+    if (!res.ok && offset === 0) {
+      res = await fetch(
+        `${caller.supabaseUrl}/rest/v1/${table}?select=${select}&user_id=eq.${encodeURIComponent(caller.userId)}&limit=${pageSize}&offset=${offset}`,
+        { headers: authHeaders(caller) },
+      );
+    }
+    if (!res.ok) break;
+    const batch = await res.json().catch(() => []);
+    const page = Array.isArray(batch) ? batch as StoredOpportunityRow[] : [];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
+}
+
+function rowCreatedAt(row: StoredOpportunityRow): number {
+  const parsed = Date.parse(String(row.created_at || ''));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+async function reconcileInsertedDuplicate(
+  caller: { userId: string; token: string; supabaseUrl: string; anon: string },
+  table: 'apply_queue' | 'applications',
+  pageUrl: string,
+  insertedId: string,
+): Promise<StoredOpportunityRow | null> {
+  const rows = await listUserRows(caller, table, 'id,job_url,status,created_at');
+  const matches = rows.filter((row) => normalizeOpportunityIdentityUrl(row.job_url) === normalizeOpportunityIdentityUrl(pageUrl));
+  if (matches.length <= 1) return findRowByIdentityUrl(matches, pageUrl);
+  const keeper = [...matches].sort((left, right) => {
+    const delta = rowCreatedAt(left) - rowCreatedAt(right);
+    if (delta !== 0) return delta;
+    return String(left.id || '').localeCompare(String(right.id || ''));
+  })[0];
+  if (insertedId && keeper?.id && keeper.id !== insertedId) {
+    await fetch(
+      `${caller.supabaseUrl}/rest/v1/${table}?id=eq.${encodeURIComponent(insertedId)}&user_id=eq.${encodeURIComponent(caller.userId)}`,
+      { method: 'DELETE', headers: authHeaders(caller) },
+    ).catch(() => undefined);
+  }
+  return keeper || null;
+}
+
+async function listSavedOpportunities(req: Request): Promise<Response> {
+  const caller = await confirmedUser(req);
+  if (!caller) {
+    return jsonNoStore({ success: false, error: 'auth_required', message: 'Sign in on Sovereign to see saved opportunities.' }, 401);
+  }
+  const rows = await listUserRows(caller, 'applications', 'id,job_title,company,job_url,status,created_at');
+  const items = rows
+    .filter((row) => String(row.status || '').toLowerCase() === 'saved')
+    .map((row) => ({
+      id: String(row.id || ''),
+      title: String(row.job_title || ''),
+      company: String(row.company || ''),
+      url: String(row.job_url || ''),
+      platform: '',
+      budget: '',
+      status: String(row.status || 'saved'),
+      reopenPath: '/pipeline',
+    }))
+    .filter((row) => row.url)
+    .slice(-40);
+  return jsonNoStore({ success: true, items, saved: items.length, page: '/pipeline' });
+}
+
+async function handleExtensionOpportunityWrite(
+  req: Request,
+  body: {
+    intent?: string;
+    pageUrl?: string;
+    pageTitle?: string;
+    pageText?: string;
+    jobDescription?: string;
+    company?: string;
+    budget?: string;
+    platform?: string;
+    skills?: string[];
+  },
+): Promise<Response> {
+  const intent = body.intent === 'queue' ? 'queue' : 'save';
+  const caller = await confirmedUser(req);
+  if (!caller) {
+    return jsonNoStore({ success: false, error: 'auth_required', message: 'Sign in on Sovereign before saving.', persisted: 0 }, 401);
+  }
+  const pageUrl = String(body.pageUrl || '').trim();
+  const pageTitle = String(body.pageTitle || '').trim().slice(0, 200);
+  if (!normalizeOpportunityIdentityUrl(pageUrl) || pageTitle.length < 2) {
+    return jsonNoStore({ success: false, error: 'invalid_opportunity', message: 'This page does not have a stable opportunity URL and title.', persisted: 0 }, 400);
+  }
+  const description = sanitizeOpportunityDescription(body.jobDescription || body.pageText || '');
+  const company = String(body.company || '').trim().slice(0, 200);
+  const budget = String(body.budget || '').trim().slice(0, 160);
+  const skills = Array.isArray(body.skills) ? body.skills.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 16) : [];
+  let platform = 'Web';
+  try { platform = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch { platform = 'Web'; }
+  const lockKey = `${caller.userId}:${intent}:${normalizeOpportunityIdentityUrl(pageUrl)}`;
+
+  return withOpportunityWriteLock(lockKey, async () => {
+    const queuedRows = await listUserRows(caller, 'apply_queue', 'id,job_url,status,created_at');
+    const savedRows = await listUserRows(caller, 'applications', 'id,job_url,status,created_at');
+    const existingQueue = findRowByIdentityUrl(queuedRows, pageUrl);
+    const existingSaved = findRowByIdentityUrl(savedRows, pageUrl);
+
+    if (intent === 'save') {
+      if (existingSaved) {
+        const alsoQueued = Boolean(existingQueue);
+        return jsonNoStore({
+          success: true,
+          intent: 'save',
+          saved: true,
+          duplicate: true,
+          queued: alsoQueued,
+          persisted: 0,
+          url: pageUrl,
+          status: String(existingSaved.status || 'saved'),
+          reopenPath: '/pipeline',
+          message: alsoQueued
+            ? 'This opportunity is already saved in your application pipeline. It is also already in your Apply Queue.'
+            : 'This opportunity is already saved in your application pipeline.',
+        });
+      }
+      const row: Record<string, unknown> = {
+        user_id: caller.userId,
+        job_title: pageTitle,
+        company: company || platform,
+        job_url: pageUrl,
+        job_description: description,
+        status: 'saved',
+        notes: '',
+      };
+      if (existingQueue?.id) row.opportunity_id = String(existingQueue.id);
+      let insertRes = await fetch(`${caller.supabaseUrl}/rest/v1/applications`, {
+        method: 'POST',
+        headers: { ...authHeaders(caller), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify([row]),
+      });
+      let insertDetail = '';
+      if (!insertRes.ok && row.opportunity_id) {
+        insertDetail = await insertRes.text().catch(() => '');
+        if (/opportunity_id/i.test(insertDetail)) {
+          const { opportunity_id: _opportunityId, ...withoutRef } = row;
+          insertRes = await fetch(`${caller.supabaseUrl}/rest/v1/applications`, {
+            method: 'POST',
+            headers: { ...authHeaders(caller), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify([withoutRef]),
+          });
+          insertDetail = '';
+        }
+      }
+      if (!insertRes.ok) {
+        const detail = insertDetail || await insertRes.text().catch(() => '');
+        if (/duplicate key|unique constraint|23505/i.test(detail)) {
+          const raced = findRowByIdentityUrl(await listUserRows(caller, 'applications', 'id,job_url,status,created_at'), pageUrl);
+          if (raced) {
+            return jsonNoStore({
+              success: true,
+              intent: 'save',
+              saved: true,
+              duplicate: true,
+              queued: Boolean(existingQueue),
+              persisted: 0,
+              url: pageUrl,
+              status: String(raced.status || 'saved'),
+              reopenPath: '/pipeline',
+              message: 'This opportunity is already saved in your application pipeline.',
+            });
+          }
+        }
+        return jsonNoStore({ success: false, error: 'save_failed', message: 'Sovereign did not save this opportunity.', persisted: 0, saved: false }, 502);
+      }
+      const inserted = await insertRes.json().catch(() => []);
+      const insertedId = String((Array.isArray(inserted) ? inserted[0]?.id : '') || '');
+      const keeper = await reconcileInsertedDuplicate(caller, 'applications', pageUrl, insertedId);
+      const duplicate = Boolean(keeper?.id && insertedId && keeper.id !== insertedId);
+      const alsoQueued = Boolean(existingQueue);
+      return jsonNoStore({
+        success: true,
+        intent: 'save',
+        saved: true,
+        duplicate,
+        queued: alsoQueued,
+        persisted: duplicate ? 0 : 1,
+        url: pageUrl,
+        status: 'saved',
+        reopenPath: '/pipeline',
+        message: alsoQueued
+          ? 'Saved to your application pipeline. This listing is also already in your Apply Queue. No application was submitted.'
+          : 'Saved to your application pipeline. This was not added to the Apply Queue. No application was submitted.',
+      });
+    }
+
+    if (existingQueue) {
+      return jsonNoStore({
+        success: true,
+        intent: 'queue',
+        saved: Boolean(existingSaved),
+        queued: true,
+        duplicate: true,
+        persisted: 0,
+        url: pageUrl,
+        status: String(existingQueue.status || 'pending'),
+        reopenPath: '/apply-queue',
+        message: `This opportunity is already in the Apply Queue with status ${String(existingQueue.status || 'pending')}. No application was submitted.`,
+      });
+    }
+    const insertRes = await fetch(`${caller.supabaseUrl}/rest/v1/apply_queue`, {
+      method: 'POST',
+      headers: { ...authHeaders(caller), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify([{
+        user_id: caller.userId,
+        job_title: pageTitle,
+        company: company || platform,
+        platform,
+        budget,
+        job_url: pageUrl,
+        job_description: description,
+        status: 'pending',
+        generated_proposal: '',
+        skills_matched: skills,
+      }]),
+    });
+    if (!insertRes.ok) {
+      const detail = await insertRes.text().catch(() => '');
+      if (/duplicate key|unique constraint|23505/i.test(detail)) {
+        const raced = findRowByIdentityUrl(await listUserRows(caller, 'apply_queue', 'id,job_url,status,created_at'), pageUrl);
+        if (raced) {
+          return jsonNoStore({
+            success: true,
+            intent: 'queue',
+            saved: Boolean(existingSaved),
+            queued: true,
+            duplicate: true,
+            persisted: 0,
+            url: pageUrl,
+            status: String(raced.status || 'pending'),
+            reopenPath: '/apply-queue',
+            message: 'This opportunity is already in the Apply Queue. No application was submitted.',
+          });
+        }
+      }
+      return jsonNoStore({ success: false, error: 'queue_failed', message: 'Sovereign did not add this opportunity to the Apply Queue.', queued: false }, 502);
+    }
+    const inserted = await insertRes.json().catch(() => []);
+    const insertedId = String((Array.isArray(inserted) ? inserted[0]?.id : '') || '');
+    const keeper = await reconcileInsertedDuplicate(caller, 'apply_queue', pageUrl, insertedId);
+    const duplicate = Boolean(keeper?.id && insertedId && keeper.id !== insertedId);
+    return jsonNoStore({
+      success: true,
+      intent: 'queue',
+      saved: Boolean(existingSaved),
+      queued: true,
+      duplicate,
+      persisted: duplicate ? 0 : 1,
+      url: pageUrl,
+      status: 'pending',
+      reopenPath: '/apply-queue',
+      message: existingSaved
+        ? 'Added to the Apply Queue with status pending. This listing is also saved in your application pipeline. No application was submitted.'
+        : 'Added to the Apply Queue with status pending. No application was submitted.',
+    });
+  });
 }
 
 function platformParam(raw: string | null): OpportunityPlatform | 'All' | 'Remote' {
@@ -234,6 +575,9 @@ async function handleRequest(req: Request): Promise<Response> {
 
   try {
     const url = new URL(req.url);
+    if (req.method === 'GET' && url.searchParams.get('intent') === 'saved') {
+      return listSavedOpportunities(req);
+    }
     const keywords = parseKeywords(url.searchParams.get('q') || url.searchParams.get('query') || '');
     let platform = platformParam(url.searchParams.get('platform'));
     const ingested: OpportunityItem[] = [];
@@ -254,7 +598,14 @@ async function handleRequest(req: Request): Promise<Response> {
         skills?: string[];
         profile?: MatchProfile & Partial<OpportunityProfile>;
         refill?: boolean;
+        intent?: string;
+        company?: string;
+        budget?: string;
+        jobDescription?: string;
       }>(req);
+      if (body.intent === 'save' || body.intent === 'queue') {
+        return handleExtensionOpportunityWrite(req, body);
+      }
       const extra = parseKeywords(body.q || body.query || '');
       const skillList = Array.isArray(body.skills) ? body.skills : extra;
       if (body.platform) platform = platformParam(body.platform);

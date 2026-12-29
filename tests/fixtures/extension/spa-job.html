@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Job A</title>
+  </head>
+  <body>
+    <main id="root">
+      <article>
+        <h1>Job A Role</h1>
+        <p>Company: Alpha Works</p>
+        <h2>Responsibilities</h2>
+        <p>Support the first role with API maintenance and on-call coverage for the billing service.</p>
+        <h2>Requirements</h2>
+        <p>Node.js and PostgreSQL are required for Job A.</p>
+      </article>
+    </main>
+    <script>
+      window.addEventListener('popstate', () => {
+        const kind = new URLSearchParams(location.search).get('job') === 'b' ? 'b' : 'a';
+        window.showJob(kind, true);
+      });
+      window.showJob = function showJob(kind, fromHistory) {
+        if (kind === 'b') {
+          if (!fromHistory) history.pushState({}, '', '?job=b');
+          document.title = 'Job B';
+          document.getElementById('root').innerHTML = `
+            <article>
+              <h1>Job B Role</h1>
+              <p>Company: Beta Works</p>
+              <h2>Responsibilities</h2>
+              <p>Operate the second role with cluster upgrades and Terraform reviews for production.</p>
+              <h2>Requirements</h2>
+              <p>Kubernetes and Terraform are required for Job B.</p>
+            </article>`;
+          return;
+        }
+        if (!fromHistory) history.pushState({}, '', '?job=a');
+        document.title = 'Job A';
+        document.getElementById('root').innerHTML = `
+          <article>
+            <h1>Job A Role</h1>
+            <p>Company: Alpha Works</p>
+            <h2>Responsibilities</h2>
+            <p>Support the first role with API maintenance and on-call coverage for the billing service.</p>
+            <h2>Requirements</h2>
+            <p>Node.js and PostgreSQL are required for Job A.</p>
+          </article>`;
+      };
+    </script>
+  </body>
+</html>

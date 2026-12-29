@@ -111,6 +111,12 @@ const CVBuilder = () => {
       const url = new URL(window.location.href);
       url.searchParams.delete('handoff');
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      if (handoff?.kind === 'cv' && handoff.cv?.text) {
+        setUploadedText(handoff.cv.text);
+        setActiveTab('upload');
+        toast.success('CV loaded from the extension.');
+        return;
+      }
       if (!handoff || handoff.kind !== 'job') {
         toast.error('The scan from the extension expired. Scan the job again.');
         return;

@@ -20,6 +20,7 @@ const jobA = {
   hash: 'hash-a',
   discarded: false,
   kind: 'job',
+  pageType: 'job',
 };
 
 const jobB = {
@@ -44,11 +45,11 @@ describe('extension page identity', () => {
 
   test('an unsupported page does not keep a previous job result', () => {
     const support = pageState.supportFromScan({
-      pageUrl: 'https://www.youtube.com/watch?v=abc',
+      pageUrl: 'chrome://extensions',
       discarded: true,
-      discardReason: 'non-job',
+      discardReason: 'restricted',
       pageText: '',
-    }, 'https://www.youtube.com/watch?v=abc');
+    }, 'chrome://extensions');
     assert.equal(support.state, 'unsupported');
     assert.equal(pageState.resultBelongsToPage(jobA, 'https://www.youtube.com/watch?v=abc', jobA.hash), false);
   });
@@ -62,6 +63,81 @@ describe('extension page identity', () => {
   test('a dynamic update with a new content hash invalidates the earlier result', () => {
     const updated = { url: jobA.pageUrl, hash: 'hash-a-updated' };
     assert.equal(pageState.resultBelongsToPage({ url: jobA.pageUrl, hash: jobA.hash }, jobA.pageUrl, updated.hash), false);
+  });
+
+  test('read permission is bound to the tab captured before the prompt', () => {
+    const intended = { tabId: 7, url: 'https://jobs.example.test/roles/backend' };
+    assert.deepEqual(pageState.pageReadOrigins(intended.url), ['https://jobs.example.test/*']);
+    assert.deepEqual(pageState.pageReadOrigins('https://sovereignapp.pro/dashboard'), []);
+    assert.deepEqual(pageState.pageReadOrigins('not-a-url'), []);
+    assert.equal(pageState.decidePageRead({ intended, current: intended, permission: 'granted' }).ok, true);
+    assert.match(
+      pageState.decidePageRead({ intended, current: intended, permission: 'denied' }).reason,
+      /not granted|until you allow it/,
+    );
+    assert.match(
+      pageState.decidePageRead({
+        intended,
+        current: { tabId: 8, url: 'https://jobs.example.test/roles/other' },
+        permission: 'granted',
+      }).reason,
+      /tab changed/,
+    );
+    assert.match(
+      pageState.decidePageRead({
+        intended,
+        current: { tabId: 7, url: 'https://jobs.example.test/roles/backend-b' },
+        permission: 'granted',
+      }).reason,
+      /tab changed/,
+    );
+  });
+
+  test('a CV page with enough text can be used for CV actions', () => {
+    const support = pageState.supportFromScan({
+      pageUrl: 'https://example.test/cv/alex',
+      pageType: 'cv',
+      kind: 'cv',
+      jobDescription: 'Professional summary. Work experience at Northwind Labs. Education and skills in Node.js and PostgreSQL.',
+      pageText: 'Professional summary. Work experience at Northwind Labs. Education and skills in Node.js and PostgreSQL.',
+      discarded: false,
+    }, 'https://example.test/cv/alex');
+    assert.equal(support.state, 'extracted');
+    assert.equal(support.pageType, 'cv');
+  });
+
+  test('a general webpage with enough text is not treated as a job', () => {
+    const support = pageState.supportFromScan({
+      pageUrl: 'https://example.test/pasta',
+      pageType: 'general',
+      jobDescription: 'This cooking article is long enough to pass a length check. It mentions a job, a company, and experience in ordinary language without a posting.',
+      pageText: 'This cooking article is long enough to pass a length check. It mentions a job, a company, and experience in ordinary language without a posting.',
+      discarded: false,
+    }, 'https://example.test/pasta');
+    assert.equal(support.state, 'general');
+    assert.match(support.reason, /No analyzable content found/i);
+  });
+
+  test('a stale asynchronous result is rejected when the sequence or hash changed', () => {
+    assert.equal(pageState.acceptAsyncResult(1, 1, 'hash-a', 'hash-a'), true);
+    assert.equal(pageState.acceptAsyncResult(1, 2, 'hash-a', 'hash-a'), false);
+    assert.equal(pageState.acceptAsyncResult(2, 2, 'hash-a', 'hash-b'), false);
+  });
+
+  test('matching requires a signed-in user, a current opportunity, and a CV', () => {
+    const opportunity = {
+      scan: { pageType: 'job', title: 'Backend Engineer' },
+      analysis: { hash: 'hash-a' },
+    };
+    assert.equal(pageState.matchReadiness({ signedIn: false, opportunity, cvText: 'Node.js and PostgreSQL experience on billing APIs.' }).ok, false);
+    assert.match(pageState.matchReadiness({ signedIn: true, opportunity: null, cvText: 'Node.js and PostgreSQL experience on billing APIs.' }).reason, /opportunity/i);
+    assert.match(pageState.matchReadiness({ signedIn: true, opportunity, cvText: '' }).reason, /No CV/i);
+    assert.match(pageState.matchReadiness({ signedIn: true, sessionExpired: true, opportunity, cvText: 'Node.js and PostgreSQL experience on billing APIs.' }).reason, /Session expired/);
+    assert.match(pageState.matchReadiness({ signedIn: true, entitled: false, opportunity, cvText: 'Node.js and PostgreSQL experience on billing APIs.' }).reason, /access/i);
+    assert.equal(pageState.matchReadiness({ signedIn: true, opportunity, cvText: 'Node.js and PostgreSQL experience on billing APIs.' }).ok, true);
+    const evidence = pageState.evidenceFromCv(['Node.js', 'Kubernetes', 'Terraform'], 'Built Node.js services. Some Terraform notes.', ['Node.js']);
+    assert.deepEqual(evidence.partial, ['Terraform']);
+    assert.deepEqual(evidence.missing, ['Kubernetes']);
   });
 
   test('short page text is insufficient and is not analyzed', () => {
@@ -91,14 +167,30 @@ describe('extension scan and analysis wiring', () => {
   const html = read('public/extension/sidepanel.html');
 
   test('the scrape is pinned to the active top frame and stale results are cleared', () => {
-    assert.equal(manifest.version, '1.9.0');
-    assert.match(background, /frameId: 0/);
+    assert.equal(manifest.version, '1.10.0');
+    assert.deepEqual(manifest.content_scripts[0].matches, ['https://sovereignapp.pro/*', 'https://www.sovereignapp.pro/*']);
+    assert.deepEqual(manifest.host_permissions, ['https://sovereignapp.pro/*', 'https://www.sovereignapp.pro/*']);
+    assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']);
+    assert.match(sidepanel, /permissions\.request/);
+    assert.match(sidepanel, /readActiveIdentity/);
+    assert.match(sidepanel, /decidePageRead/);
+    const readPageSource = sidepanel.slice(sidepanel.indexOf('async function readPage'), sidepanel.indexOf('function useManualText'));
+    assert.ok(readPageSource.indexOf('requestPageAccess(clickPage.url)') < readPageSource.indexOf('await readActiveIdentity'));
+    assert.match(readPageSource, /The active tab changed before the page could be read/);
+    assert.doesNotMatch(sidepanel, /https:\/\/\*\/\*/);
+    assert.doesNotMatch(sidepanel, /http:\/\/\*\/\*/);
+    assert.equal(manifest.content_scripts[0].all_frames, false);
+    assert.match(background, /files: \['extract\.js'\]/);
     assert.match(background, /frameIds: \[0\]/);
     assert.match(background, /pageMatchesTab/);
+    assert.match(background, /if \(!tabUrl \|\| !pageUrl\) return false/);
     assert.match(content, /if \(!isTopFrame\)/);
+    assert.match(content, /pushState/);
     assert.match(sidepanel, /PAGE_IDENTITY_CHANGED/);
     assert.match(sidepanel, /resultBelongsToPage/);
     assert.match(sidepanel, /state\.scan = null/);
+    assert.match(sidepanel, /tabId/);
+    assert.match(read('public/extension/extract.js'), /readActivePage/);
     assert.doesNotMatch(html, /Scan an Upwork job/);
     assert.doesNotMatch(sidepanel, /Scan an Upwork job/);
   });
@@ -108,17 +200,27 @@ describe('extension scan and analysis wiring', () => {
     assert.match(sidepanel, /scoreOnly: true/);
     assert.match(sidepanel, /type: 'SMART_MATCH'/);
     assert.match(sidepanel, /type: 'SAVE_OPPORTUNITY'/);
+    assert.match(sidepanel, /type: 'ADD_APPLY_QUEUE'/);
+    assert.match(sidepanel, /type: 'CHECK_PAGE_IDENTITY'/);
+    assert.match(sidepanel, /Match Against Opportunity|matchOpportunity/);
+    assert.match(background, /intent: 'save'/);
+    assert.match(background, /intent: 'queue'/);
     assert.match(background, /Page text stays local until the user explicitly starts analysis/);
     assert.match(background, /Analysis is started only by an explicit side-panel action/);
     assert.doesNotMatch(content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''), /\bfetch\(/);
   });
 
   test('the rebuilt panel exposes the working sections and real Sovereign routes', () => {
-    for (const label of ['Home', 'Current page', 'Analysis', 'CV and proposal', 'Apply Queue', 'Account', 'Settings']) {
-      assert.match(html, new RegExp(label));
+    for (const label of ['Page', 'Apply Queue', 'Account', 'Settings', 'Create CV for this job', 'Generated document']) {
+      assert.match(`${html}\n${sidepanel}`, new RegExp(label));
     }
     assert.match(html, /https:\/\/sovereignapp\.pro\/b2b/);
     assert.match(html, /https:\/\/sovereignapp\.pro\/apply-queue/);
+    assert.match(html, /https:\/\/sovereignapp\.pro\/pipeline/);
+    assert.match(html, /Refresh \/ Rescan/);
+    assert.match(html, /Analyze CV/);
+    assert.match(html, /Match Against Opportunity/);
+    assert.match(sidepanel, /\/cv-analyzer/);
     assert.match(sidepanel, /\/cv-builder/);
     assert.match(sidepanel, /cover-letter/);
     assert.match(read('src/pages/CVBuilder.tsx'), /requestExtensionHandoff/);

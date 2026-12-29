@@ -1,5 +1,5 @@
 const API_BASE_URL = 'https://sovereignapp.pro';
-const BUILD_AT = '2026-12-28T23:30:03.301Z'; // auto-injected by buildExtensionZip.mjs
+const BUILD_AT = '2026-12-29T03:50:23.917Z'; // auto-injected by buildExtensionZip.mjs
 const PARSE_DOM_PATH = '/api/extension/parse-dom';
 const GENERATE_CV_PATH = '/api/generate-cv';
 const SMART_MATCH_PATH = '/api/smart-match';

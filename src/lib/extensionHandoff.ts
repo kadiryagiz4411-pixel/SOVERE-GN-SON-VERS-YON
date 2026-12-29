@@ -24,7 +24,8 @@ export type HandoffIntent = 'proposal' | 'cover-letter' | 'optimize-cv' | 'analy
 
 export type ExtensionHandoff =
   | { kind: 'job'; id: string; at: number; job: HandoffJob; cv?: HandoffCv | null; intent?: HandoffIntent }
-  | { kind: 'candidates'; id: string; at: number; candidates: HandoffCv[] };
+  | { kind: 'candidates'; id: string; at: number; candidates: HandoffCv[] }
+  | { kind: 'cv'; id: string; at: number; cv: HandoffCv; intent?: 'analyze' | 'improve' | 'match' };
 
 const REQUEST = 'SOVEREIGN_HANDOFF_REQUEST';
 const RESPONSE = 'SOVEREIGN_HANDOFF';
@@ -53,7 +54,7 @@ export function requestExtensionHandoff(id: string, timeoutMs = 6000): Promise<E
       if (event.source !== window || event.origin !== window.location.origin) return;
       const data = event.data as { type?: string; id?: string; payload?: ExtensionHandoff | null };
       if (data?.type !== RESPONSE || data.id !== id) return;
-      finish(data.payload && (data.payload.kind === 'job' || data.payload.kind === 'candidates') ? data.payload : null);
+      finish(data.payload && (data.payload.kind === 'job' || data.payload.kind === 'candidates' || data.payload.kind === 'cv') ? data.payload : null);
     };
     window.addEventListener('message', onMessage);
     const ask = () => window.postMessage({ type: REQUEST, id }, window.location.origin);

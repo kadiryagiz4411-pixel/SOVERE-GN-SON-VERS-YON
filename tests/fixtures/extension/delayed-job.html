@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Loading role</title>
+  </head>
+  <body>
+    <main id="root"><p>Loading…</p></main>
+    <script>
+      setTimeout(() => {
+        document.title = 'Platform Engineer | Harbor';
+        document.getElementById('root').innerHTML = `
+          <article>
+            <h1>Platform Engineer</h1>
+            <p>Company: Harbor Systems</p>
+            <h2>Responsibilities</h2>
+            <p>Operate Kubernetes clusters and Terraform modules for the production platform.</p>
+            <h2>Requirements</h2>
+            <p>Kubernetes, Terraform, and on-call experience are required.</p>
+          </article>`;
+      }, 2500);
+    </script>
+  </body>
+</html>

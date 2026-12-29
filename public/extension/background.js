@@ -21,7 +21,17 @@ chrome.action.onClicked.addListener(async (tab) => {
   await chrome.sidePanel.open({ tabId: tab.id });
 });
 
-chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+const ALLOWED_MESSAGES = new Set([
+  'GET_ACTIVE_PAGE', 'SCRAPE_ACTIVE_TAB', 'CHECK_PAGE_IDENTITY', 'SAVE_OPPORTUNITY', 'ADD_APPLY_QUEUE',
+  'LIST_SAVED_OPPORTUNITIES', 'LOGOUT', 'INJECT_PROPOSAL',
+  'PARSE_DOM', 'GENERATE_CV', 'GENERATE_PROPOSAL', 'AUTHORIZE_DOWNLOAD', 'SMART_MATCH', 'FETCH_ME', 'SYNC_SESSION', 'PING_API',
+  'JOB_TARGET_CHANGED', 'VIEWPORT_FOCUS', 'VIEWPORT_SCANNING', 'FORCE_VIEWPORT_SCAN',
+  'SCAN_ACTIVE_SCREEN', 'GET_VIEWPORT_TARGET', 'PAGE_IDENTITY_CHANGED',
+]);
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (sender?.id && sender.id !== chrome.runtime.id) return false;
+  if (!request || typeof request.type !== 'string' || !ALLOWED_MESSAGES.has(request.type)) return false;
   if (request.type === 'GET_ACTIVE_PAGE') {
     readActivePage()
       .then((data) => sendResponse({ success: true, data }))
@@ -36,9 +46,32 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
     return true;
   }
 
+  if (request.type === 'CHECK_PAGE_IDENTITY') {
+    checkPageIdentity()
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
   if (request.type === 'SAVE_OPPORTUNITY') {
     const path = typeof OPPORTUNITIES_PATH === 'string' ? OPPORTUNITIES_PATH : '/api/opportunities';
-    postJson(path, { ...(request.payload || {}), refill: false }, 20000)
+    postJson(path, { ...(request.payload || {}), intent: 'save', refill: false }, 20000)
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'ADD_APPLY_QUEUE') {
+    const path = typeof OPPORTUNITIES_PATH === 'string' ? OPPORTUNITIES_PATH : '/api/opportunities';
+    postJson(path, { ...(request.payload || {}), intent: 'queue', refill: false }, 20000)
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'LIST_SAVED_OPPORTUNITIES') {
+    const path = typeof OPPORTUNITIES_PATH === 'string' ? OPPORTUNITIES_PATH : '/api/opportunities';
+    getJson(`${path}?intent=saved`, 15000)
       .then((data) => sendResponse({ success: true, data }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
@@ -71,9 +104,23 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   }
 
   if (request.type === 'GENERATE_CV') {
-    postJson(GENERATE_CV_PATH, request.payload)
+    postJson(GENERATE_CV_PATH, request.payload, 60000)
       .then((data) => sendResponse({ success: true, data }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'GENERATE_PROPOSAL') {
+    postJson('/api/proposal', request.payload, 50000)
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'AUTHORIZE_DOWNLOAD') {
+    postJson('/api/downloads/authorize', {}, 15000)
+      .then((data) => sendResponse({ success: true, data }))
+      .catch(() => sendResponse({ success: true, data: { watermarkFree: false, remaining: 0 } }));
     return true;
   }
 
@@ -207,13 +254,13 @@ async function authHeaders() {
  * content script.
  */
 function withTimeout(promise, ms, label) {
+  let timeoutId = 0;
   const timeoutPromise = new Promise((_resolve, reject) => {
-    const id = setTimeout(() => {
-      clearTimeout(id);
+    timeoutId = setTimeout(() => {
       reject(new Error(`[Sovereign] ${label || 'Request'} timed out after ${ms}ms`));
     }, ms);
   });
-  return Promise.race([promise, timeoutPromise]);
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timeoutId));
 }
 
 function fetchNoRedirect(url, init, timeoutMs = 15000) {
@@ -565,6 +612,25 @@ async function fetchMe(accessToken) {
   throw new Error(data.message || data.error || 'Could not reach Sovereign. Try again in a moment.');
 }
 
+async function getJson(path, timeoutMs = 15000) {
+  const extra = await authHeaders();
+  const join = path.includes('?') ? '&' : '?';
+  const res = await withTimeout(
+    fetchNoRedirect(`${apiUrl(path)}${join}t=${Date.now()}`, {
+      method: 'GET',
+      headers: extra,
+    }, timeoutMs),
+    timeoutMs,
+    `GET ${path}`,
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) throw new Error('Session expired, please sign in');
+    throw new Error(data.message || data.error || `Server Error ${res.status}`);
+  }
+  return data;
+}
+
 async function postJson(path, payload, timeoutMs = 15000) {
   const extra = await authHeaders();
   const res = await withTimeout(
@@ -618,7 +684,7 @@ function isRestrictedUrl(href) {
 }
 
 function pageMatchesTab(tabUrl, pageUrl) {
-  if (!tabUrl || !pageUrl) return true;
+  if (!tabUrl || !pageUrl) return false;
   if (typeof SovereignPageState !== 'undefined' && SovereignPageState.samePage) {
     return SovereignPageState.samePage(tabUrl, pageUrl);
   }
@@ -629,10 +695,13 @@ async function readActivePage() {
   const tab = await activeBrowserTab();
   if (!tab?.id) throw new Error('No active browser tab found.');
   const url = String(tab.url || '');
+  let host = '';
+  try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { host = ''; }
   return {
     tabId: tab.id,
     url,
     title: String(tab.title || ''),
+    host,
     restricted: Boolean(url) && isRestrictedUrl(url),
   };
 }
@@ -666,63 +735,41 @@ async function clearExtensionSession() {
 
 const RESTRICTED_SCAN_MESSAGE = 'This browser page cannot be read. Open the job page, or paste the job text.';
 
-/** Self-contained page scrape for executeScript. Do not call scraper helpers from here. */
-function extractPageFallback() {
-  const MAX = 12000;
-  const kill = 'nav, footer, header, aside, script, style, noscript, iframe, [role="navigation"], [role="banner"], [role="contentinfo"]';
-  try {
-    const root = document.body;
-    if (!root) {
-      return { pageText: '', pageTitle: String(document.title || ''), pageUrl: String(location.href || ''), discarded: true, discardReason: 'empty' };
-    }
-    const clone = root.cloneNode(true);
-    clone.querySelectorAll(kill).forEach((node) => node.remove());
-    const text = String(clone.innerText || root.innerText || '')
-      .replace(/\u00a0/g, ' ')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim()
-      .slice(0, MAX);
-    const title = String(document.title || '').trim();
-    const href = String(location.href || '');
-    const host = String(location.hostname || '').replace(/^www\./, '');
-    const hash = `${href}|${text.length}|${title}`.slice(0, 180);
-    const social = /(?:^|\.)(?:youtube|facebook|instagram|twitter|x|tiktok|reddit|netflix|twitch|pinterest)\.com$|^youtu\.be$|(?:^|\.)google\./i.test(host)
-      && !/^jobs\.google\.|^careers\.google\./i.test(host);
-    return {
-      pageText: social ? '' : text,
-      pageTitle: title,
-      pageUrl: href,
-      jobTitle: social ? '' : title,
-      jobDescription: social ? '' : text,
-      requiredSkills: [],
-      budget: '',
-      clientHistory: '',
-      structuredJob: { title: social ? '' : title, description: social ? '' : text, skills: [], budget: '', clientInfo: '' },
-      isolated: false,
-      host,
-      kind: 'job',
-      contentType: social ? '' : 'JOB_POST',
-      discarded: social || text.length < 20,
-      discardReason: social ? 'non-job' : (text.length < 20 ? 'empty' : ''),
-      hash,
-      signature: hash,
-      frameId: 0,
-    };
-  } catch (err) {
-    return {
-      pageText: '',
-      pageTitle: String(document.title || ''),
-      pageUrl: String(location.href || ''),
-      discarded: true,
-      discardReason: 'host-error',
-      error: String(err && err.message ? err.message : err),
-    };
+async function checkPageIdentity() {
+  const tab = await activeBrowserTab();
+  if (!tab?.id) throw new Error('No active browser tab found.');
+  if (!tab.url || isRestrictedUrl(tab.url)) {
+    return { tabId: tab.id, pageUrl: String(tab.url || ''), hash: '', restricted: true };
   }
+  const startedTabId = tab.id;
+  const startedUrl = String(tab.url);
+  await chrome.scripting.executeScript({
+    target: { tabId: startedTabId, frameIds: [0] },
+    files: ['extract.js'],
+  });
+  const results = await chrome.scripting.executeScript({
+    target: { tabId: startedTabId, frameIds: [0] },
+    func: () => (typeof sovereignFingerprintPage === 'function' ? sovereignFingerprintPage() : null),
+  });
+  const data = results?.[0]?.result;
+  if (!data || typeof data !== 'object') throw new Error('Could not check the current page.');
+  const pageUrl = String(data.pageUrl || '');
+  if (!pageUrl || !pageMatchesTab(startedUrl, pageUrl)) {
+    throw new Error('The active page changed during the identity check.');
+  }
+  const current = await activeBrowserTab();
+  if (!current?.id || current.id !== startedTabId) {
+    throw new Error('The active tab changed during the identity check.');
+  }
+  return {
+    tabId: startedTabId,
+    pageUrl,
+    hash: String(data.hash || ''),
+    restricted: false,
+  };
 }
 
-async function scrapeActiveTab(messageType = 'SCRAPE_PAGE') {
+async function scrapeActiveTab() {
   let tab;
   try {
     tab = await activeBrowserTab();
@@ -730,45 +777,53 @@ async function scrapeActiveTab(messageType = 'SCRAPE_PAGE') {
     throw new Error(err?.message || 'No active browser tab found.');
   }
   if (!tab?.id) throw new Error('No active browser tab found.');
-  if (tab.url && isRestrictedUrl(tab.url)) {
+  if (!tab.url || isRestrictedUrl(tab.url)) {
     throw new Error(RESTRICTED_SCAN_MESSAGE);
   }
 
-  const accept = (data) => {
-    if (!data || typeof data !== 'object') return null;
-    const pageUrl = String(data.pageUrl || '');
-    if (tab.url && pageUrl && !pageMatchesTab(tab.url, pageUrl)) return null;
-    return { ...data, tabId: tab.id, pageUrl: pageUrl || String(tab.url || '') };
-  };
+  const startedTabId = tab.id;
+  const startedUrl = String(tab.url);
 
   try {
-    const viaContent = await withTimeout(
-      chrome.tabs.sendMessage(tab.id, { type: messageType || 'SCRAPE_PAGE' }, { frameId: 0 }).catch(() => null),
-      6000,
-      'content script scrape',
-    ).catch(() => null);
-    const accepted = viaContent?.data ? accept(viaContent.data) : null;
-    if (accepted && (viaContent.success || accepted.discarded || accepted.pageUrl)) return accepted;
-  } catch (err) {
-    console.error('[Sovereign] content scrape', err?.message || err);
-  }
-
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, frameIds: [0] },
-      func: extractPageFallback,
+    await chrome.scripting.executeScript({
+      target: { tabId: startedTabId, frameIds: [0] },
+      files: ['extract.js'],
     });
-    const accepted = accept(results?.[0]?.result);
-    if (accepted) return accepted;
-    throw new Error(RESTRICTED_SCAN_MESSAGE);
+    const results = await withTimeout(
+      chrome.scripting.executeScript({
+        target: { tabId: startedTabId, frameIds: [0] },
+        func: async () => {
+          if (typeof sovereignReadActivePage === 'function') return sovereignReadActivePage();
+          return null;
+        },
+      }),
+      12000,
+      'page read',
+    );
+    const data = results?.[0]?.result;
+    if (!data || typeof data !== 'object') throw new Error('Could not read this page.');
+    const pageUrl = String(data.pageUrl || '');
+    if (!pageUrl || !pageMatchesTab(startedUrl, pageUrl)) {
+      throw new Error('The extracted page does not match the tab that was read.');
+    }
+    const current = await activeBrowserTab();
+    if (!current?.id || current.id !== startedTabId || !pageMatchesTab(String(current.url || ''), pageUrl)) {
+      throw new Error('The active page changed during the read. Read it again.');
+    }
+    return {
+      ...data,
+      tabId: startedTabId,
+      pageUrl,
+      extractedAt: Number(data.extractedAt || Date.now()),
+    };
   } catch (err) {
     const msg = err?.message || String(err);
     console.error('[Sovereign] executeScript', msg);
     if (isRestrictedUrl(tab.url) || /Cannot access|chrome:\/\/|The extensions gallery|Cannot access contents of url/i.test(msg)) {
       throw new Error(RESTRICTED_SCAN_MESSAGE);
     }
-    if (/permission to access the respective host/i.test(msg)) {
-      throw new Error('Reload this unpacked extension so host permissions take effect, then scan again.');
+    if (/permission to access the respective host|Cannot access contents of the page/i.test(msg)) {
+      throw new Error('Allow Sovereign to read this site, then press Read current page again.');
     }
     if (/timed out/i.test(msg)) {
       throw new Error('The page took too long to read. Try again.');

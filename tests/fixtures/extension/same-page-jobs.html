@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Open roles</title>
+  </head>
+  <body>
+    <main id="root">
+      <article>
+        <h1>Job A Role</h1>
+        <p>Company: Alpha Works</p>
+        <h2>Responsibilities</h2>
+        <p>Support the first role with API maintenance and on-call coverage for the billing service.</p>
+        <h2>Requirements</h2>
+        <p>Node.js and PostgreSQL are required for Job A.</p>
+      </article>
+    </main>
+    <aside>
+      <button type="button" id="job-a" aria-selected="true">Job A Role</button>
+      <button type="button" id="job-b" aria-selected="false">Job B Role</button>
+    </aside>
+    <script>
+      window.showSamePageJob = function showSamePageJob(kind) {
+        const jobB = kind === 'b';
+        document.getElementById('job-a').setAttribute('aria-selected', jobB ? 'false' : 'true');
+        document.getElementById('job-b').setAttribute('aria-selected', jobB ? 'true' : 'false');
+        document.getElementById('root').innerHTML = jobB
+          ? `<article>
+              <h1>Job B Role</h1>
+              <p>Company: Beta Works</p>
+              <h2>Responsibilities</h2>
+              <p>Operate the second role with cluster upgrades and Terraform reviews for production.</p>
+              <h2>Requirements</h2>
+              <p>Kubernetes and Terraform are required for Job B.</p>
+            </article>`
+          : `<article>
+              <h1>Job A Role</h1>
+              <p>Company: Alpha Works</p>
+              <h2>Responsibilities</h2>
+              <p>Support the first role with API maintenance and on-call coverage for the billing service.</p>
+              <h2>Requirements</h2>
+              <p>Node.js and PostgreSQL are required for Job A.</p>
+            </article>`;
+      };
+      document.getElementById('job-a').addEventListener('click', () => window.showSamePageJob('a'));
+      document.getElementById('job-b').addEventListener('click', () => window.showSamePageJob('b'));
+    </script>
+  </body>
+</html>

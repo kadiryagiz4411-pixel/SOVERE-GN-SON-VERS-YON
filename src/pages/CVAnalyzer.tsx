@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScanSearch, FileSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
 import EvidenceReportView from '@/components/b2b/EvidenceReportView';
 import { buildTextMatchReport, parseRequirements } from '@/lib/b2b/evidenceReport';
+import { readHandoffId, requestExtensionHandoff } from '@/lib/extensionHandoff';
 
 /**
  * CV Document Analyzer: paste the text of one CV and, optionally, job requirements. The report lists what the
@@ -15,6 +16,20 @@ export default function CVAnalyzer() {
   const [text, setText] = useState('');
   const [requirementsText, setRequirementsText] = useState('');
   const [ran, setRan] = useState(false);
+
+  useEffect(() => {
+    const id = readHandoffId(window.location.search);
+    if (!id) return;
+    let cancelled = false;
+    void requestExtensionHandoff(id).then((handoff) => {
+      if (cancelled || !handoff || handoff.kind !== 'cv' || !handoff.cv?.text) return;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('handoff');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      setText(handoff.cv.text);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const report = useMemo(() => {
     if (!ran) return null;

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Loading role</title>
+    <style>
+      body { margin: 0; font: 16px/1.4 sans-serif; }
+      .spacer { height: 1800px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Loading role</h1>
+      <p>The posting details appear after the page is scrolled.</p>
+      <div class="spacer"></div>
+      <article id="late"></article>
+    </main>
+    <script>
+      window.addEventListener('scroll', () => {
+        if (window.scrollY < 600 || document.getElementById('late').textContent) return;
+        document.getElementById('late').innerHTML = `
+          <h1>Data Engineer</h1>
+          <p>Company: Northwind Labs</p>
+          <h2>Responsibilities</h2>
+          <p>Maintain the warehouse pipelines and review failed billing imports every morning.</p>
+          <h2>Requirements</h2>
+          <p>SQL and Python are required for this role.</p>
+        `;
+      });
+    </script>
+  </body>
+</html>

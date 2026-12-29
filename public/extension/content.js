@@ -526,6 +526,20 @@ function notifyPageIdentity() {
 
 window.addEventListener('hashchange', notifyPageIdentity);
 window.addEventListener('popstate', notifyPageIdentity);
+(function watchSpaIdentity() {
+  if (!isTopFrame) return;
+  const wrap = (method) => {
+    const original = history[method];
+    if (typeof original !== 'function') return;
+    history[method] = function patchedHistory() {
+      const result = original.apply(this, arguments);
+      notifyPageIdentity();
+      return result;
+    };
+  };
+  wrap('pushState');
+  wrap('replaceState');
+})();
 
 if (/(^|\.)sovereignapp\.pro$/i.test(String(location.hostname || '')) && isTopFrame) {
   // The web app asks for a scan the side panel stored. One read, then it is cleared.

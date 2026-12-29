@@ -22,6 +22,7 @@ import { evaluateApplicationReadiness, FIT_SCORE_EXPLANATION } from '@/lib/appli
 import { computeCareerInsights } from '@/lib/careerIntelligence';
 import { OpportunitiesScanner, OpportunityJobLink } from '@/components/apply/OpportunitiesScanner';
 import { useApplyQueue } from '@/hooks/useApplyQueue';
+import { compareApplyQueueRows } from '@/lib/applyQueuePage';
 import { MonsterScore } from '@/components/MonsterScore';
 import { PoachBanner } from '@/components/PoachBanner';
 import { computeMonsterScore } from '@/lib/monsterScore';
@@ -101,7 +102,7 @@ const ApplyQueue = () => {
     hasApplyQueueAccess ||
     isByokUnlimited;
 
-  const { items, loading, refresh, invalidate } = useApplyQueue(user?.id);
+  const { items, loading, refresh, invalidate, hasMore, loadingMore, loadMoreError, loadMore } = useApplyQueue(user?.id);
   const [scanning, setScanning] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingProposal, setEditingProposal] = useState<Record<string, string>>({});
@@ -123,6 +124,9 @@ const ApplyQueue = () => {
     editProposal: language === 'tr' ? 'Teklifi Düzenle' : language === 'de' ? 'Vorschlag bearbeiten' : language === 'fr' ? 'Modifier la proposition' : 'Edit Proposal',
     all: language === 'tr' ? 'Tümü' : language === 'de' ? 'Alle' : language === 'fr' ? 'Tout' : 'All',
     pending: language === 'tr' ? 'Bekleyen' : language === 'de' ? 'Ausstehend' : language === 'fr' ? 'En attente' : 'Pending',
+    loadMore: language === 'tr' ? 'Daha fazla yükle' : language === 'de' ? 'Mehr laden' : language === 'fr' ? 'Charger plus' : 'Load more',
+    loadingMore: language === 'tr' ? 'Yükleniyor...' : language === 'de' ? 'Wird geladen...' : language === 'fr' ? 'Chargement...' : 'Loading more…',
+    endOfList: language === 'tr' ? 'Yüklenen fırsatların tümü gösteriliyor.' : language === 'de' ? 'Alle geladenen Chancen werden angezeigt.' : language === 'fr' ? 'Toutes les opportunités chargées sont affichées.' : 'All loaded opportunities are shown.',
   };
 
   const handleScan = async () => {
@@ -176,9 +180,12 @@ const ApplyQueue = () => {
         },
       });
 
-      const existing = new Set(items.map((item) => normalizeOpportunityUrl(item.job_url)));
+      const existing = new Set(
+        items.map((item) => normalizeOpportunityUrl(item.job_url)).filter(Boolean),
+      );
       const fresh = live.items.filter((item) => {
-        if (!item.url || existing.has(normalizeOpportunityUrl(item.url))) return false;
+        const identity = normalizeOpportunityUrl(item.url);
+        if (!identity || existing.has(identity)) return false;
         return evaluateOpportunityRelevance(opportunityProfile, item).eligible;
       });
       const batchId = crypto.randomUUID();
@@ -190,9 +197,31 @@ const ApplyQueue = () => {
       };
 
       if (!live.persisted && fresh.length) {
-        const rows = fresh.map((item) => opportunityToQueueRow(item, user.id, batchId, matchProfile));
-        const { error } = await supabase.from('apply_queue').insert(rows);
-        if (error) console.warn('[ApplyQueue] persist skipped', error.message);
+        const stored = new Set(existing);
+        for (let offset = 0; offset < 20000; offset += 500) {
+          const page = await supabase
+            .from('apply_queue')
+            .select('job_url')
+            .eq('user_id', user.id)
+            .range(offset, offset + 499);
+          if (page.error) break;
+          const rows = page.data || [];
+          for (const row of rows) {
+            const identity = normalizeOpportunityUrl(row.job_url);
+            if (identity) stored.add(identity);
+          }
+          if (rows.length < 500) break;
+        }
+        const rows = fresh
+          .filter((item) => {
+            const identity = normalizeOpportunityUrl(item.url);
+            return Boolean(identity) && !stored.has(identity);
+          })
+          .map((item) => opportunityToQueueRow(item, user.id, batchId, matchProfile));
+        if (rows.length) {
+          const { error } = await supabase.from('apply_queue').insert(rows);
+          if (error && !isUniqueViolation(error)) console.warn('[ApplyQueue] persist skipped', error.message);
+        }
       }
 
       // No client-side credit deduction: the client never charges for a scan.
@@ -254,7 +283,7 @@ const ApplyQueue = () => {
       skills: item.skills_matched,
       budget: item.budget,
     }).eligible)
-    .sort((a, b) => Number(b.match_score || 0) - Number(a.match_score || 0));
+    .sort(compareApplyQueueRows);
   const visibility = applyFreeVisibility(eligibleQueue, isUnlimitedUser);
   const visibleIds = new Set(visibility.visible.map((item) => item.id));
   const queueSummary = visibilitySummary({
@@ -272,11 +301,7 @@ const ApplyQueue = () => {
       const visibilityOk = isUnlimitedUser || visibleIds.has(i.id) || i.status === 'applied';
       return statusOk && platformOk && visibilityOk;
     })
-    .sort((a, b) => {
-      const aScore = Number(a.match_score || 0);
-      const bScore = Number(b.match_score || 0);
-      return bScore - aScore;
-    });
+    .sort(compareApplyQueueRows);
   const platformCounts = {
     All: items.length,
     Fiverr: items.filter((i) => i.platform === 'Fiverr').length,
@@ -378,6 +403,12 @@ const ApplyQueue = () => {
               <div className="text-center py-16 rounded-xl border border-border bg-card">
                 <Target className="w-12 h-12 mx-auto mb-4 opacity-20" />
                 <p className="text-muted-foreground">{txt.noItems}</p>
+                {hasMore && (
+                  <Button className="mt-4" variant="outline" onClick={() => { void loadMore(); }} disabled={loadingMore}>
+                    {loadingMore ? txt.loadingMore : txt.loadMore}
+                  </Button>
+                )}
+                {loadMoreError && <p className="text-xs text-muted-foreground mt-3">{loadMoreError}</p>}
               </div>
             ) : (
               <div className="space-y-4">
@@ -705,6 +736,16 @@ const ApplyQueue = () => {
                     </div>
                   );
                 })}
+                <div className="flex flex-col items-center gap-2 pt-2">
+                  {hasMore ? (
+                    <Button variant="outline" onClick={() => { void loadMore(); }} disabled={loadingMore}>
+                      {loadingMore ? txt.loadingMore : txt.loadMore}
+                    </Button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">{txt.endOfList}</p>
+                  )}
+                  {loadMoreError && <p className="text-xs text-muted-foreground">{loadMoreError}</p>}
+                </div>
               </div>
             )}
           </>

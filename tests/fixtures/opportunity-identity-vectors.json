@@ -1,0 +1,153 @@
+{
+  "contract": "Shared opportunity URL identity for JavaScript and PostgreSQL. See src/lib/opportunityIdentity.ts.",
+  "vectors": [
+    {
+      "name": "tracking parameters collapse",
+      "url": "https://Jobs.Example.test/roles/backend/?utm_source=mail&utm_campaign=spring",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "bare utm tracking parameter collapses",
+      "url": "https://jobs.example.test/roles/backend?utm=1",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "www and trailing slash collapse",
+      "url": "https://www.jobs.example.test/roles/backend/",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "https default port is omitted",
+      "url": "https://jobs.example.test:443/roles/backend",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "http default port is omitted",
+      "url": "http://jobs.example.test:80/roles/backend",
+      "canonical": "http://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "non-default port is kept",
+      "url": "https://jobs.example.test:8443/roles/backend",
+      "canonical": "https://jobs.example.test:8443/roles/backend"
+    },
+    {
+      "name": "percent-encoded space",
+      "url": "https://jobs.example.test/roles/backend?jk=a%20b",
+      "canonical": "https://jobs.example.test/roles/backend?jk=a%20b"
+    },
+    {
+      "name": "plus-encoded space matches percent space",
+      "url": "https://jobs.example.test/roles/backend?jk=a+b",
+      "canonical": "https://jobs.example.test/roles/backend?jk=a%20b"
+    },
+    {
+      "name": "query keys sort by code point, shorter prefix first",
+      "url": "https://jobs.example.test/roles/backend?a-b=1&a=2",
+      "canonical": "https://jobs.example.test/roles/backend?a=2&a-b=1"
+    },
+    {
+      "name": "reversed query key order matches",
+      "url": "https://jobs.example.test/roles/backend?a=2&a-b=1",
+      "canonical": "https://jobs.example.test/roles/backend?a=2&a-b=1"
+    },
+    {
+      "name": "multiple query parameters sort deterministically",
+      "url": "https://jobs.example.test/roles/backend?b=2&jk=z&a=1",
+      "canonical": "https://jobs.example.test/roles/backend?a=1&b=2&jk=z"
+    },
+    {
+      "name": "duplicate query keys stay and sort by value",
+      "url": "https://jobs.example.test/roles/backend?a=2&a=1",
+      "canonical": "https://jobs.example.test/roles/backend?a=1&a=2"
+    },
+    {
+      "name": "empty query value is preserved",
+      "url": "https://jobs.example.test/roles/backend?jk=",
+      "canonical": "https://jobs.example.test/roles/backend?jk="
+    },
+    {
+      "name": "missing query value is an empty value",
+      "url": "https://jobs.example.test/roles/backend?jk",
+      "canonical": "https://jobs.example.test/roles/backend?jk="
+    },
+    {
+      "name": "encoded query key is decoded before identity",
+      "url": "https://jobs.example.test/roles/backend?%6Ak=aa",
+      "canonical": "https://jobs.example.test/roles/backend?jk=aa"
+    },
+    {
+      "name": "Indeed listing id is preserved",
+      "url": "https://www.indeed.com/viewjob?jk=aaa&utm_source=mail",
+      "canonical": "https://indeed.com/viewjob?jk=aaa"
+    },
+    {
+      "name": "different Indeed listing id stays distinct",
+      "url": "https://www.indeed.com/viewjob?jk=bbb",
+      "canonical": "https://indeed.com/viewjob?jk=bbb"
+    },
+    {
+      "name": "user info is removed from identity",
+      "url": "https://user:secret@jobs.example.test/roles/backend",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "fragment is ignored",
+      "url": "https://jobs.example.test/roles/backend#apply",
+      "canonical": "https://jobs.example.test/roles/backend"
+    },
+    {
+      "name": "malformed percent encoding fails closed",
+      "url": "https://jobs.example.test/roles/backend?jk=%ZZ",
+      "canonical": ""
+    },
+    {
+      "name": "non-url text fails closed",
+      "url": "not-a-url",
+      "canonical": ""
+    },
+    {
+      "name": "empty input fails closed",
+      "url": "",
+      "canonical": ""
+    }
+  ],
+  "pairs": [
+    {
+      "name": "percent space and plus space are the same identity",
+      "left": "https://jobs.example.test/roles/backend?jk=a%20b",
+      "right": "https://jobs.example.test/roles/backend?jk=a+b",
+      "same": true
+    },
+    {
+      "name": "query key order does not change identity",
+      "left": "https://jobs.example.test/roles/backend?a-b=1&a=2",
+      "right": "https://jobs.example.test/roles/backend?a=2&a-b=1",
+      "same": true
+    },
+    {
+      "name": "different Indeed listing ids stay distinct",
+      "left": "https://www.indeed.com/viewjob?jk=aaa",
+      "right": "https://www.indeed.com/viewjob?jk=bbb",
+      "same": false
+    },
+    {
+      "name": "tracking variants collapse to the listing",
+      "left": "https://jobs.example.test/roles/backend?jk=aaa&utm_source=mail",
+      "right": "https://www.jobs.example.test/roles/backend/?jk=aaa&gclid=1",
+      "same": true
+    },
+    {
+      "name": "distinct paths stay distinct",
+      "left": "https://jobs.example.test/roles/backend",
+      "right": "https://jobs.example.test/roles/platform",
+      "same": false
+    },
+    {
+      "name": "non-default port stays distinct from the default host",
+      "left": "https://jobs.example.test:8443/roles/backend",
+      "right": "https://jobs.example.test/roles/backend",
+      "same": false
+    }
+  ]
+}

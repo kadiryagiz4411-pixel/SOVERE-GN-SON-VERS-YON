@@ -4,12 +4,12 @@
  * Opening a listing never writes a status.
  */
 
+import { normalizeOpportunityIdentityUrl } from '@/lib/opportunityIdentity';
+
+
+
 export function canonicalApplicationUrl(url?: string | null): string {
-  return String(url || '')
-    .trim()
-    .replace(/[?#].*$/, '')
-    .replace(/\/+$/, '')
-    .toLowerCase();
+  return normalizeOpportunityIdentityUrl(url);
 }
 
 export interface ExistingApplicationRef {

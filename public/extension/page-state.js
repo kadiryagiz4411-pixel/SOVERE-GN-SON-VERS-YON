@@ -27,6 +27,10 @@
       || /chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons/i.test(href);
   }
 
+  function acceptAsyncResult(startedSeq, currentSeq, startedHash, currentHash) {
+    return Number(startedSeq) === Number(currentSeq) && String(startedHash || '') === String(currentHash || '');
+  }
+
   function resultBelongsToPage(result, currentUrl, currentHash) {
     if (!result || !currentUrl) return false;
     if (!samePage(result.url || result.pageUrl, currentUrl)) return false;
@@ -34,28 +38,59 @@
     return true;
   }
 
+  function pageTypeOf(raw) {
+    const type = String(raw?.pageType || '');
+    if (type) return type;
+    if (raw?.kind === 'cv' || raw?.contentType === 'PROFILE_CV') return 'cv';
+    if (raw?.discarded && raw.discardReason === 'list') return 'unsupported';
+    if (raw?.discarded) return 'unsupported';
+    return 'general';
+  }
+
   function supportFromScan(raw, tabUrl) {
     const url = String(raw?.pageUrl || tabUrl || '');
-    if (isRestrictedUrl(url) || isRestrictedUrl(tabUrl)) {
-      return { state: 'unsupported', reason: 'This browser page cannot be read by an extension.' };
+    const pageType = pageTypeOf(raw);
+    if (isRestrictedUrl(url) || isRestrictedUrl(tabUrl) || raw?.discardReason === 'restricted') {
+      return { state: 'unsupported', pageType: 'unsupported', reason: 'This browser page cannot be read by an extension.' };
     }
-    if (raw?.discarded && raw.discardReason === 'non-job') {
-      return { state: 'unsupported', reason: 'This site is not a job or freelance opportunity page.' };
-    }
-    if (raw?.discarded && raw.discardReason === 'list') {
-      return { state: 'unsupported', reason: 'This looks like a list. Open one job or opportunity, then read the page again.' };
-    }
-    if (raw?.kind === 'cv' || raw?.contentType === 'PROFILE_CV') {
-      return { state: 'unsupported', reason: 'This page looks like a CV or profile, not a job opportunity.' };
+    if (raw?.pageType === 'list' || raw?.needsSelection || (raw?.discarded && raw.discardReason === 'list')) {
+      return { state: 'selection', pageType: 'list', reason: 'Complete job description not found. Select one opportunity.' };
     }
     const text = String(raw?.jobDescription || raw?.pageText || '').trim();
-    if (!raw || raw.discarded || text.length < 80) {
+    if (!raw || (raw.discarded && text.length < 80) || text.length < 80) {
       return {
         state: 'insufficient',
-        reason: 'The page was read, but there is not enough job text to analyze. Open the full posting, or paste the job text.',
+        pageType: pageType === 'unsupported' ? 'general' : pageType,
+        reason: 'The page was read, but there is not enough opportunity text. Open the actual job or project page, or refresh and read again.',
       };
     }
-    return { state: 'extracted', reason: '' };
+    if (pageType === 'cv') {
+      return { state: 'extracted', pageType: 'cv', reason: '' };
+    }
+    if (pageType === 'business') {
+      return { state: 'extracted', pageType: 'business', reason: '' };
+    }
+    if (pageType === 'sovereign') {
+      return { state: 'extracted', pageType: 'sovereign', reason: '' };
+    }
+    if (pageType === 'general') {
+      return {
+        state: 'general',
+        pageType: 'general',
+        reason: 'No analyzable content found. This page is not a job, freelance project, CV, or company page.',
+      };
+    }
+    if (pageType === 'job' || pageType === 'freelance' || pageType === 'upwork') {
+      if (raw?.discardReason === 'incomplete' || raw?.status === 'Complete job description not found.') {
+        return { state: 'incomplete', pageType, reason: 'Complete job description not found.' };
+      }
+      return { state: 'extracted', pageType, reason: '' };
+    }
+    return {
+      state: 'general',
+      pageType: 'general',
+      reason: 'This page does not show enough job or project evidence. Open the actual opportunity, then read the page again.',
+    };
   }
 
   function headingSlice(text, labels) {
@@ -94,6 +129,104 @@
     };
   }
 
+  function matchReadiness(input) {
+    const opportunity = input?.opportunity;
+    const cvText = String(input?.cvText || '').trim();
+    if (!input?.signedIn) {
+      return { ok: false, reason: 'Sign in on Sovereign before matching a CV to an opportunity.' };
+    }
+    if (input?.sessionExpired) {
+      return { ok: false, reason: 'Session expired. Sign in on Sovereign.' };
+    }
+    if (!opportunity?.analysis || !opportunity?.scan) {
+      return { ok: false, reason: 'Analyze an opportunity first. Matching needs a current opportunity analysis.' };
+    }
+    if (!['job', 'freelance', 'upwork'].includes(String(opportunity.scan.pageType || ''))) {
+      return { ok: false, reason: 'The saved opportunity is not a job or project analysis.' };
+    }
+    if (cvText.length < 40) {
+      return { ok: false, reason: 'No CV is available. Upload a CV or read a CV page before matching.' };
+    }
+    if (input?.entitled === false) {
+      return { ok: false, reason: 'This account does not currently have access to matching. Sovereign checks access on the server.' };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  function evidenceFromCv(required, cvText, supported) {
+    const cv = String(cvText || '').toLowerCase();
+    const supportedKeys = (supported || []).map((item) => String(item || '').toLowerCase());
+    const partial = [];
+    const missing = [];
+    for (const skill of required || []) {
+      const label = String(skill || '').trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (supportedKeys.some((item) => item === key || item.includes(key) || key.includes(item))) continue;
+      if (cv.includes(key)) partial.push(label);
+      else missing.push(label);
+    }
+    return { partial, missing };
+  }
+
+  function pageReadOrigins(url) {
+    try {
+      const parsed = new URL(String(url || ''));
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return [];
+      if (/(^|\.)sovereignapp\.pro$/i.test(parsed.hostname)) return [];
+      return [`${parsed.origin}/*`];
+    } catch {
+      return [];
+    }
+  }
+
+  function decidePageRead(input) {
+    const intended = input?.intended || {};
+    const current = input?.current || {};
+    const permission = String(input?.permission || '');
+    if (!intended.tabId || !intended.url) {
+      return { ok: false, reason: 'No page selected. Read the current page again.' };
+    }
+    if (isRestrictedUrl(intended.url)) {
+      return { ok: false, reason: 'Unsupported page. This browser page cannot be read.' };
+    }
+    if (Number(current.tabId) !== Number(intended.tabId) || !samePage(current.url, intended.url)) {
+      return { ok: false, reason: 'The active tab changed while permission was requested. Read the current page again.' };
+    }
+    if (permission === 'denied') {
+      return { ok: false, reason: 'Permission was not granted. Sovereign cannot read this site until you allow it. The page was not read.' };
+    }
+    if (permission === 'needed') {
+      return { ok: false, reason: 'Press Read current page again so Chrome can ask for this site. Sovereign does not read a site before you allow it.' };
+    }
+    if (permission === 'revoked') {
+      return { ok: false, reason: 'Access to this site was removed. Sovereign cannot read it until you allow it again. The page was not read.' };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  function permissionOutcome(input) {
+    const origins = pageReadOrigins(input?.url);
+    if (!origins.length) return { action: 'none', origins };
+    if (input?.alreadyGranted) return { action: 'reuse', origins };
+    if (input?.userGesture) return { action: 'request', origins };
+    return { action: 'need-click', origins };
+  }
+
+  function actionsForPageType(pageType) {
+    if (pageType === 'job') {
+      return ['create-cv', 'create-application', 'match-cv', 'save', 'queue'];
+    }
+    if (pageType === 'freelance' || pageType === 'upwork') {
+      return ['create-proposal', 'create-cv', 'match-cv', 'save', 'queue'];
+    }
+    if (pageType === 'cv') {
+      return ['analyze-cv', 'improve-cv', 'optimize-cv-for-job'];
+    }
+    if (pageType === 'business') return ['business-overview'];
+    return [];
+  }
+
   function planLabel(planType, hasB2BAccess) {
     const raw = String(planType || '').toLowerCase();
     if (hasB2BAccess || /enterprise|agency|b2b/.test(raw)) return 'Agency';
@@ -109,8 +242,16 @@
     samePage,
     isRestrictedUrl,
     resultBelongsToPage,
+    acceptAsyncResult,
+    pageTypeOf,
     supportFromScan,
     structuredHints,
+    matchReadiness,
+    evidenceFromCv,
+    pageReadOrigins,
+    decidePageRead,
+    permissionOutcome,
+    actionsForPageType,
     planLabel,
   };
   root.SovereignPageState = api;

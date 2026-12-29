@@ -22,10 +22,12 @@
       html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
       body {
         font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif;
-        padding: 16px 14px 20px;
+        padding: 12px 10px 16px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
+        max-width: 100%;
+        overflow-x: hidden;
       }
       button, select, textarea { font: inherit; }
       button { cursor: pointer; border: 0; }
@@ -61,6 +63,8 @@
       .stack { display: grid; gap: 8px; }
       ul.plain { margin: 0; padding-left: 18px; color: #d4d4d8; font-size: 13px; }
       textarea { width: 100%; min-height: 110px; resize: vertical; border-radius: 12px; border: 1px solid var(--line); background: #09090b; color: var(--text); padding: 10px; }
+      #documentText { min-height: 280px; }
+      .section h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
       .drop { display: grid; place-items: center; gap: 2px; padding: 14px; border: 1px dashed var(--line-gold); border-radius: 12px; text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; }
       .drop strong { color: var(--text); }
       .drop.over { border-color: var(--gold); }
@@ -83,10 +87,7 @@
     </header>
 
     <nav id="nav" aria-label="Extension sections">
-      <button type="button" data-view="home" class="on">Home</button>
-      <button type="button" data-view="page">Current page</button>
-      <button type="button" data-view="analysis">Analysis</button>
-      <button type="button" data-view="actions">CV and proposal</button>
+      <button type="button" data-view="home" class="on">Page</button>
       <button type="button" data-view="queue">Apply Queue</button>
       <button type="button" data-view="account">Account</button>
       <button type="button" data-view="agency" id="navAgency" hidden>Agency</button>
@@ -99,57 +100,17 @@
     </div>
 
     <section class="block" data-panel="home">
-      <p class="label">Home</p>
-      <h2>Work from the page you have open</h2>
-      <p class="sub">Sovereign identifies the active tab first. It reads the page only when you ask, and it analyzes only when you start analysis.</p>
-      <p class="url" id="homeUrl">No page identified yet.</p>
-      <button id="homeRead" class="primary" type="button">Read current page</button>
-      <button id="homeAnalyze" class="secondary" type="button" disabled>Analyze opportunity</button>
-    </section>
-
-    <section class="block" data-panel="page" hidden>
       <p class="label">Current page</p>
-      <p class="title" id="pageTitle">No page read yet</p>
-      <p class="url" id="pageUrl"></p>
-      <p class="meta" id="pageState">Page detected. Content has not been extracted.</p>
-      <div class="chips" id="pageSkills"></div>
-      <p class="excerpt" id="pageExcerpt"></p>
-      <p class="meta" id="pageFacts"></p>
-      <button id="scan" class="primary" type="button">Read current page</button>
-      <label class="label" for="manualText">Paste job text if the page cannot be read</label>
-      <textarea id="manualText" placeholder="Paste the job description from the page you are viewing."></textarea>
-      <button id="useManual" class="secondary" type="button">Use pasted text</button>
-    </section>
-
-    <section class="block" data-panel="analysis" hidden>
-      <p class="label">Analysis</p>
-      <p class="title" id="analysisTitle">No analysis yet</p>
-      <p class="url" id="analysisUrl"></p>
-      <p class="meta" id="fitNote">Fit estimate compares documented profile evidence with the requirements on this page. It is not a hiring probability.</p>
-      <p class="title" id="fitScore" hidden></p>
-      <p class="label">Opportunity summary</p>
-      <p class="excerpt" id="analysisSummary"></p>
-      <p class="label">Required skills</p>
-      <div class="chips" id="analysisSkills"></div>
-      <p class="label">Supported by your saved profile</p>
-      <ul class="plain" id="supportedList"></ul>
-      <p class="label">Partially supported</p>
-      <ul class="plain" id="partialList"></ul>
-      <p class="label">Not found in the submitted profile</p>
-      <ul class="plain" id="missingList"></ul>
-      <p class="label">Unclear information</p>
-      <ul class="plain" id="unclearList"></ul>
-      <p class="label">Potential gaps</p>
-      <ul class="plain" id="gapList"></ul>
-      <p class="label">Recommended next steps</p>
-      <ul class="plain" id="stepList"></ul>
-      <button id="analyze" class="primary" type="button">Analyze opportunity</button>
-      <button id="matchCv" class="secondary" type="button">Match my CV</button>
-    </section>
-
-    <section class="block" data-panel="actions" hidden>
-      <p class="label">CV and proposal actions</p>
-      <p class="sub">Writing and CV optimization run in Sovereign, where credits and plan rules are enforced.</p>
+      <h2 id="detectedLabel">No page read yet</h2>
+      <p class="title" id="homeTitle">No page identified yet</p>
+      <p class="url" id="homeUrl">No page identified yet.</p>
+      <p class="meta" id="homeMeta">Page type and extraction status appear after the active tab is identified.</p>
+      <p class="meta" id="homeCredits">Sign in to load the plan and credits from Sovereign.</p>
+      <button id="homeRead" class="primary" type="button">Read current page</button>
+      <div id="opportunityChoices" class="stack"></div>
+      <div id="analysisSections" class="stack"></div>
+      <div id="actionButtons" class="stack"></div>
+      <p class="msg" id="actionMsg"></p>
       <div class="rows" id="uploadRows"></div>
       <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload a CV">
         <strong id="dropTitle">Upload your CV</strong>
@@ -157,20 +118,63 @@
       </div>
       <input id="file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
       <p class="msg" id="uploadMsg"></p>
-      <div class="stack">
-        <button id="openProposal" class="primary" type="button">Generate proposal</button>
-        <button id="openCover" class="secondary" type="button">Prepare cover letter</button>
-        <button id="openCv" class="secondary" type="button">Optimize my CV</button>
-        <button id="openAnalysis" class="secondary" type="button">Open full analysis in Sovereign</button>
+      <div id="documentPanel" hidden>
+        <p class="label">Generated document</p>
+        <textarea id="documentText" aria-label="Generated document"></textarea>
+        <div class="stack">
+          <button id="copyDocument" class="secondary" type="button">Copy</button>
+          <button id="regenerateDocument" class="secondary" type="button">Regenerate</button>
+          <button id="exportPdf" class="secondary" type="button">Export PDF</button>
+          <button id="exportDocx" class="secondary" type="button">Export DOCX</button>
+          <button id="backToAnalysis" class="secondary" type="button">Back to analysis</button>
+        </div>
       </div>
+      <p class="meta" id="fitNote">Fit estimate compares documented profile evidence with the requirements on this page. It is not a hiring probability.</p>
+      <p class="title" id="fitScore" hidden></p>
+      <label class="label" for="manualText">Paste job text if the page cannot be read</label>
+      <textarea id="manualText" placeholder="Paste the job description from the page you are viewing."></textarea>
+      <button id="useManual" class="secondary" type="button">Use pasted text</button>
+      <button id="scan" class="secondary" type="button" hidden>Refresh / Rescan</button>
+      <button id="homeAnalyze" type="button" hidden>Analyze opportunity</button>
+      <button id="analyze" type="button" hidden>Analyze opportunity</button>
+      <button id="matchCv" type="button" hidden>Match my CV</button>
+      <button id="openProposal" type="button" hidden>Generate proposal</button>
+      <button id="openCover" type="button" hidden>Prepare cover letter</button>
+      <button id="openCv" type="button" hidden>Optimize my CV</button>
+      <button id="analyzeCv" type="button" hidden>Analyze CV</button>
+      <button id="matchOpportunity" type="button" hidden>Match Against Opportunity</button>
+      <button id="openBuilder" type="button" hidden>Open CV Builder</button>
+      <button id="openAnalysis" type="button" hidden>Open full analysis in Sovereign</button>
+      <p class="title" id="pageTitle" hidden></p>
+      <p class="url" id="pageUrl" hidden></p>
+      <p class="meta" id="pageSite" hidden></p>
+      <p class="meta" id="pageType" hidden></p>
+      <p class="meta" id="pageState" hidden></p>
+      <p class="meta" id="pageScan" hidden></p>
+      <div class="chips" id="pageSkills" hidden></div>
+      <p class="excerpt" id="pageExcerpt" hidden></p>
+      <p class="meta" id="pageFacts" hidden></p>
+      <p class="title" id="analysisTitle" hidden></p>
+      <p class="url" id="analysisUrl" hidden></p>
+      <p class="excerpt" id="analysisSummary" hidden></p>
+      <div class="chips" id="analysisSkills" hidden></div>
+      <ul class="plain" id="supportedList" hidden></ul>
+      <ul class="plain" id="partialList" hidden></ul>
+      <ul class="plain" id="missingList" hidden></ul>
+      <ul class="plain" id="unclearList" hidden></ul>
+      <ul class="plain" id="gapList" hidden></ul>
+      <ul class="plain" id="stepList" hidden></ul>
     </section>
 
     <section class="block" data-panel="queue" hidden>
       <p class="label">Apply Queue</p>
-      <p class="sub">Saving uses your signed-in Sovereign account. The extension does not keep a separate queue.</p>
+      <p class="sub">Save Opportunity stores the listing in your application pipeline with status saved, the same save workflow as the website. Add to Apply Queue stores the listing on the Apply Queue with status pending. Neither action submits an application.</p>
       <p class="msg" id="queueMsg"></p>
       <button id="saveQueue" class="primary" type="button">Save opportunity</button>
       <button id="addQueue" class="secondary" type="button">Add to Apply Queue</button>
+      <p class="label">Saved opportunities</p>
+      <div class="rows" id="savedList"></div>
+      <a class="link" id="openPipeline" href="https://sovereignapp.pro/pipeline" target="_blank" rel="noopener noreferrer">Open application pipeline</a>
       <a class="link" id="openQueue" href="https://sovereignapp.pro/apply-queue" target="_blank" rel="noopener noreferrer">Open Apply Queue</a>
     </section>
 
@@ -206,6 +210,7 @@
     <section class="block" data-panel="settings" hidden>
       <p class="label">Settings</p>
       <p class="sub">The extension uses the same Sovereign account as the website. Signing in on sovereignapp.pro refreshes this panel.</p>
+      <p class="sub">A page is read only after you press Read current page. Other tabs are not scanned. If a site blocks the read, Sovereign says so and does not reuse an earlier page.</p>
       <p class="meta" id="versionMeta"></p>
       <button id="settingsRefresh" class="secondary" type="button">Refresh account and plan</button>
       <a class="link" href="https://sovereignapp.pro/dashboard" target="_blank" rel="noopener noreferrer">Open dashboard</a>
@@ -218,6 +223,10 @@
 
     <script src="config.js"></script>
     <script src="page-state.js"></script>
+    <script src="extract.js"></script>
+    <script src="analysis.js"></script>
+    <script src="generation.js"></script>
+    <script src="document-export.js"></script>
     <script src="filetext.js"></script>
     <script src="sidepanel.js"></script>
   </body>
