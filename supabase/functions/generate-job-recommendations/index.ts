@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
+import { grantsPaidAccess } from "../_shared/subscriptionPolicy.ts";
 import { badRequest, rateLimited, tooManyRequests } from "../_shared/abuseLimit.ts";
 
 const corsHeaders = {
@@ -52,14 +53,17 @@ Deno.serve(async (req) => {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("subscription_plan, plan_type, subscription_tier, subscription_expires_at, skills, experience, full_name, profession_cluster, platform_type")
+      .select("subscription_plan, plan_type, subscription_tier, subscription_expires_at, subscription_status, b2b_subscription_status, past_due_since, skills, experience, full_name, profession_cluster, platform_type")
       .eq("user_id", user.id)
       .maybeSingle();
 
     const plans = [profile?.subscription_plan, profile?.plan_type, profile?.subscription_tier]
       .map((value) => String(value || "").toLowerCase());
     const expired = Boolean(profile?.subscription_expires_at && new Date() > new Date(profile.subscription_expires_at));
-    const allowed = !expired && plans.some((plan) => plan === "pro" || plan === "elite" || plan.includes("enterprise") || plan.includes("b2b"));
+    const b2bPlan = plans.some((plan) => plan.includes("enterprise") || plan.includes("b2b"));
+    const statusAllowed = grantsPaidAccess(profile?.subscription_status, profile?.past_due_since)
+      && (!b2bPlan || !profile?.b2b_subscription_status || grantsPaidAccess(profile.b2b_subscription_status, profile.past_due_since));
+    const allowed = !expired && statusAllowed && plans.some((plan) => plan === "pro" || plan === "elite" || plan.includes("enterprise") || plan.includes("b2b"));
     if (!allowed) {
       return new Response(
         JSON.stringify({ error: "This feature requires Pro or Elite plan" }),

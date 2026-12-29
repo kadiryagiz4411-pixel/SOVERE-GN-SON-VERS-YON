@@ -5,7 +5,7 @@
  *
  * Rule: a user has UNLIMITED ACCESS and MUST BYPASS ALL CREDIT CHECKS if ANY of:
  *   1. Email is the configured owner (VITE_OWNER_EMAILS) (owner / superadmin).
- *   2. profile.is_superadmin === true.
+ *   2. A profile flag is not an owner grant. `is_superadmin` is ignored because the browser can write it.
  *   3. profile.tier is 'unlimited' | 'superadmin' | 'enterprise' | 'B2B_ENTERPRISE'.
  *   4. isBYOKActive === true (user is providing their own OpenAI API key).
  *   5. SessionContext reports isByokUnlimited or hasBYOKAccess (Enterprise).
@@ -58,10 +58,7 @@ export function isUnlimitedUser(
 
   if (!profile) return false;
 
-  // 4. is_superadmin DB flag
-  if (profile.is_superadmin) return true;
-
-  // 5. Unlimited tier strings (any plan/tier field)
+  // 4. Unlimited tier strings (any plan/tier field)
   const tierFields = [
     profile.tier,
     profile.subscription_plan,

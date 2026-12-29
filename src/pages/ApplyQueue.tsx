@@ -99,8 +99,7 @@ const ApplyQueue = () => {
   const isUnlimitedUser =
     isOwnerEmail(user?.email) ||
     hasApplyQueueAccess ||
-    isByokUnlimited ||
-    Boolean((profile as { is_superadmin?: boolean } | null)?.is_superadmin);
+    isByokUnlimited;
 
   const { items, loading, refresh, invalidate } = useApplyQueue(user?.id);
   const [scanning, setScanning] = useState(false);

@@ -7,7 +7,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
+import { getSupabaseUrl, supabase } from '@/integrations/supabase/client';
+import { readCachedAuthSession } from '@/lib/cachedAuthSession';
 import { fetchProfileByAuthId, PROFILE_SELECT_WITH_TIER } from '@/lib/profileQuery';
 import { hasFullWorkspaceAccess, OWNER_PRIVILEGES, SUPERADMIN_PLAN_TYPE } from '@/lib/superadmin';
 import { isTrialWindowOpen, resolveB2BAccess, type TrialProfileSlice } from '@/lib/b2bTrial';
@@ -300,15 +301,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     const recoverCachedSession = (): Session | null => {
       try {
-        for (let i = 0; i < localStorage.length; i += 1) {
-          const key = localStorage.key(i);
-          if (!key || !key.startsWith('sb-') || !key.includes('auth-token')) continue;
-          const raw = localStorage.getItem(key);
-          if (!raw) continue;
-          const parsed = JSON.parse(raw) as { currentSession?: Session } & Session;
-          const cached = (parsed as { currentSession?: Session }).currentSession ?? parsed;
-          if (cached?.access_token && cached?.user) return cached as Session;
-        }
+        const cached = readCachedAuthSession(localStorage, getSupabaseUrl());
+        return cached ? (cached as Session) : null;
       } catch {
         /* ignore corrupt cache */
       }
@@ -341,8 +335,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           console.error(LOG, 'getSession failed', error.message);
         }
 
-        const next = data?.session ?? cached ?? null;
-        let authedUser = next?.user ?? cached?.user ?? null;
+        // A successful getSession() is authoritative. Falling back to the boot cache here
+        // would restore a signed-out or expired session into the UI.
+        const next = data?.session ?? null;
+        let authedUser = next?.user ?? null;
         if (authedUser?.id && !authedUser.email) {
           try {
             const { data: live } = await withTimeout(
@@ -359,6 +355,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUser(authedUser);
         if (authedUser?.id) {
           void loadProfileCreditsRef.current(authedUser.id, authedUser.email);
+        } else {
+          setCreditsBalance(0);
+          setRemainingCredits(0);
+          setMonthlyCreditLimit(0);
+          setCreditsStatus('ready');
         }
       } catch (err) {
         console.error(LOG, 'getSession threw', err);
@@ -393,9 +394,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void syncPreOnboardingMemory(next.user.id);
       } else {
         if (event === 'SIGNED_OUT') {
-          // A personal OpenAI key must not outlive the session on a shared browser.
-          try { localStorage.removeItem('sovereign_byok_key'); } catch { /* storage unavailable */ }
-          try { localStorage.removeItem('sovereign_voice_mode'); } catch { /* storage unavailable */ }
+          // Shared-browser leftovers must not follow the next account.
+          for (const key of [
+            'sovereign_byok_key',
+            'sovereign_voice_mode',
+            'sovereign_last_cv',
+            'sovereign_last_proposal',
+            'sovereign_crm_proposals',
+            'sovereign_onboarding_done',
+          ]) {
+            try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+          }
         }
         setCreditsBalance(0);
         setRemainingCredits(0);

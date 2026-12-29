@@ -1,6 +1,8 @@
 import { jsonNoStore, preflightNoStore, readJsonBody } from './_lib/cors.js';
 import { exposeApi } from './_lib/http.js';
 import { firstEnv } from './_lib/env.js';
+import { isVerifiedOwner } from './_lib/ownerIdentity.js';
+import { isLapsedStatus, isPausedStatus } from './_lib/subscriptionPolicy.js';
 import { checkRateLimit, clientAddressKey } from './_lib/rateLimit.js';
 import { scoreOpportunity, type MatchProfile } from './_lib/matchScore.js';
 import {
@@ -51,20 +53,28 @@ async function callerEntitlement(req: Request): Promise<{ userId: string; entitl
       headers: { Authorization: `Bearer ${token}`, apikey: anon },
     });
     if (!userRes.ok) return { userId: '', entitled: false };
-    const user = await userRes.json().catch(() => ({})) as { id?: string };
+    const user = await userRes.json().catch(() => ({})) as { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
     const userId = String(user.id || '');
     if (!userId) return { userId: '', entitled: false };
     const profileRes = await fetch(
-      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access,is_superadmin&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access,subscription_status,b2b_subscription_status,past_due_since&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
       { headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' } },
     );
     const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];
     const row = profiles[0] || {};
     const plan = `${row.plan_type || ''} ${row.subscription_plan || ''} ${row.subscription_tier || ''}`.toLowerCase();
-    const entitled = row.apply_queue_access === true
+    const personalBlocked = isPausedStatus(row.subscription_status)
+      || isLapsedStatus(row.subscription_status, row.past_due_since);
+    const b2bPlan = row.b2b_access === true || /(^|[^a-z])(enterprise|agency|b2b)/.test(plan);
+    const b2bBlocked = b2bPlan
+      && String(row.b2b_subscription_status || '').trim() !== ''
+      && isLapsedStatus(row.b2b_subscription_status, row.past_due_since);
+    const owner = isVerifiedOwner(user.email, Boolean(user.email_confirmed_at || user.confirmed_at));
+    const entitled = owner || (!personalBlocked && !b2bBlocked && (
+      row.apply_queue_access === true
       || row.b2b_access === true
-      || row.is_superadmin === true
-      || /(^|[^a-z])(pro|elite|enterprise|agency|b2b)/.test(plan);
+      || /(^|[^a-z])(pro|elite|enterprise|agency|b2b)/.test(plan)
+    ));
     return { userId, entitled };
   } catch {
     return { userId: '', entitled: false };
@@ -98,7 +108,7 @@ async function persistIngestedJobs(
     if (!user.email_confirmed_at && !user.confirmed_at) return 0;
 
     const profileRes = await fetch(
-      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access,is_superadmin&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+      `${supabaseUrl}/rest/v1/profiles?select=apply_queue_access,plan_type,subscription_plan,subscription_tier,b2b_access&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
       { headers: { Authorization: `Bearer ${token}`, apikey: anon, Accept: 'application/json' } },
     );
     const profiles = profileRes.ok ? await profileRes.json().catch(() => []) as Array<Record<string, unknown>> : [];

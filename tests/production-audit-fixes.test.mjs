@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { isUnlimitedUser } from '../src/lib/tierPermissions.ts';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('auth accepts the next return path and consumes the stored path once', () => {
+  const auth = read('src/pages/Auth.tsx');
+  assert.match(auth, /params\.get\('redirect'\) \|\| params\.get\('next'\)/);
+  assert.match(auth, /resolvedAfterAuth/);
+  assert.match(auth, /consumePostAuthRedirect\(\)/);
+  assert.match(auth, /\/dashboard\?rewrite=1/);
+  assert.match(auth, /redirectPath: postAuthPath\(\) \|\| '\/dashboard'/);
+  assert.match(read('src/pages/CVBuilder.tsx'), /\/auth\?next=%2Fcv-builder/);
+  assert.match(read('src/pages/Onboarding.tsx'), /consumePostAuthRedirect\(\) \|\| '\/dashboard'/);
+});
+
+test('a resolved empty session does not revive the boot cache', () => {
+  const src = read('src/contexts/SessionContext.tsx');
+  assert.match(src, /const next = data\?\.session \?\? null/);
+  assert.doesNotMatch(src, /data\?\.session \?\? cached/);
+  assert.match(src, /sovereign_last_cv/);
+  assert.match(src, /sovereign_crm_proposals/);
+  assert.match(src, /sovereign_onboarding_done/);
+});
+
+test('failed onboarding is not marked complete', () => {
+  const src = read('src/pages/Onboarding.tsx');
+  const catchBlock = src.slice(src.indexOf('} catch (err) {'));
+  assert.match(catchBlock, /could not be saved|kaydedilemedi/);
+  assert.doesNotMatch(catchBlock.slice(0, 400), /sovereign_onboarding_done/);
+});
+
+test('browser entitlement does not trust the writable is_superadmin flag', () => {
+  assert.equal(isUnlimitedUser('nobody@example.test', { is_superadmin: true }), false);
+  assert.doesNotMatch(read('src/pages/ApplyQueue.tsx'), /is_superadmin/);
+  assert.doesNotMatch(read('server/opportunities.ts'), /is_superadmin/);
+  assert.match(read('server/opportunities.ts'), /isLapsedStatus/);
+  assert.match(read('server/opportunities.ts'), /isVerifiedOwner/);
+});
+
+test('dashboard does not discard a CV draft while restoring a proposal draft', () => {
+  const src = read('src/pages/Dashboard.tsx');
+  assert.match(src, /A CV draft belongs to the CV builder/);
+  assert.match(src, /!restoredDraft\.cvText/);
+});
+
+test('plan-included edge functions refuse a lapsed subscription', () => {
+  for (const file of [
+    'supabase/functions/generate-roadmap/index.ts',
+    'supabase/functions/auto-fill-job/index.ts',
+    'supabase/functions/generate-job-recommendations/index.ts',
+  ]) {
+    const src = read(file);
+    assert.match(src, /grantsPaidAccess/);
+    assert.match(src, /subscription_status/);
+    assert.match(src, /past_due_since/);
+  }
+});

@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { trackGrowthEvent } from '@/lib/growth/client';
 import { trackEvent, trackEventOncePerSession } from '@/lib/analytics';
 import { filterOnboardingQuestions } from '@/lib/onboardingFlow';
+import { consumePostAuthRedirect } from '@/lib/authRedirect';
 
 interface Answer {
   questionId: string;
@@ -404,12 +405,10 @@ const Onboarding = () => {
           : (language === 'tr' ? 'Profil oluşturuldu! 🎉' : 'Profile created! 🎉'),
       );
 
-      navigate('/dashboard', { replace: true });
+      navigate(consumePostAuthRedirect() || '/dashboard', { replace: true });
     } catch (err) {
       console.error('[Onboarding] save error', err);
-      try { localStorage.setItem('sovereign_onboarding_done', 'true'); } catch { /**/ }
-      markOnboardingComplete();
-      navigate('/dashboard', { replace: true });
+      toast.error(language === 'tr' ? 'Profil kaydedilemedi. Lütfen tekrar deneyin.' : 'Your profile could not be saved. Please try again.');
     } finally {
       setIsSaving(false);
     }

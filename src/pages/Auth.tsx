@@ -11,9 +11,9 @@ import { supabase, isMisconfigured, missingVars } from '@/integrations/supabase/
 import { describeAuthError, readAuthCallbackError, signupSessionNeedsConfirmation, stripAuthCallbackError } from '@/lib/authErrors';
 import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons';
 import { startSocialLogin } from '@/lib/oauth';
-import { consumeOauthNext } from '@/lib/guestMode';
+import { consumeOauthNext, rememberOauthNext } from '@/lib/guestMode';
 import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/passwordRecovery';
-import { rememberPostAuthRedirect, sanitizePostAuthRedirect } from '@/lib/authRedirect';
+import { consumePostAuthRedirect, rememberPostAuthRedirect, sanitizePostAuthRedirect } from '@/lib/authRedirect';
 import { attributeRememberedInvite, trackGrowthEvent } from '@/lib/growth/client';
 import { markPendingSignup, trackConfirmedSignupOnce, trackEvent, trackLoginOncePerSession } from '@/lib/analytics';
 
@@ -207,13 +207,19 @@ const Auth = () => {
   const sessionEmailConfirmed = (session: { user?: { email_confirmed_at?: string | null; confirmed_at?: string | null } } | null) =>
     Boolean(session?.user?.email_confirmed_at || session?.user?.confirmed_at);
 
+  const resolvedAfterAuth = useRef<string | null>(null);
   const afterAuthPath = () => {
-    if (new URLSearchParams(window.location.search).get('intent') === 'rewrite') return '/dashboard?rewrite=1';
-    return consumeOauthNext() || postAuthPath() || '/dashboard';
+    if (resolvedAfterAuth.current) return resolvedAfterAuth.current;
+    const next = new URLSearchParams(window.location.search).get('intent') === 'rewrite'
+      ? '/dashboard?rewrite=1'
+      : (consumeOauthNext() || postAuthPath() || consumePostAuthRedirect() || '/dashboard');
+    resolvedAfterAuth.current = next;
+    return next;
   };
 
   const postAuthPath = () => {
-    const raw = new URLSearchParams(window.location.search).get('redirect');
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('redirect') || params.get('next');
     if (!raw) return null;
     let path = raw;
     try {
@@ -234,6 +240,14 @@ const Auth = () => {
   }, [paramMode]);
 
   useEffect(() => {
+    const rewrite = searchParams.get('intent') === 'rewrite';
+    const next = rewrite ? '/dashboard?rewrite=1' : postAuthPath();
+    if (!next) return;
+    rememberPostAuthRedirect(next);
+    rememberOauthNext(next);
+  }, [searchParams]);
+
+  useEffect(() => {
     setShowPassword(false);
     setShowConfirmPassword(false);
   }, [mode]);
@@ -245,7 +259,7 @@ const Auth = () => {
     if (provider === 'google') {
       oauthKickoff.current = true;
       void startSocialLogin('google', {
-        redirectPath: '/dashboard',
+        redirectPath: postAuthPath() || '/dashboard',
       }).then((result) => {
         if (result.error) {
           oauthKickoff.current = false;
@@ -438,6 +452,9 @@ const Auth = () => {
         try { localStorage.removeItem('affiliate_ref'); } catch { /* private mode */ }
         // Preserve validated post-auth intent (e.g. /pricing?plan=single_pass) across email confirmation.
         rememberPostAuthRedirect(postAuthPath());
+        if (new URLSearchParams(window.location.search).get('intent') === 'rewrite') {
+          rememberPostAuthRedirect('/dashboard?rewrite=1');
+        }
         const { data, error } = await supabase.auth.signUp({
           email: formData.email,
           password: formData.password,

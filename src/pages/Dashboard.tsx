@@ -178,10 +178,11 @@ const Dashboard = () => {
 
   useEffect(() => {
     const onRestore = (event: Event) => {
-      const draft = (event as CustomEvent<{ jobDescription?: string; generatedProposal?: string }>).detail;
+      const draft = (event as CustomEvent<{ kind?: string; jobDescription?: string; generatedProposal?: string; cvText?: string }>).detail;
       if (draft?.jobDescription) setJobDescription(draft.jobDescription);
       if (draft?.generatedProposal) setGeneratedProposal(draft.generatedProposal);
-      clearGuestDraft();
+      // A CV draft belongs to the CV builder. Clearing it here would drop the text after sign-in.
+      if (draft?.jobDescription || draft?.generatedProposal || draft?.kind === 'proposal') clearGuestDraft();
     };
     window.addEventListener('sovereign:restore-guest-draft', onRestore);
     return () => window.removeEventListener('sovereign:restore-guest-draft', onRestore);
@@ -733,6 +734,13 @@ const Dashboard = () => {
           return;
         }
         setUser(session.user);
+
+        const restoredDraft = readGuestDraft();
+        if (restoredDraft?.jobDescription) setJobDescription(restoredDraft.jobDescription);
+        if (restoredDraft?.generatedProposal) setGeneratedProposal(restoredDraft.generatedProposal);
+        if ((restoredDraft?.jobDescription || restoredDraft?.generatedProposal) && !restoredDraft.cvText) {
+          clearGuestDraft();
+        }
 
         // Resume any safe pre-signup intent (e.g. `/pricing?plan=single_pass`) saved before email confirmation.
         const savedRedirect = consumePostAuthRedirect();
