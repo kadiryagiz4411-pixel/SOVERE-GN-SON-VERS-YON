@@ -182,6 +182,9 @@ const CVBuilder = () => {
         }
         setUser(session.user);
 
+        const draft = readGuestDraft();
+        if (draft?.cvText) setGeneratedCV(draft.cvText);
+
         const { data: profile } = await fetchProfileByAuthId<{
           subscription_plan?: string;
           subscription_tier?: string;

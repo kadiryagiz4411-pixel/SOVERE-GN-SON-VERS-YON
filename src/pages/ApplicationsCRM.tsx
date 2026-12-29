@@ -12,7 +12,7 @@
  *  - Persisted to localStorage (Supabase sync is a future phase)
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { GatedAppPage } from '@/components/auth/GatedAppPage';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,7 @@ import {
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { upworkSearchUrl } from '@/lib/upwork';
+import { useSession } from '@/contexts/SessionContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -280,29 +281,48 @@ function JobAlertCard({ job, onGenerate }: { job: JobAlert; onGenerate: (job: Jo
 
 const LS_KEY = 'sovereign_crm_proposals';
 
-function loadProposals(): Proposal[] {
+function crmStorageKey(userId: string) {
+  return `${LS_KEY}:${userId}`;
+}
+
+function loadProposals(userId: string): Proposal[] {
   try {
-    const raw = localStorage.getItem(LS_KEY);
-    return raw ? (JSON.parse(raw) as Proposal[]) : SEED_PROPOSALS;
+    const scopedKey = crmStorageKey(userId);
+    const scoped = localStorage.getItem(scopedKey);
+    if (scoped) return JSON.parse(scoped) as Proposal[];
+    // One-time move of the pre-scope board into this signed-in account.
+    const legacy = localStorage.getItem(LS_KEY);
+    if (legacy) {
+      localStorage.setItem(scopedKey, legacy);
+      localStorage.removeItem(LS_KEY);
+      return JSON.parse(legacy) as Proposal[];
+    }
+    return SEED_PROPOSALS;
   } catch {
     return SEED_PROPOSALS;
   }
 }
 
-function saveProposals(proposals: Proposal[]) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(proposals)); } catch { /* ignore */ }
+function saveProposals(userId: string, proposals: Proposal[]) {
+  try { localStorage.setItem(crmStorageKey(userId), JSON.stringify(proposals)); } catch { /* ignore */ }
 }
 
 export default function ApplicationsCRM() {
   const navigate   = useNavigate();
-  const [proposals, setProposals] = useState<Proposal[]>(loadProposals);
+  const { user, sessionReady } = useSession();
+  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [adding, setAdding]       = useState<KanbanColumn | null>(null);
   const [jobAlerts]               = useState<JobAlert[]>(SEED_JOB_ALERTS);
 
+  useEffect(() => {
+    if (!sessionReady || !user?.id) return;
+    setProposals(loadProposals(user.id));
+  }, [sessionReady, user?.id]);
+
   const updateProposals = useCallback((next: Proposal[]) => {
     setProposals(next);
-    saveProposals(next);
-  }, []);
+    if (user?.id) saveProposals(user.id, next);
+  }, [user?.id]);
 
   const moveProposal = useCallback((id: string, to: KanbanColumn) => {
     updateProposals(

@@ -22,8 +22,10 @@ export async function generateAutoFillPayload(
   // If it fails, the error propagates to the caller. There is no browser-side
   // OpenAI call and no canned text standing in for the generated proposal.
   // The only caller that uses the Elite multi-job route: the server checks the plan before it reserves any credit.
+  const brief = [job.title, job.painPoint, job.summary].filter(Boolean).join('\n');
+  const jobDescription = (job.rawContent || brief).slice(0, 8000);
   const { text } = await runPaidProposal({
-    jobDescription: [job.title, job.painPoint, job.summary].filter(Boolean).join('\n'),
+    jobDescription,
     userProfile: {
       skills: profile.skills,
       experience: profile.experience || profile.bio,

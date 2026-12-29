@@ -22,6 +22,7 @@ test('a resolved empty session does not revive the boot cache', () => {
   assert.doesNotMatch(src, /data\?\.session \?\? cached/);
   assert.match(src, /sovereign_last_cv/);
   assert.match(src, /sovereign_crm_proposals/);
+  assert.match(src, /startsWith\('sovereign_crm_proposals:'\)/);
   assert.match(src, /sovereign_onboarding_done/);
 });
 
@@ -57,6 +58,33 @@ test('plan-included edge functions refuse a lapsed subscription', () => {
     assert.match(src, /subscription_status/);
     assert.match(src, /past_due_since/);
   }
+});
+
+test('multi-job proposals send the full posting, not only the six-line summary', () => {
+  const src = read('src/lib/actions/ghostActions.ts');
+  assert.match(src, /job\.rawContent \|\| brief/);
+  assert.match(src, /slice\(0, 8000\)/);
+});
+
+test('signed-in CV builder restores a guest CV draft before the restore event', () => {
+  const src = read('src/pages/CVBuilder.tsx');
+  const signedIn = src.slice(src.indexOf('setUser(session.user)'));
+  assert.match(signedIn, /const draft = readGuestDraft\(\)/);
+  assert.match(signedIn, /setGeneratedCV\(draft\.cvText\)/);
+});
+
+test('application CRM storage is scoped to the signed-in user', () => {
+  const src = read('src/pages/ApplicationsCRM.tsx');
+  assert.match(src, /\$\{LS_KEY\}:\$\{userId\}/);
+  assert.match(src, /localStorage\.getItem\(scopedKey\)/);
+  assert.match(src, /localStorage\.removeItem\(LS_KEY\)/);
+  assert.match(src, /loadProposals\(user\.id\)/);
+  assert.doesNotMatch(src, /function loadProposals\(\)/);
+});
+
+test('signed-in extension link is not redirected away from the download section', () => {
+  const src = read('src/pages/Index.tsx');
+  assert.match(src, /location\.hash !== '#extension'/);
 });
 
 test('auto-fill and job recommendations require auth before body validation', () => {

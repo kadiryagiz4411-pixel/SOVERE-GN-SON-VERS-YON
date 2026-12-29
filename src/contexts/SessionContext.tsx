@@ -405,6 +405,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ]) {
             try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
           }
+          try {
+            const stale = [];
+            for (let i = 0; i < localStorage.length; i += 1) {
+              const key = localStorage.key(i);
+              if (key && key.startsWith('sovereign_crm_proposals:')) stale.push(key);
+            }
+            for (const key of stale) localStorage.removeItem(key);
+          } catch { /* storage unavailable */ }
         }
         setCreditsBalance(0);
         setRemainingCredits(0);

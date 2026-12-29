@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { SEOHead } from '@/components/seo/SEOHead';
@@ -27,6 +27,7 @@ import { hasPasswordRecoveryPending, passwordRecoveryPath } from '@/lib/password
 const Index = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   // Do NOT wait for sessionReady — landing page renders immediately.
   // The redirect to /dashboard fires once session resolves.
   const { user, sessionReady } = useSession();
@@ -38,11 +39,12 @@ const Index = () => {
       return;
     }
 
-    // Redirect authenticated users to their dashboard once session is ready.
-    if (sessionReady && user) {
+    // The header Home and Extension links open this page. Keep a signed-in visitor
+    // here when they asked for the extension download; otherwise open the dashboard.
+    if (sessionReady && user && location.hash !== '#extension') {
       navigate('/dashboard', { replace: true });
     }
-  }, [searchParams, navigate, sessionReady, user]);
+  }, [searchParams, navigate, sessionReady, user, location.hash]);
 
   return (
     <ErrorBoundary>
