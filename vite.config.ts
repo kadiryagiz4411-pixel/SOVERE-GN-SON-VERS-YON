@@ -129,6 +129,41 @@ export default defineConfig(({ mode }) => (assertNoBrowserOpenAIKey(mode), {
         });
       },
     },
+    {
+      name: "jobs-analyze-local-api",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          const pathOnly = String(req.url || "").split("?")[0];
+          if (pathOnly !== "/api/jobs/analyze") return next();
+          try {
+            const mod = await server.ssrLoadModule("/server/jobs/analyze.ts");
+            const chunks: Buffer[] = [];
+            for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            const method = req.method || "GET";
+            const headers = new Headers();
+            for (const [key, value] of Object.entries(req.headers)) {
+              if (typeof value === "string") headers.set(key, value);
+              else if (Array.isArray(value)) headers.set(key, value.join(", "));
+            }
+            const request = new Request(`http://127.0.0.1${req.url}`, {
+              method,
+              headers,
+              body: method === "GET" || method === "HEAD" ? undefined : Buffer.concat(chunks),
+            });
+            const handler = mod.default as { fetch: (request: Request) => Promise<Response> };
+            const response = await handler.fetch(request);
+            res.statusCode = response.status;
+            response.headers.forEach((value: string, key: string) => res.setHeader(key, value));
+            res.end(Buffer.from(await response.arrayBuffer()));
+          } catch (error) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ success: false, error: "Local job analysis failed." }));
+            void error;
+          }
+        });
+      },
+    },
     react(),
     mode === "development" && componentTagger(),
     // Manifest-only shell. Self-destroying SW uninstalls itself and clears

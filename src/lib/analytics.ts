@@ -36,6 +36,7 @@ export type EventName =
   | 'job_url_submitted'
   | 'job_url_extraction_completed'
   | 'job_url_extraction_failed'
+  | 'cv_job_match_started'
   | 'cv_job_match_completed'
   | 'tailored_cv_generation_started'
   | 'tailored_cv_generation_completed'
@@ -601,6 +602,7 @@ const LANDING_ROUTE_PREFIXES = [
   '/features',
   '/enterprise',
   '/fit-score',
+  '/cv-job-match',
   '/proposal-checker',
   '/tools',
   '/proposals-for',

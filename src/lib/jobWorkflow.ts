@@ -51,6 +51,15 @@ export interface JobAnalysisResult {
   promptInjectionNeutralized: boolean;
 }
 
+export type CvRequirementStatus = 'supported' | 'partially_supported' | 'not_found' | 'unclear';
+
+export interface CvRequirementEvidence {
+  requirement: string;
+  status: CvRequirementStatus;
+  excerpt: string | null;
+  note: string;
+}
+
 export interface CvJobComparison {
   fitScoreEstimate: number;
   fitLabel: string;
@@ -58,6 +67,7 @@ export interface CvJobComparison {
   matchedSkills: string[];
   missingKeywords: string[];
   weaklyRepresentedKeywords: string[];
+  requirementEvidence?: CvRequirementEvidence[];
   matchingExperienceHighlights: string[];
   atsReadabilityChecks: Array<{
     status: 'good' | 'improve';
@@ -159,12 +169,13 @@ export async function analyzeJobListing(input: {
   jobDescription?: string;
   cvText?: string;
   userProfile?: UserProfileForMatch;
+  analyticsSource?: string;
 }): Promise<AnalyzeJobOutcome> {
-  const surface = input.workflow === 'cv'
+  const surface = input.analyticsSource || (input.workflow === 'cv'
     ? 'cv_builder'
     : input.workflow === 'agency'
       ? 'agency_b2b'
-      : 'dashboard_proposal';
+      : 'dashboard_proposal');
 
   if (input.mode === 'url' && input.url) {
     trackEvent('job_url_submitted', { source: surface, workflow: input.workflow });

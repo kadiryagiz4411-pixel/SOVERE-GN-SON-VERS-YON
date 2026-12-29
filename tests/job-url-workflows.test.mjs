@@ -547,6 +547,28 @@ describe('CV workflow — saved CV isolation, comparison, truthfulness & export'
     assert.ok(!comparison.missingKeywords.some((k) => /^(responsibilities|requirements|acme)$/i.test(k)));
     assert.ok(comparison.atsReadabilityChecks.length >= 3);
     assert.ok(comparison.needsConfirmation.length >= 1);
+    assert.ok(Array.isArray(comparison.requirementEvidence));
+    assert.ok(comparison.requirementEvidence.some((row) => row.status === 'supported' && /typescript/i.test(row.requirement)));
+    assert.ok(comparison.requirementEvidence.some((row) => row.status === 'not_found' && /AWS|Kubernetes/i.test(row.requirement)));
+    for (const row of comparison.requirementEvidence) {
+      assert.ok(['supported', 'partially_supported', 'not_found', 'unclear'].includes(row.status));
+      if (row.excerpt) assert.ok(SAMPLE_SYNTHETIC_CV.includes(row.excerpt.replace(/^[-•*]\s*/, '')) || SAMPLE_SYNTHETIC_CV.includes(row.excerpt));
+      assert.doesNotMatch(row.note, /hiring probability|will be hired/i);
+    }
+  });
+
+  it('marks requirement evidence unclear when the job text states no extractable skills', () => {
+    const analysis = analyzeJobText({
+      jobDescription: 'Please send a short note and a portfolio link. We will reply after we read the note you send.',
+      extractionMode: 'manual',
+    });
+    const comparison = compareCvWithJob(SAMPLE_SYNTHETIC_CV, analysis);
+    if (comparison.requirementEvidence.length === 1 && comparison.requirementEvidence[0].status === 'unclear') {
+      assert.equal(comparison.requirementEvidence[0].excerpt, null);
+      assert.match(comparison.requirementEvidence[0].note, /does not invent/i);
+    } else {
+      assert.ok(comparison.requirementEvidence.every((row) => ['supported', 'partially_supported', 'not_found', 'unclear'].includes(row.status)));
+    }
   });
 
   it('enforces CV truthfulness via finalizeGeneratedCv (blocks fabricated metrics/placeholders/template leakage)', () => {

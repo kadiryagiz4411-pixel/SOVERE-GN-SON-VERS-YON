@@ -5,6 +5,13 @@ import { SEOHead } from '@/components/seo/SEOHead';
 
 const TOOLS = [
   {
+    href: '/cv-job-match',
+    title: 'CV to job match checker',
+    does: 'Compares your own CV with a job description and marks each stated requirement Supported, Partially supported, Not found, or Unclear. Excerpts are copied from the CV. The fit score is an advisory estimate, not a hiring probability.',
+    needs: 'Your CV text, or a PDF, DOCX, or TXT file, plus a job description of at least 40 characters or a public job URL. No account is required.',
+    next: 'Create an account if you want to keep the CV and prepare a draft you review yourself.',
+  },
+  {
     href: '/fit-score',
     title: 'Document match checker',
     does: 'Compares a job brief with your own proposal, cover letter or resume text and shows an advisory overlap estimate.',

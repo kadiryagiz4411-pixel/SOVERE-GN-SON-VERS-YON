@@ -50,7 +50,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
           metaDescription: `Compare your own ${role?.name} resume with a job text. Sovereign shows an advisory ATS compatibility estimate and suggests what you may want to review. No employer outcome is guaranteed.`,
           headline: `Check How Your ${role?.name} Resume Reads to an ATS`,
           subheadline: `Sovereign's ATS compatibility check compares your resume with a job text and suggests specific improvements for the ${role?.name} role. The score is an advisory estimate, not a prediction of any employer's decision.`,
-          cta: 'Check My ATS Score Now',
+          cta: 'Compare my CV with a job',
           keywords: `ATS resume checker ${role?.name}, ATS optimization ${role?.name}, resume scanner, ATS keywords ${role?.name}`,
         };
       case 'how-to-get':
@@ -188,7 +188,7 @@ export const SEOPageTemplate = ({ type, company, role }: SEOPageTemplateProps) =
                 size="lg"
                 variant="gold"
                 className="text-base px-8 py-6"
-                onClick={() => navigate('/auth?mode=signup')}
+                onClick={() => navigate(type === 'ats-checker' ? '/cv-job-match' : '/auth?mode=signup')}
               >
                 {content.cta}
                 <ArrowRight className="ml-2 w-5 h-5" />

@@ -15,6 +15,7 @@ const NAV = [
   { to: '/tools', label: 'Tools' },
   { to: '/enterprise', label: 'Agency' },
   { to: '/fit-score', label: 'Match checker' },
+  { to: '/cv-job-match', label: 'CV match' },
   { to: '/terms', label: 'Terms of Service' },
   { to: '/privacy', label: 'Privacy Policy' },
   { to: '/refund', label: 'Refund Policy' },

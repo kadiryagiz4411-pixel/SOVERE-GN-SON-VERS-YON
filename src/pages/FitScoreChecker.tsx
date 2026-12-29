@@ -32,7 +32,11 @@ export default function FitScoreChecker() {
       <main className="container mx-auto px-4 pb-20 pt-40">
         <FitScorePanicTester variant="page" signedIn={Boolean(user)} />
         <p className="mt-8 text-center text-sm text-zinc-500">
-          Looking for a stack-specific pitch? Browse{' '}
+          Comparing a CV with a job description? Use the{' '}
+          <Link className="text-amber-400 hover:underline" to="/cv-job-match">
+            CV to job match checker
+          </Link>
+          . Looking for a stack-specific pitch? Browse{' '}
           <Link className="text-amber-400 hover:underline" to="/proposals-for">
             proposal landing pages
           </Link>

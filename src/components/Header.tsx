@@ -34,6 +34,7 @@ export const Header = () => {
     { path: '/demo', label: 'Live Demo' },
     { path: '/tools', label: 'Tools' },
     { path: '/fit-score', label: 'Match checker' },
+    { path: '/cv-job-match', label: 'CV match' },
     { path: '/cv-builder', label: 'CV Builder' },
     { path: '/#extension', label: 'Extension' },
   ];

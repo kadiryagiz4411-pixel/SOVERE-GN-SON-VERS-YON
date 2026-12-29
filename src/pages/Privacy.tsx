@@ -23,6 +23,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Account data: email address, authentication identifiers, and profile settings.</li>
           <li>Uploaded resumes, CVs, and related career documents you choose to submit.</li>
+          <li>Free CV to job match check: if you use the public checker, a file you choose is read in your browser and the extracted CV text, together with the job text or job URL you provide, is sent to our servers so the comparison can run. That free check does not save the CV to an account. We have not set a fixed schedule for deleting hosting or request logs.</li>
           <li>Job posting text, application drafts, and evaluation inputs you provide, plus the AI-generated results.</li>
           <li>Credit balances, plan and subscription status, and usage events needed to run the service.</li>
           <li>Optional Bring Your Own Key (BYOK): if you add your own OpenAI API key, it is sent to our servers with your AI requests and used only to make requests on your behalf. When you save a key in your account settings, it is stored in your user profile in our Supabase database. A key saved in the browser is also kept in that browser's local storage. You can remove it at any time.</li>
@@ -105,6 +106,7 @@ export default function PrivacyPolicyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Account data: <RetentionValue field="accountData" /></li>
           <li>Uploaded CVs and documents: <RetentionValue field="uploadedDocuments" /></li>
+          <li>Free CV to job match check: the comparison is returned in the response and is not saved to an account. Hosting or request logs, if the hosting provider keeps them, follow that provider&apos;s schedule. We have not set a fixed deletion schedule.</li>
           <li>Job description and application data: <RetentionValue field="applicationData" /></li>
           <li>Billing and tax records: <RetentionValue field="billingRecords" /></li>
         </ul>

@@ -96,6 +96,16 @@ export interface JobAnalysisResult {
   promptInjectionNeutralized: boolean;
 }
 
+export type CvRequirementStatus = 'supported' | 'partially_supported' | 'not_found' | 'unclear';
+
+export interface CvRequirementEvidence {
+  requirement: string;
+  status: CvRequirementStatus;
+  /** Copied from the submitted CV. Null when the CV does not contain a usable excerpt. */
+  excerpt: string | null;
+  note: string;
+}
+
 export interface CvJobComparison {
   fitScoreEstimate: number;
   fitLabel: string;
@@ -103,6 +113,7 @@ export interface CvJobComparison {
   matchedSkills: string[];
   missingKeywords: string[];
   weaklyRepresentedKeywords: string[];
+  requirementEvidence: CvRequirementEvidence[];
   matchingExperienceHighlights: string[];
   atsReadabilityChecks: Array<{
     status: 'good' | 'improve';
@@ -1587,6 +1598,53 @@ export function compareCvWithJob(cvText: string, job: JobAnalysisResult): CvJobC
     (kw) => `Not found in your uploaded CV: "${kw}". Confirm only if you genuinely have hands-on experience — Sovereign will not invent it.`,
   );
 
+  const cvExcerptLines = cleanCv
+    .split('\n')
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter((line) => line.length >= 8 && line.length <= 220);
+
+  const excerptFor = (skill: string, partial: boolean): string | null => {
+    const stem = skill.toLowerCase().split(/[\s./-]+/)[0] || '';
+    const hit = cvExcerptLines.find((line) => (
+      partial
+        ? stem.length >= 4 && line.toLowerCase().includes(stem)
+        : textContainsSkill(line, skill)
+    ));
+    return hit ? hit.slice(0, 220) : null;
+  };
+
+  const requirementEvidence: CvRequirementEvidence[] = keyPool.length === 0
+    ? [{
+        requirement: 'Job requirements',
+        status: 'unclear',
+        excerpt: null,
+        note: 'The job text did not state extractable skill requirements. Sovereign does not invent requirements that the posting does not state.',
+      }]
+    : keyPool.map((skill) => {
+        if (matchedSkills.includes(skill)) {
+          return {
+            requirement: skill,
+            status: 'supported' as const,
+            excerpt: excerptFor(skill, false),
+            note: 'This term appears in the submitted CV. The excerpt is copied from that CV.',
+          };
+        }
+        if (weaklyRepresentedKeywords.includes(skill)) {
+          return {
+            requirement: skill,
+            status: 'partially_supported' as const,
+            excerpt: excerptFor(skill, true),
+            note: 'The CV mentions a related word, but not the requirement as stated in the job text.',
+          };
+        }
+        return {
+          requirement: skill,
+          status: 'not_found' as const,
+          excerpt: null,
+          note: 'This term was not found in the submitted CV. That does not mean the person lacks it. Sovereign will not invent it.',
+        };
+      });
+
   const skillRatio = keyPool.length > 0 ? Math.round((matchedSkills.length / keyPool.length) * 100) : overlap.score;
   const fitScoreEstimate = Math.max(0, Math.min(99, Math.round(skillRatio * 0.65 + overlap.score * 0.35)));
   const fitLabel = fitScoreEstimate >= 80
@@ -1608,6 +1666,7 @@ export function compareCvWithJob(cvText: string, job: JobAnalysisResult): CvJobC
     matchedSkills: matchedSkills.slice(0, 12),
     missingKeywords: missingKeywords.slice(0, 10),
     weaklyRepresentedKeywords: weaklyRepresentedKeywords.slice(0, 6),
+    requirementEvidence,
     matchingExperienceHighlights,
     atsReadabilityChecks,
     improvementOpportunities: improvementOpportunities.slice(0, 5),

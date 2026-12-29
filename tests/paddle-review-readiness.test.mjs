@@ -232,6 +232,7 @@ describe('discoverability', () => {
       'src/pages/ToolsDirectory.tsx': 'https://sovereignapp.pro/tools',
       'src/pages/EnterpriseLanding.tsx': 'https://sovereignapp.pro/enterprise',
       'src/pages/FitScoreChecker.tsx': '/fit-score',
+      'src/pages/CvJobMatch.tsx': '/cv-job-match',
     };
     for (const [file, canonical] of Object.entries(pages)) {
       const source = read(file);

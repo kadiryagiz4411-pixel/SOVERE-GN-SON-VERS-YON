@@ -63,6 +63,7 @@ export function generateSitemapXML(): string {
     { loc: `${DOMAIN}/tools`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${DOMAIN}/enterprise`, priority: '0.8', changefreq: 'monthly' },
     { loc: `${DOMAIN}/fit-score`, priority: '0.9', changefreq: 'weekly' },
+    { loc: `${DOMAIN}/cv-job-match`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${DOMAIN}/demo`, priority: '0.7', changefreq: 'monthly' },
     { loc: `${DOMAIN}/proposals-for`, priority: '0.9', changefreq: 'weekly' },
     { loc: `${DOMAIN}/privacy`, priority: '0.6', changefreq: 'yearly' },

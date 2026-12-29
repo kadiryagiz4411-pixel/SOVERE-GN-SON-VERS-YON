@@ -92,6 +92,30 @@ export function StaticPricing() {
   );
 }
 
+export function StaticCvJobMatch() {
+  return (
+    <Shell title="CV to job match checker">
+      <p>
+        Sovereign is software. This free page compares your own CV with a job description. It marks requirements stated in the job text as Supported, Partially supported, Not found, or Unclear. Excerpts are copied from the submitted CV. Sovereign does not invent skills or experience.
+      </p>
+      <p>
+        The fit score is an advisory estimate of document overlap. It is not a hiring probability, not a ranking against other applicants, and not a prediction that an employer will accept or reject an application.
+      </p>
+      <p>
+        The interactive checker needs JavaScript. An uploaded file is read in the browser. The extracted text and the job text are sent to Sovereign for the check. The free check does not save the CV to an account. CV text is not sent to analytics.
+      </p>
+      <p>{PRODUCT_DESCRIPTION}</p>
+      <p>
+        <Link to="/tools">Free tools</Link>
+        {' · '}
+        <Link to="/privacy">Privacy Policy</Link>
+        {' · '}
+        <Link to="/cv-builder">CV builder</Link>
+      </p>
+    </Shell>
+  );
+}
+
 export function StaticMatchChecker() {
   return (
     <Shell title="Document match checker">

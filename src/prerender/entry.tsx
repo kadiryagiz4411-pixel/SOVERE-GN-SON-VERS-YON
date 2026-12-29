@@ -9,7 +9,7 @@ import Terms from '@/pages/Terms';
 import Privacy from '@/pages/Privacy';
 import Refund from '@/pages/Refund';
 import Contact from '@/pages/Contact';
-import { StaticHome, StaticPricing, StaticFeatures, StaticMatchChecker, PRODUCT_DESCRIPTION } from './StaticPages';
+import { StaticHome, StaticPricing, StaticFeatures, StaticMatchChecker, StaticCvJobMatch, PRODUCT_DESCRIPTION } from './StaticPages';
 import ToolsDirectory from '@/pages/ToolsDirectory';
 import EnterpriseLanding from '@/pages/EnterpriseLanding';
 
@@ -34,6 +34,7 @@ export function prerenderAll(): PrerenderedPage[] {
     { path: '/refund', title: 'Refund Policy | Sovereign', description: 'Sovereign refund and cancellation policy: statutory withdrawal rights, Paddle refund review, Single Pass, and how to request a refund.', html: render('/refund', <Refund />) },
     { path: '/contact', title: 'Contact | Sovereign', description: 'Contact the seller of Sovereign: support, legal and privacy requests, seller identity.', html: render('/contact', <Contact />) },
     { path: '/fit-score', title: 'Document match checker | Sovereign', description: 'Free advisory comparison of your own proposal or resume with a job brief. Not a hiring probability and not a ranking of people.', html: render('/fit-score', <StaticMatchChecker />) },
+    { path: '/cv-job-match', title: 'Free CV to job match checker | Sovereign', description: 'Compare your own CV with a job description. Requirements are marked Supported, Partially supported, Not found, or Unclear. The fit score is an advisory estimate, not a hiring probability.', html: render('/cv-job-match', <StaticCvJobMatch />) },
     { path: '/tools', title: 'Free career document tools | Sovereign', description: 'Working Sovereign tools for comparing your own application documents with a job brief, trying the product demo, and building a CV.', html: render('/tools', <ToolsDirectory />) },
     { path: '/enterprise', title: 'Agency document analysis | Sovereign', description: 'Sovereign Agency reads application documents and prepares evidence reports. People remain responsible for hiring decisions.', html: render('/enterprise', <EnterpriseLanding />) },
     { path: '/proposal-checker', title: 'Document match checker | Sovereign', description: 'Free advisory comparison of your own proposal or resume with a job brief. Not a hiring probability and not a ranking of people.', html: render('/proposal-checker', <StaticMatchChecker />) },

@@ -116,6 +116,7 @@ const ResumeLanguagePage = lazy(() => import("./pages/seo/LanguageSEOPages").the
 const ProposalTemplatePage = lazy(() => import("./pages/seo/LanguageSEOPages").then(m => ({ default: m.ProposalTemplatePage })));
 const AcceptanceRatePage = lazy(() => import("./pages/seo/AcceptanceRatePage").then(m => ({ default: m.AcceptanceRatePage })));
 const FitScoreChecker = lazy(() => import("./pages/FitScoreChecker"));
+const CvJobMatch = lazy(() => import("./pages/CvJobMatch"));
 const ProposalsForPage = lazy(() => import("./pages/seo/ProposalsForPage"));
 const ToolsDirectory = lazy(() => import("./pages/ToolsDirectory"));
 const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
@@ -356,6 +357,7 @@ const AppRoutes = () => (
       {/* The affiliate / referral program was discontinued: old links land on the home page. */}
       <Route path="/ref" element={<Navigate to="/" replace />} />
       <Route path="/fit-score" element={<FitScoreChecker />} />
+      <Route path="/cv-job-match" element={<CvJobMatch />} />
       <Route path="/proposal-checker" element={<FitScoreChecker />} />
       <Route path="/proposals-for" element={<ProposalsForPage />} />
       <Route path="/proposals-for/:slug" element={<ProposalsForPage />} />
