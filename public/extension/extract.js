@@ -286,31 +286,126 @@
     return /^(responsibilities|requirements|qualifications|preferred qualifications|skills|education|experience|about|overview|job description|project description|deliverables|benefits)$/i.test(String(title || '').trim());
   }
 
-  function collectOpportunities(doc) {
-    const cards = Array.from(doc.querySelectorAll('article, [data-job-id], .job-card, [data-test="job-tile"], li'))
-      .filter((el) => inFlow(el, true));
+  function listingCardSelector(host) {
+    if (/(^|\.)upwork\.com$/.test(host)) {
+      return '[data-test="job-tile"], [data-test="JobTile"], article[data-ev-sublocation="job_tile"], article.job-tile, [data-job-id], article';
+    }
+    return 'article[data-job-id], [data-job-id], .job-card, [data-test="job-tile"], article';
+  }
+
+  function listingCompleteness(text) {
+    const body = String(text || '');
+    const hasBody = body.replace(/\s+/g, ' ').trim().length >= 160;
+    const hasSections = /responsib|requirement|qualification|scope of work|deliverable|ideal candidate|the task involves/i.test(body);
+    return hasBody && hasSections;
+  }
+
+  function cardSkillTags(card) {
+    if (!card?.querySelectorAll) return [];
+    return Array.from(card.querySelectorAll('[data-test="token"], [data-test="skill"], .air3-token, .skill, [class*="skill"]'))
+      .map((node) => clean(node.innerText || node.textContent || '', 40))
+      .filter((item) => item.length >= 2 && item.length <= 40)
+      .filter((item, index, all) => all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index)
+      .slice(0, 16);
+  }
+
+  function rateFromListing(text) {
+    const source = String(text || '');
+    const hourly = source.match(/\$\s?\d+(?:\.\d+)?\s*[–\-]\s*\$?\s?\d+(?:\.\d+)?(?:\s*(?:\/\s*hr|per hour|hourly))?/i)
+      || source.match(/hourly\s*:\s*\$?\s?\d+(?:\.\d+)?(?:\s*[–\-]\s*\$?\s?\d+(?:\.\d+)?)?/i);
+    if (hourly) return clean(hourly[0].replace(/\s+/g, ' '), 80);
+    const fixed = source.match(/\$\s?\d+(?:,\d{3})*(?:\.\d+)?\s*(?:fixed(?:[ -]?price)?)/i)
+      || source.match(/fixed(?:[ -]?price)?\s*:\s*\$?\s?\d+(?:,\d{3})*(?:\.\d+)?/i);
+    if (fixed) return clean(fixed[0].replace(/\s+/g, ' '), 80);
+    return labeled(source, 'salary|budget|compensation|pay|rate|hourly');
+  }
+
+  function locationFromListing(text) {
+    return labeled(text, 'location|based in|client location|client country');
+  }
+
+  function collectListingNodes(doc) {
+    const host = hostOf(String(doc.location?.href || ''));
+    const cards = Array.from(doc.querySelectorAll(listingCardSelector(host))).filter((el) => inFlow(el, true));
     const found = [];
     for (const card of cards) {
-      const titleNode = card.querySelector('[data-test="job-title"], h1, h2, h3');
-      const title = clean(titleNode?.innerText || '', 160);
+      if (card.closest?.('aside, [role="complementary"], nav, footer, [data-ad], .ad, .advertisement')) continue;
+      if (found.some((item) => item.el.contains(card) || card.contains(item.el))) continue;
+      const titleCandidates = [
+        card.querySelector('[data-test="job-title"]'),
+        card.querySelector('.role-name'),
+        card.querySelector('a[href*="/jobs/"]'),
+        card.querySelector('h1'),
+        ...Array.from(card.querySelectorAll('h2, h3')),
+      ].filter(Boolean);
+      let title = '';
+      for (const node of titleCandidates) {
+        const candidate = clean(node.innerText || '', 160);
+        if (candidate && !sectionTitle(candidate)) {
+          title = candidate;
+          break;
+        }
+      }
       const text = visibleText(card);
       if (!title || sectionTitle(title) || text.length < 24) continue;
-      const marked = card.matches('[data-job-id], .job-card, [data-test="job-tile"]');
-      const listing = /(?:^|\n)\s*(?:company|client|employer|salary|budget|location)\s*:/i.test(text) || /\bapply\b/i.test(text);
+      const marked = card.matches('[data-job-id], .job-card, [data-test="job-tile"], [data-test="JobTile"], article[data-ev-sublocation="job_tile"]');
+      const listing = /(?:^|\n)\s*(?:company|client|employer|salary|budget|location|hourly|fixed)\s*:/i.test(text)
+        || /\bapply\b|\bproposal\b|\bhourly\b|\bfixed[ -]?price\b/i.test(text)
+        || cardSkillTags(card).length > 0;
       if (!marked && !listing) continue;
       if (found.some((item) => item.title === title)) continue;
-      const link = card.querySelector('a[href]');
+      const link = card.querySelector('a[href*="/jobs/"], a[href*="/job/"], a[href]');
+      const rect = card.getBoundingClientRect();
       found.push({
-        id: clean(card.getAttribute('data-job-id') || title, 80),
+        el: card,
+        id: clean(card.getAttribute('data-job-id') || card.getAttribute('data-ev-job-uid') || title, 80),
         title,
         company: labeled(text, 'company|client|employer'),
         excerpt: clean(text, 280),
+        text: clean(text, MAX_TEXT),
         url: link ? String(link.href || '') : '',
-        complete: /responsib|requirement|qualification|scope of work|deliverable/i.test(text) && text.length >= 180,
+        complete: listingCompleteness(text),
+        skillTags: cardSkillTags(card),
+        budget: rateFromListing(text),
+        location: locationFromListing(text),
+        top: rect.top,
+        left: rect.left,
+        selected: card.matches('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')
+          || Boolean(card.querySelector('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')),
       });
       if (found.length >= 12) break;
     }
     return found;
+  }
+
+  function collectOpportunities(doc) {
+    return collectListingNodes(doc).map((item) => ({
+      id: item.id,
+      title: item.title,
+      company: item.company,
+      excerpt: item.excerpt,
+      text: item.text,
+      url: item.url,
+      complete: item.complete,
+      skillTags: item.skillTags,
+      budget: item.budget,
+      location: item.location,
+      selected: item.selected,
+    }));
+  }
+
+  function selectPrimaryListing(listings) {
+    if (!listings.length) return null;
+    return listings.find((item) => item.selected) || [...listings].sort((a, b) => (a.top - b.top) || (a.left - b.left))[0];
+  }
+
+  function isFeedContext(listings, detailNode) {
+    if (listings.length < 2) return false;
+    if (!detailNode) return true;
+    const detailText = visibleText(detailNode);
+    if (detailText.length < 120) return true;
+    const titlesInside = listings.filter((item) => detailNode.contains(item.el)).length;
+    return titlesInside >= 2 && !listingCompleteness(detailText);
   }
 
   function classify(url, title, text, extras) {
@@ -318,6 +413,7 @@
     const host = hostOf(url);
     const sample = `${title}\n${text}`.toLowerCase();
     const opportunities = extras?.opportunities || [];
+    const listingSource = String(extras?.listingSource || '');
     if (isRestrictedUrl(url)) return { pageType: 'unsupported', kind: 'job', discarded: true, reason: 'restricted', status: 'No analyzable content found.' };
     if (/(^|\.)sovereignapp\.pro$/.test(host)) {
       return { pageType: 'sovereign', kind: 'job', discarded: false, reason: '', status: '' };
@@ -331,27 +427,31 @@
       sectionEvidence(text, 'responsibilities|what you.?ll do|the role'),
       sectionEvidence(text, 'qualifications|requirements|must have|what you.?ll need'),
       sectionEvidence(sample, 'how to apply|application instructions') || /submit your application|apply for this (?:role|job|position)/i.test(sample),
-      /full[- ]time|part[- ]time|employment type|job type/i.test(sample),
+      /employment type|job type/i.test(sample),
       sectionEvidence(sample, 'job description|about the role|about this role') || /job posting/i.test(sample),
     ].filter(Boolean).length;
     const freelanceSections = [
       sectionEvidence(text, 'project description|scope of work|deliverables'),
-      sectionEvidence(sample, 'client requirements|required skills') || /looking for/i.test(sample),
+      sectionEvidence(sample, 'client requirements|required skills') || /looking for|seeking a|ideal candidate/i.test(sample),
       /proposal|cover letter|\bbid\b/i.test(sample),
-      /fixed[- ]price|hourly rate|project budget/i.test(sample) || sectionEvidence(sample, 'budget'),
-      /freelance|contract project/i.test(sample),
+      /fixed[- ]price|hourly rate|project budget|\$\s?\d+/i.test(sample) || sectionEvidence(sample, 'budget|hourly'),
+      /freelance|contract project|play test|part-time project/i.test(sample),
     ].filter(Boolean).length;
     const businessHits = evidenceCount(sample, [/about (?:us|the company)/, /our mission/, /what we do/, /headquarters/, /founded/, /our (?:product|platform|customers)/]);
     const completeOpportunity = (jobSections >= 2 || freelanceSections >= 2) && String(text || '').length >= 120;
-    const listOnly = opportunities.length >= 2 && !completeOpportunity;
+    const feedPreview = (listingSource === 'feed-preview' && extras?.listingComplete === false)
+      || (extras?.feedContext === true && opportunities.length >= 2 && extras?.listingComplete === false);
 
-    if (listOnly) {
+    if (feedPreview) {
+      const pageType = /(^|\.)upwork\.com$/.test(host)
+        ? 'upwork'
+        : (/(^|\.)(freelancer|fiverr|peopleperhour|guru)\./.test(host) || freelanceSections >= 1 ? 'freelance' : 'job');
       return {
-        pageType: 'list',
-        kind: 'list',
+        pageType,
+        kind: 'job',
         discarded: false,
-        reason: 'list',
-        status: 'Complete job description not found. Select one opportunity.',
+        reason: 'feed-preview',
+        status: 'Feed preview only. Open this listing or its detail panel for the full description before generating a proposal or tailored CV.',
       };
     }
     if ((/\/(resume|cv)(\/|$)/.test(href) || cvHits >= 3) && cvHits > jobSections && cvHits >= 3) {
@@ -364,12 +464,13 @@
       const pageType = /(^|\.)upwork\.com$/.test(host) ? 'upwork' : 'freelance';
       return { pageType, kind: 'job', discarded: false, reason: '', status: '' };
     }
-    if (jobSections >= 2) {
+    if (jobSections >= 2 || (completeOpportunity && jobSections >= 1)) {
       return { pageType: 'job', kind: 'job', discarded: false, reason: '', status: '' };
     }
-    if (jobSections === 1 && String(text || '').length >= 180) {
+    if ((jobSections === 1 || freelanceSections === 1) && String(text || '').length >= 120) {
+      const pageType = /(^|\.)upwork\.com$/.test(host) ? 'upwork' : (freelanceSections >= 1 ? 'freelance' : 'job');
       return {
-        pageType: 'job',
+        pageType,
         kind: 'job',
         discarded: false,
         reason: 'incomplete',
@@ -385,19 +486,46 @@
     return { pageType: 'unsupported', kind: 'job', discarded: true, reason: 'insufficient', status: 'No analyzable content found.' };
   }
 
+  function findDetailRoot(doc, listings) {
+    const host = hostOf(String(doc.location?.href || ''));
+    const candidates = Array.from(doc.querySelectorAll(detailSelectors(host).join(',')))
+      .filter((el) => inFlow(el, true) && visibleText(el).length >= 120);
+    for (const el of candidates) {
+      const nestedCards = listings.filter((item) => el.contains(item.el)).length;
+      if (nestedCards >= 2) continue;
+      if (listingCompleteness(visibleText(el))) return el;
+      if (nestedCards <= 1 && visibleText(el).length >= 180) return el;
+    }
+    return null;
+  }
+
   function fingerprintPage(doc) {
     const pageUrl = String(doc.location?.href || '');
-    const rootNode = pickRoot(doc);
-    const heading = clean(rootNode?.querySelector?.('h1')?.innerText || doc.querySelector('h1')?.innerText || '', 180);
-    const selected = clean(
-      doc.querySelector('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')?.innerText || '',
+    const listings = collectListingNodes(doc);
+    const primary = selectPrimaryListing(listings);
+    const detail = findDetailRoot(doc, listings);
+    const rootNode = detail || primary?.el || pickRoot(doc);
+    const heading = clean(
+      primary?.title
+        || rootNode?.querySelector?.('h1, h2, [data-test="job-title"]')?.innerText
+        || doc.querySelector('h1')?.innerText
+        || '',
       180,
     );
+    const selected = clean(
+      listings.find((item) => item.selected)?.title
+        || doc.querySelector('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')?.innerText
+        || '',
+      180,
+    );
+    const listingId = clean(primary?.id || '', 80);
     const text = visibleText(rootNode).slice(0, 2500);
     return {
       pageUrl,
       pageTitle: clean(doc.title, 180),
-      hash: hashText(`${pageUrl}|${heading}|${selected}|${text}`),
+      listingId,
+      listingTitle: heading,
+      hash: hashText(`${pageUrl}|${listingId}|${heading}|${selected}|${text}`),
       extractedAt: Date.now(),
     };
   }
@@ -410,6 +538,112 @@
     return '';
   }
 
+  function employmentTypeFromText(text, structuredType) {
+    if (structuredType) return clean(structuredType, 80);
+    const labeledType = labeled(text, 'employment type|job type');
+    if (labeledType) return labeledType;
+    // Freelance project wording like "part-time project" is not an employment type.
+    if (/\bpart[- ]time project\b|\bproject is part[- ]time\b/i.test(text)) return '';
+    const match = String(text || '').match(/\b(full[- ]time|part[- ]time|contract|temporary|internship)\b/i);
+    return match ? clean(match[1], 40) : '';
+  }
+
+  function projectWorkload(text) {
+    const sample = String(text || '');
+    const duration = labeled(sample, 'duration|timeline|expected duration')
+      || ((sample.match(/less than (?:a |1 )?month|less than 1 week|\b\d+\s*(?:week|month|day)s?\b/i) || [])[0] || '');
+    const hours = labeled(sample, 'hours|hours per week|workload')
+      || ((sample.match(/less than \d+\s*hours(?:\s*\/\s*week|\s*per week)?/i) || [])[0] || '');
+    const partTime = /\bpart[- ]time\b/i.test(sample) ? 'Part-time project' : '';
+    return clean([partTime, duration, hours].filter(Boolean).join(' · '), 160);
+  }
+
+  function inferTasksFromDescription(description) {
+    const body = String(description || '');
+    const tasks = [];
+    const involves = body.match(/the task involves ([^.]+)\./i);
+    if (involves) {
+      involves[1].split(/,| and /i).map((part) => clean(part, 120)).filter(Boolean).forEach((part) => tasks.push(part));
+    }
+    if (/identifying bugs|identify bugs|bug/i.test(body)) tasks.push('Identify bugs');
+    if (/user experience|ux feedback|providing feedback/i.test(body)) tasks.push('Provide user-experience feedback');
+    if (/play test|playtest|play-test/i.test(body)) tasks.push('Play test the game');
+    return tasks.filter((item, index, all) => all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index).slice(0, 8);
+  }
+
+  function languageRequirements(text) {
+    const sample = String(text || '');
+    const hits = [];
+    if (/russian-speaking|communicate effectively in russian|\bin russian\b|russian/i.test(sample)) hits.push('Russian');
+    if (/turkish-speaking|communicate effectively in turkish|\bin turkish\b/i.test(sample)) hits.push('Turkish');
+    if (/english-speaking|fluent in english|\bin english\b/i.test(sample) && /language|speak|communicat/i.test(sample)) hits.push('English');
+    return hits.filter((item, index, all) => all.indexOf(item) === index);
+  }
+
+  function extractFromNode(doc, rootNode, options) {
+    const pageUrl = String(doc.location?.href || '');
+    const pageTitle = clean(doc.title, 180);
+    const host = hostOf(pageUrl);
+    const structured = options?.structured || null;
+    const organization = options?.organization || null;
+    const sections = headingSections(rootNode);
+    const rootText = visibleText(rootNode);
+    const description = isolateOpportunityText(
+      (structured?.description && structured.description.length >= 80 && !options?.ignoreStructured ? structured.description : '')
+        || rootText,
+    );
+    const heading = rootNode?.querySelector?.('h1, h2, [data-test="job-title"], a[href*="/jobs/"]') || doc.querySelector('h1');
+    const title = clean(
+      options?.forcedTitle
+        || structured?.title
+        || heading?.innerText
+        || doc.querySelector('meta[property="og:title"]')?.getAttribute('content')
+        || pageTitle.split('|')[0],
+      180,
+    );
+    const company = structured?.company || labeled(description, 'company|client|organization|employer') || organization?.name || '';
+    const location = options?.forcedLocation || structured?.location || locationFromListing(description);
+    const budget = options?.forcedBudget || structured?.budget || rateFromListing(description);
+    const employmentType = employmentTypeFromText(description, structured?.employmentType);
+    const skillTags = Array.isArray(options?.skillTags) ? options.skillTags : [];
+    const skillsFromText = skillList(description, sections);
+    const skills = skillsFromText.length ? skillsFromText : skillTags.slice(0, 16);
+    const responsibilities = sectionByLabel(sections, description, 'responsibilities|what you.?ll do|the role')
+      || (inferTasksFromDescription(description).length ? inferTasksFromDescription(description).join('\n') : '');
+    const qualifications = sectionByLabel(sections, description, 'qualifications|requirements|must have|what you.?ll need|ideal candidate');
+    const preferred = sectionByLabel(sections, description, 'preferred qualifications|nice to have|preferred');
+    const application = sectionByLabel(sections, description, 'how to apply|application instructions|application');
+    const scope = sectionByLabel(sections, description, 'project description|scope of work|deliverables')
+      || (description.length >= 80 ? clean(description, 1200) : '');
+    const workload = projectWorkload(description);
+    const languages = languageRequirements(description);
+    return {
+      title,
+      description,
+      company,
+      location,
+      budget,
+      employmentType,
+      skills,
+      skillTags,
+      skillsSource: skillsFromText.length ? 'description' : (skillTags.length ? 'skill-tags' : 'none'),
+      responsibilities,
+      qualifications,
+      preferred,
+      application,
+      scope,
+      workload,
+      languages,
+      sections,
+      workArrangement: workArrangement(`${location}\n${description}`),
+      experience: labeled(description, 'experience'),
+      questions: sectionByLabel(sections, description, 'application questions|screening questions'),
+      pageUrl,
+      pageTitle,
+      host,
+    };
+  }
+
   function extractPage(doc) {
     const pageUrl = String(doc.location?.href || '');
     const pageTitle = clean(doc.title, 180);
@@ -420,38 +654,111 @@
 
     const structured = jsonLdJob(doc);
     const organization = jsonLdOrganization(doc);
-    const rootNode = pickRoot(doc);
-    const sections = headingSections(rootNode);
-    const rootText = visibleText(rootNode);
-    const bodyText = visibleText(doc.body);
-    const preview = previewText(doc);
-    const description = isolateOpportunityText(
-      (structured?.description && structured.description.length >= 80 ? structured.description : '')
-        || (preview.length >= 80 && preview.length > rootText.length ? preview : '')
-        || (rootText.length >= 80 ? rootText : bodyText),
-    );
-    const heading = rootNode?.querySelector?.('h1') || doc.querySelector('h1');
-    const title = clean(
-      structured?.title
-        || heading?.innerText
-        || doc.querySelector('meta[property="og:title"]')?.getAttribute('content')
-        || pageTitle.split('|')[0],
-      180,
-    );
+    const listingNodes = collectListingNodes(doc);
     const opportunities = collectOpportunities(doc);
-    const company = structured?.company || labeled(description, 'company|client|organization|employer') || organization?.name || '';
-    const location = structured?.location || labeled(description, 'location|based in');
-    const budget = structured?.budget || labeled(description, 'salary|budget|compensation|pay|rate');
-    const employmentType = structured?.employmentType || labeled(description, 'employment type|job type')
-      || ((description.match(/\b(full[- ]time|part[- ]time|contract|freelance|temporary|internship)\b/i) || [])[1] || '');
-    const skills = skillList(description, sections);
-    const classified = classify(pageUrl, title, description, { opportunities });
-    const hash = fingerprintPage(doc).hash;
-    const responsibilities = sectionByLabel(sections, description, 'responsibilities|what you.?ll do|the role');
-    const qualifications = sectionByLabel(sections, description, 'qualifications|requirements|must have|what you.?ll need');
-    const preferred = sectionByLabel(sections, description, 'preferred qualifications|nice to have|preferred');
-    const application = sectionByLabel(sections, description, 'how to apply|application instructions|application');
-    const scope = sectionByLabel(sections, description, 'project description|scope of work|deliverables');
+    const detailRoot = findDetailRoot(doc, listingNodes);
+    const feedContext = isFeedContext(listingNodes, detailRoot);
+    const primary = selectPrimaryListing(listingNodes);
+    let extracted;
+    let listingSource = 'page';
+    let listingComplete = true;
+    let selectedListing = null;
+
+    if (detailRoot && !feedContext) {
+      listingSource = 'detail';
+      const matched = listingNodes.find((item) => detailRoot.contains(item.el)) || primary;
+      selectedListing = matched ? {
+        id: matched.id,
+        title: matched.title,
+        url: matched.url,
+        complete: matched.complete || listingCompleteness(visibleText(detailRoot)),
+      } : null;
+      extracted = extractFromNode(doc, detailRoot, {
+        structured,
+        organization,
+        forcedTitle: matched?.title || '',
+        skillTags: matched?.skillTags || [],
+      });
+      listingComplete = listingCompleteness(extracted.description);
+    } else if (feedContext && primary) {
+      listingSource = 'feed-preview';
+      listingComplete = primary.complete;
+      selectedListing = {
+        id: primary.id,
+        title: primary.title,
+        url: primary.url,
+        complete: primary.complete,
+      };
+      extracted = extractFromNode(doc, primary.el, {
+        structured: null,
+        organization: null,
+        ignoreStructured: true,
+        forcedTitle: primary.title,
+        forcedBudget: primary.budget,
+        forcedLocation: primary.location,
+        skillTags: primary.skillTags,
+      });
+    } else if (primary && listingNodes.length === 1 && !structured) {
+      listingSource = primary.complete ? 'listing' : 'feed-preview';
+      listingComplete = primary.complete;
+      selectedListing = {
+        id: primary.id,
+        title: primary.title,
+        url: primary.url,
+        complete: primary.complete,
+      };
+      extracted = extractFromNode(doc, primary.el, {
+        structured: null,
+        organization: null,
+        ignoreStructured: true,
+        forcedTitle: primary.title,
+        forcedBudget: primary.budget,
+        forcedLocation: primary.location,
+        skillTags: primary.skillTags,
+      });
+    } else {
+      const rootNode = pickRoot(doc);
+      const preview = previewText(doc);
+      const rootText = visibleText(rootNode);
+      const bodyText = visibleText(doc.body);
+      const fallbackNode = rootNode;
+      if (preview.length >= 80 && preview.length > rootText.length) {
+        const shell = doc.createElement('div');
+        shell.textContent = preview;
+        extracted = extractFromNode(doc, shell, { structured, organization });
+      } else {
+        extracted = extractFromNode(doc, fallbackNode, {
+          structured,
+          organization,
+          ignoreStructured: !(structured?.description && structured.description.length >= 80),
+        });
+        if ((!extracted.description || extracted.description.length < 80) && bodyText.length >= 80) {
+          const shell = doc.createElement('div');
+          shell.textContent = bodyText;
+          extracted = extractFromNode(doc, shell, { structured, organization });
+        }
+      }
+      listingComplete = listingCompleteness(extracted.description);
+      if (primary) {
+        selectedListing = {
+          id: primary.id,
+          title: primary.title || extracted.title,
+          url: primary.url,
+          complete: listingComplete,
+        };
+      }
+    }
+
+    const title = extracted.title;
+    const description = extracted.description;
+    const classified = classify(pageUrl, title, description, {
+      opportunities,
+      listingSource,
+      listingComplete,
+      feedContext,
+    });
+    const print = fingerprintPage(doc);
+    const hash = print.hash;
 
     return result({
       pageUrl,
@@ -460,47 +767,62 @@
       jobTitle: title,
       jobDescription: description,
       pageText: description,
-      requiredSkills: skills,
-      budget,
-      clientHistory: company,
+      requiredSkills: extracted.skills,
+      budget: extracted.budget,
+      clientHistory: extracted.company,
       pageType: classified.pageType,
       kind: classified.kind,
       discarded: classified.discarded,
       discardReason: classified.reason,
       status: classified.status,
-      needsSelection: classified.pageType === 'list',
+      needsSelection: false,
+      listingSource,
+      listingComplete,
+      selectedListing,
+      skillTags: extracted.skillTags,
+      skillsSource: extracted.skillsSource,
+      languages: extracted.languages,
+      workload: extracted.workload,
       opportunities,
       structuredJob: {
         title,
-        company,
-        location,
-        salary: budget,
-        budget,
+        company: extracted.company,
+        location: extracted.location,
+        salary: extracted.budget,
+        budget: extracted.budget,
         description,
-        skills,
-        employmentType,
-        workArrangement: workArrangement(`${location}\n${description}`),
-        responsibilities,
-        qualifications,
-        preferred,
-        application,
-        scope,
-        experience: labeled(description, 'experience'),
-        questions: sectionByLabel(sections, description, 'application questions|screening questions'),
+        skills: extracted.skills,
+        skillTags: extracted.skillTags,
+        skillsSource: extracted.skillsSource,
+        employmentType: extracted.employmentType,
+        workArrangement: extracted.workArrangement,
+        workload: extracted.workload,
+        languages: extracted.languages,
+        responsibilities: extracted.responsibilities,
+        qualifications: extracted.qualifications,
+        preferred: extracted.preferred,
+        application: extracted.application,
+        scope: extracted.scope,
+        experience: extracted.experience,
+        questions: extracted.questions,
+        listingSource,
+        listingComplete,
+        selectedListingId: selectedListing?.id || '',
       },
       cvSections: {
-        summary: sectionByLabel(sections, description, 'professional summary|summary|profile'),
-        experience: sectionByLabel(sections, description, 'work experience|professional experience|experience'),
-        education: sectionByLabel(sections, description, 'education'),
-        skills: sectionByLabel(sections, description, 'skills|technical skills'),
-        certifications: sectionByLabel(sections, description, 'certifications|certificates'),
-        projects: sectionByLabel(sections, description, 'projects'),
+        summary: sectionByLabel(extracted.sections, description, 'professional summary|summary|profile'),
+        experience: sectionByLabel(extracted.sections, description, 'work experience|professional experience|experience'),
+        education: sectionByLabel(extracted.sections, description, 'education'),
+        skills: sectionByLabel(extracted.sections, description, 'skills|technical skills'),
+        certifications: sectionByLabel(extracted.sections, description, 'certifications|certificates'),
+        projects: sectionByLabel(extracted.sections, description, 'projects'),
       },
       business: {
-        name: organization?.name || company || title,
-        description: organization?.description || sectionByLabel(sections, description, 'about us|about the company|what we do') || '',
+        name: organization?.name || extracted.company || title,
+        description: organization?.description || sectionByLabel(extracted.sections, description, 'about us|about the company|what we do') || '',
       },
       hash,
+      listingId: selectedListing?.id || print.listingId || '',
       extractedAt: Date.now(),
     });
   }
@@ -530,6 +852,14 @@
       extractedAt: Date.now(),
       opportunities: [],
       needsSelection: false,
+      listingSource: '',
+      listingComplete: false,
+      selectedListing: null,
+      skillTags: [],
+      skillsSource: 'none',
+      languages: [],
+      workload: '',
+      listingId: '',
       status: '',
       ...fields,
       signature: fields.hash || '',

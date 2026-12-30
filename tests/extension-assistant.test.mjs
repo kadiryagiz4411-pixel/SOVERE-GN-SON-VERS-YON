@@ -99,7 +99,7 @@ describe('extension actions and analysis', () => {
       description: 'Responsibilities: Build APIs. Requirements: Node.js and PostgreSQL.',
       structuredJob: { workArrangement: 'Remote', preferred: '', application: '' },
     });
-    assert.equal(result.heading, 'Job opportunity detected.');
+    assert.match(result.heading, /Backend Engineer|Job opportunity/);
     assert.match(JSON.stringify(result), /Northwind Labs/);
     assert.match(JSON.stringify(result), /Node\.js/);
     assert.doesNotMatch(JSON.stringify(result), /generic summary/i);
@@ -112,6 +112,49 @@ describe('extension actions and analysis', () => {
       description: 'Open roles',
     });
     assert.equal(result.heading, 'Complete job description not found.');
+  });
+
+  test('Russian word-game analysis stays evidence-based and excludes Turkish UGC contamination', () => {
+    const result = analysis.analyzeScan({
+      state: 'extracted',
+      pageType: 'upwork',
+      title: 'Word Game Play Testing in Russian',
+      company: '',
+      location: 'Turkey',
+      budget: 'Hourly: $10.00 – $15.00',
+      skills: ['Software QA'],
+      skillTags: ['Russian', 'Translation', 'Software QA'],
+      skillsSource: 'description',
+      languages: ['Russian'],
+      workload: 'Part-time project · less than a month · Less than 30 hours/week',
+      responsibilities: 'Play test the game\nIdentify bugs\nProvide user-experience feedback',
+      qualifications: 'Software QA experience and effective Russian communication.',
+      description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience. The ideal candidate should have experience in software QA and be able to communicate effectively in Russian. The project is part-time and expected to last less than a month.',
+      listingSource: 'detail',
+      listingComplete: true,
+      selectedListing: { id: 'word-game-ru', title: 'Word Game Play Testing in Russian' },
+      structuredJob: {
+        scope: 'Play test the word game and provide bug and UX feedback.',
+        preferred: '',
+        application: '',
+        workArrangement: '',
+        employmentType: '',
+        languages: ['Russian'],
+        workload: 'Part-time project · less than a month',
+        skillTags: ['Russian', 'Translation', 'Software QA'],
+        skillsSource: 'description',
+      },
+    });
+    const blob = JSON.stringify(result);
+    assert.match(result.heading, /Word Game Play Testing in Russian/);
+    assert.match(blob, /Russian/);
+    assert.match(blob, /Software QA/);
+    assert.match(blob, /Hourly: \$10/);
+    assert.match(blob, /Turkey/);
+    assert.doesNotMatch(blob, /Greece/);
+    assert.doesNotMatch(blob, /UGC creator/);
+    assert.doesNotMatch(blob, /Fixed-price: \$10/);
+    assert.match(blob, /Not found in this listing|skill tag/);
   });
 
   test('generation stays wired to the existing server routes and does not deduct credits locally', () => {
@@ -337,7 +380,7 @@ describe('extension user journeys', () => {
       description: 'Responsibilities: Build APIs.',
       structuredJob: {},
     });
-    assert.equal(job.heading, 'Job opportunity detected.');
+    assert.match(job.heading, /Job opportunity: Backend Engineer/);
     assert.deepEqual(pageState.actionsForPageType('job').slice(0, 2), ['create-cv', 'create-application']);
 
     const freelance = analysis.analyzeScan({
@@ -351,7 +394,7 @@ describe('extension user journeys', () => {
       description: 'Project description: connect the billing API.',
       structuredJob: { scope: 'Connect the billing API and document the handoff.' },
     });
-    assert.equal(freelance.heading, 'Freelance opportunity detected.');
+    assert.match(freelance.heading, /Freelance opportunity: API project/);
     assert.equal(pageState.actionsForPageType('freelance')[0], 'create-proposal');
 
     const cv = analysis.analyzeScan({

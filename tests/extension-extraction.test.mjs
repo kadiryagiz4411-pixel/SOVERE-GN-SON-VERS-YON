@@ -315,13 +315,52 @@ describe('extension active page extraction', () => {
     assert.ok(page.requiredSkills.includes('SQL'));
   });
 
-  test('a job list without a selected description asks the user to choose', async () => {
+  test('a job list selects the topmost card as an incomplete feed preview without mixing cards', async () => {
     await open('/tests/fixtures/extension/job-list.html');
     const page = await extract();
-    assert.equal(page.pageType, 'list');
-    assert.equal(page.needsSelection, true);
-    assert.match(page.status, /Complete job description not found/);
+    assert.equal(page.jobTitle, 'Backend Engineer');
+    assert.equal(page.listingSource, 'feed-preview');
+    assert.equal(page.listingComplete, false);
+    assert.equal(page.needsSelection, false);
     assert.ok(page.opportunities.length >= 2);
+    assert.match(page.jobDescription, /Northwind Labs/);
+    assert.doesNotMatch(page.jobDescription, /Harbor Systems/);
+    assert.doesNotMatch(page.jobDescription, /Platform Engineer/);
+  });
+
+  test('Upwork find-work feed isolates the first visible listing and never mixes the neighbouring card', async () => {
+    await open('/tests/fixtures/extension/upwork-find-work-feed.html');
+    const page = await extract();
+    assert.equal(page.jobTitle, 'Word Game Play Testing in Russian');
+    assert.equal(page.selectedListing?.id, 'word-game-ru');
+    assert.match(page.jobDescription, /Russian-speaking freelancer/);
+    assert.match(page.jobDescription, /play test our word game/);
+    assert.match(page.jobDescription, /identifying bugs/);
+    assert.match(page.budget, /10/);
+    assert.match(page.budget, /15|hourly|Hourly/i);
+    assert.doesNotMatch(page.budget, /Fixed/i);
+    assert.match(page.structuredJob.location, /Turkey/);
+    assert.doesNotMatch(page.jobDescription, /UGC creator/);
+    assert.doesNotMatch(page.jobDescription, /Greece/);
+    assert.doesNotMatch(page.structuredJob.location || '', /Greece/);
+    assert.doesNotMatch(JSON.stringify(page.structuredJob), /Fixed-price: \$10/);
+    assert.ok(page.opportunities.some((item) => item.title === 'UGC creator, Turkish'));
+    assert.equal(page.opportunities.find((item) => item.title === 'UGC creator, Turkish')?.location, 'Greece');
+    assert.ok((page.languages || page.structuredJob.languages || []).includes('Russian'));
+    assert.ok((page.skillTags || []).includes('Software QA') || page.requiredSkills.includes('Software QA'));
+    assert.notEqual(page.employmentType || page.structuredJob.employmentType || '', 'Part-time');
+    assert.match(page.workload || page.structuredJob.workload || '', /part-time|less than/i);
+  });
+
+  test('an opened Upwork detail panel takes precedence over truncated feed previews', async () => {
+    await open('/tests/fixtures/extension/upwork-feed-with-detail.html');
+    const page = await extract();
+    assert.equal(page.jobTitle, 'Word Game Play Testing in Russian');
+    assert.equal(page.listingSource, 'detail');
+    assert.match(page.jobDescription, /Software QA experience/);
+    assert.doesNotMatch(page.jobDescription, /UGC creator/);
+    assert.doesNotMatch(page.jobDescription, /Greece/);
+    assert.equal(page.listingComplete, true);
   });
 
   test('a long job description keeps responsibilities beyond the first paragraph', async () => {

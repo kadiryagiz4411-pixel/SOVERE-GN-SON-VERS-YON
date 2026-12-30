@@ -124,6 +124,73 @@ describe('extension page identity', () => {
     assert.equal(pageState.acceptAsyncResult(2, 2, 'hash-a', 'hash-b'), false);
   });
 
+  test('proposal generation is blocked for incomplete feed previews and allowed for isolated complete listings', () => {
+    const incomplete = pageState.generationEligibility({
+      action: 'create-proposal',
+      cvText: 'Experienced software QA tester with documented Russian-language client work.',
+      scan: {
+        pageType: 'upwork',
+        state: 'incomplete',
+        title: 'Word Game Play Testing in Russian',
+        description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback.',
+        listingSource: 'feed-preview',
+        listingComplete: false,
+      },
+    });
+    assert.equal(incomplete.ok, false);
+    assert.match(incomplete.reason, /feed preview/i);
+
+    const ready = pageState.generationEligibility({
+      action: 'create-proposal',
+      cvText: 'Experienced software QA tester with documented Russian-language client work.',
+      scan: {
+        pageType: 'upwork',
+        state: 'extracted',
+        title: 'Word Game Play Testing in Russian',
+        description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience.',
+        listingSource: 'detail',
+        listingComplete: true,
+      },
+    });
+    assert.equal(ready.ok, true);
+
+    const noCv = pageState.generationEligibility({
+      action: 'create-cv',
+      cvText: '',
+      scan: {
+        pageType: 'upwork',
+        state: 'extracted',
+        title: 'Word Game Play Testing in Russian',
+        description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience.',
+        listingSource: 'detail',
+        listingComplete: true,
+      },
+    });
+    assert.equal(noCv.ok, false);
+    assert.match(noCv.reason, /CV/i);
+  });
+
+  test('feed-preview scans are marked incomplete while complete isolated listings stay extracted', () => {
+    const preview = pageState.supportFromScan({
+      pageUrl: 'https://www.upwork.com/nx/find-work/',
+      pageType: 'upwork',
+      jobDescription: 'We are seeking a Russian-speaking freelancer to play test our word game. Short preview text for the feed card.',
+      listingSource: 'feed-preview',
+      listingComplete: false,
+      discardReason: 'feed-preview',
+    }, 'https://www.upwork.com/nx/find-work/');
+    assert.equal(preview.state, 'incomplete');
+
+    const detail = pageState.supportFromScan({
+      pageUrl: 'https://www.upwork.com/jobs/word-game',
+      pageType: 'upwork',
+      jobDescription: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience. The ideal candidate should have experience in software QA.',
+      listingSource: 'detail',
+      listingComplete: true,
+    }, 'https://www.upwork.com/jobs/word-game');
+    assert.equal(detail.state, 'extracted');
+  });
+
   test('matching requires a signed-in user, a current opportunity, and a CV', () => {
     const opportunity = {
       scan: { pageType: 'job', title: 'Backend Engineer' },

@@ -11,8 +11,9 @@
       .slice(0, max || 6);
   }
 
-  function missing(label, value) {
-    return value ? '' : `${label} was not stated on the page.`;
+  function statusItem(label, value, status) {
+    if (value) return `${label}: ${value} [${status || 'Explicitly stated'}]`;
+    return `${label}: Not found in this listing [${status || 'Not found in this listing'}]`;
   }
 
   function analyzeScan(scan) {
@@ -68,48 +69,133 @@
       };
     }
     if (type === 'job' || type === 'freelance' || type === 'upwork') {
-      const concerns = [
-        missing('Company or client', scan.company),
-        missing('Location', scan.location),
-        missing('Compensation', scan.budget),
-        missing('Responsibilities', scan.responsibilities),
-        missing('Requirements', scan.qualifications),
-      ].filter(Boolean);
       const freelance = type === 'freelance' || type === 'upwork';
-      const priorities = (scan.skills || []).slice(0, 4);
-      const sections = [
-        { title: 'Opportunity', items: [
-          scan.title || 'Title was not stated.',
-          scan.company ? `Company or client: ${scan.company}` : 'Company or client was not stated.',
-          freelance ? 'Opportunity type: freelance project' : 'Opportunity type: job',
-          scan.location ? `Location: ${scan.location}` : 'Location was not stated.',
-          job.workArrangement ? `Work arrangement: ${job.workArrangement}` : '',
-          scan.budget ? `Compensation: ${scan.budget}` : 'Compensation was not stated.',
-          scan.employmentType ? `Employment type: ${scan.employmentType}` : '',
-        ].filter(Boolean) },
-        { title: 'Responsibilities', items: lines(scan.responsibilities || job.scope, 6) },
-        { title: 'Required skills and requirements', items: (scan.skills || []).length ? scan.skills : lines(scan.qualifications, 6) },
-        { title: 'Preferred skills', items: lines(job.preferred, 4) },
-        { title: 'Application instructions', items: lines(job.application || job.questions, 4) },
-        { title: 'What the employer appears to prioritize', items: priorities.length
-          ? priorities.map((skill) => `The posting asks for ${skill}.`)
-          : lines(scan.qualifications, 3) },
-        { title: 'Missing information', items: concerns.length ? concerns : ['The main opportunity fields were present.'] },
-        { title: 'What to emphasize', items: priorities.length
-          ? priorities.map((skill) => `Emphasize documented experience with ${skill} only if your CV already shows it.`)
-          : ['Emphasize only experience that is already on your CV and matches the stated requirements.'] },
-      ];
-      if (freelance) {
-        sections.splice(2, 0, { title: 'Project scope and deliverables', items: lines(job.scope || scan.responsibilities, 5) });
-        sections.push({ title: 'Questions worth clarifying', items: [
-          scan.budget ? '' : 'What is the budget or rate?',
-          job.scope ? '' : 'What deliverables are required?',
-          'Which requirements are mandatory before a proposal is reviewed?',
-        ].filter(Boolean) });
+      const preview = scan.listingSource === 'feed-preview' || scan.state === 'incomplete' || scan.listingComplete === false;
+      const skillTags = Array.isArray(scan.skillTags) ? scan.skillTags : (Array.isArray(job.skillTags) ? job.skillTags : []);
+      const skillsSource = scan.skillsSource || job.skillsSource || 'none';
+      const languages = Array.isArray(scan.languages) && scan.languages.length
+        ? scan.languages
+        : (Array.isArray(job.languages) ? job.languages : []);
+      const workload = scan.workload || job.workload || '';
+      const tasks = lines(scan.responsibilities || job.scope, 8);
+      const missing = [];
+      if (!scan.company) missing.push(statusItem('Client or company', '', 'Not found in this listing'));
+      if (!scan.location) missing.push(statusItem('Client location', '', 'Not found in this listing'));
+      if (!scan.budget) missing.push(statusItem('Budget or rate', '', 'Not found in this listing'));
+      if (!tasks.length) missing.push(statusItem('Responsibilities', '', 'Not found in this listing'));
+      if (!(scan.skills || []).length && !skillTags.length) missing.push(statusItem('Required skills', '', 'Not found in this listing'));
+      if (!scan.qualifications && !job.qualifications) missing.push(statusItem('Qualifications', '', 'Not found in this listing'));
+
+      const risks = [
+        preview ? 'Only a feed preview was read. Open the full listing before writing a proposal.' : '',
+        scan.budget ? '' : 'Budget or rate is unclear — confirm payment structure before proposing.',
+        languages.length ? '' : 'Language expectations may be incomplete if not stated in the selected listing.',
+        'Do not invent qualifications that are not already on your CV.',
+      ].filter(Boolean);
+
+      const skillItems = [];
+      if ((scan.skills || []).length) {
+        skillItems.push(...scan.skills.map((skill) => (
+          skillsSource === 'skill-tags'
+            ? `${skill} [Partially stated · skill tag]`
+            : `${skill} [Explicitly stated]`
+        )));
       }
+      if (skillsSource === 'description' && skillTags.length) {
+        skillItems.push(...skillTags
+          .filter((tag) => !(scan.skills || []).some((skill) => String(skill).toLowerCase() === String(tag).toLowerCase()))
+          .map((tag) => `${tag} [Partially stated · skill tag]`));
+      }
+      if (!skillItems.length && skillTags.length) {
+        skillItems.push(...skillTags.map((tag) => `${tag} [Partially stated · skill tag]`));
+      }
+
+      const sections = [
+        {
+          title: 'Selected listing',
+          items: [
+            scan.title || 'Title was not stated.',
+            preview ? 'Source: feed preview [Partially stated]' : `Source: ${scan.listingSource || 'detail'} [Explicitly stated]`,
+            freelance ? 'Opportunity type: freelance project [Explicitly stated]' : 'Opportunity type: job [Explicitly stated]',
+            scan.selectedListing?.id ? `Listing id: ${scan.selectedListing.id}` : '',
+          ].filter(Boolean),
+        },
+        {
+          title: 'Opportunity overview',
+          items: [
+            statusItem('Title', scan.title, 'Explicitly stated'),
+            statusItem('Client', scan.company),
+            statusItem('Location', scan.location),
+            statusItem('Compensation', scan.budget),
+            statusItem('Workload / timeline', workload || scan.employmentType || job.employmentType),
+            job.workArrangement ? statusItem('Work arrangement', job.workArrangement, 'Explicitly stated') : statusItem('Work arrangement', ''),
+          ],
+        },
+        {
+          title: 'What the client is asking for',
+          items: lines(scan.description, 5).length
+            ? lines(scan.description, 5).map((item) => `${item} [Explicitly stated]`)
+            : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Tasks and responsibilities',
+          items: tasks.length
+            ? tasks.map((item) => `${item} [Explicitly stated]`)
+            : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Required skills',
+          items: skillItems.length ? skillItems : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Preferred skills',
+          items: lines(job.preferred, 4).length
+            ? lines(job.preferred, 4).map((item) => `${item} [Explicitly stated]`)
+            : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Deliverables',
+          items: lines(job.scope, 5).length && /deliverable|feedback|report|bug/i.test(job.scope || scan.description || '')
+            ? lines(job.scope, 5).map((item) => `${item} [Partially stated]`)
+            : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Language requirements',
+          items: languages.length
+            ? languages.map((item) => `${item} [Explicitly stated]`)
+            : ['Not found in this listing [Not found in this listing]'],
+        },
+        {
+          title: 'Missing or unclear information',
+          items: missing.length ? missing : ['The main opportunity fields present in this listing were captured.'],
+        },
+        {
+          title: 'Risks and questions to clarify',
+          items: risks,
+        },
+        {
+          title: 'Recommended application approach',
+          items: preview
+            ? [
+              'Open the full listing or detail panel.',
+              'Read the page again so Sovereign isolates the complete description.',
+              'Generate a proposal only after the full listing is available and your CV is loaded.',
+            ]
+            : [
+              'Mirror only requirements that appear in this listing.',
+              'Use only experience already present on your CV; mark gaps instead of inventing skills.',
+              languages.length
+                ? `Address the stated language need (${languages.join(', ')}) only if your CV supports it.`
+                : 'Confirm language expectations if they matter for delivery.',
+            ],
+        },
+      ];
+
       return {
         kind: freelance ? 'freelance' : 'job',
-        heading: freelance ? 'Freelance opportunity detected.' : 'Job opportunity detected.',
+        heading: preview
+          ? `Feed preview: ${scan.title || 'selected listing'}`
+          : (freelance ? `Freelance opportunity: ${scan.title || 'selected listing'}` : `Job opportunity: ${scan.title || 'selected listing'}`),
         sections,
       };
     }

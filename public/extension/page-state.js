@@ -81,6 +81,13 @@
       };
     }
     if (pageType === 'job' || pageType === 'freelance' || pageType === 'upwork') {
+      if (raw?.discardReason === 'feed-preview' || raw?.listingComplete === false) {
+        return {
+          state: 'incomplete',
+          pageType,
+          reason: 'Feed preview only. Open this listing or its detail panel for the full description before generating a proposal or tailored CV.',
+        };
+      }
       if (raw?.discardReason === 'incomplete' || raw?.status === 'Complete job description not found.') {
         return { state: 'incomplete', pageType, reason: 'Complete job description not found.' };
       }
@@ -91,6 +98,39 @@
       pageType: 'general',
       reason: 'This page does not show enough job or project evidence. Open the actual opportunity, then read the page again.',
     };
+  }
+
+  function generationEligibility(input) {
+    const scan = input?.scan;
+    const cvText = String(input?.cvText || '').trim();
+    const action = String(input?.action || '');
+    if (!scan) {
+      return { ok: false, reason: 'Read and isolate a specific listing before generating.' };
+    }
+    if (!['job', 'freelance', 'upwork'].includes(String(scan.pageType || ''))) {
+      return { ok: false, reason: 'Generation needs a specific job or freelance listing.' };
+    }
+    if (!String(scan.title || '').trim()) {
+      return { ok: false, reason: 'The selected listing title is missing. Open the listing and read it again.' };
+    }
+    if (scan.state === 'incomplete' || scan.listingComplete === false || scan.discardReason === 'feed-preview') {
+      return {
+        ok: false,
+        reason: 'This is a feed preview. Open the individual listing or its detail panel, then read again before generating.',
+      };
+    }
+    if (String(scan.description || '').trim().length < 120) {
+      return { ok: false, reason: 'The selected listing does not have enough description text yet.' };
+    }
+    if (scan.state !== 'extracted') {
+      return { ok: false, reason: scan.stateLabel || 'The selected listing is not ready for generation.' };
+    }
+    if (action === 'create-proposal' || action === 'create-application' || action === 'create-cv' || action === 'match-cv') {
+      if (cvText.length < 50) {
+        return { ok: false, reason: 'Upload a CV or read a CV page before generating a tailored proposal or CV.' };
+      }
+    }
+    return { ok: true, reason: 'Ready: isolated listing with enough description and a CV on this device.' };
   }
 
   function headingSlice(text, labels) {
@@ -245,6 +285,7 @@
     acceptAsyncResult,
     pageTypeOf,
     supportFromScan,
+    generationEligibility,
     structuredHints,
     matchReadiness,
     evidenceFromCv,

@@ -111,7 +111,16 @@ function pageTypeLabel(type) {
     general: 'General webpage',
     sovereign: 'Sovereign page',
     unsupported: 'Unsupported or restricted page',
+    list: 'Opportunity list',
   })[type] || 'Not detected yet';
+}
+
+function listingSourceLabel(scan) {
+  if (!scan) return '';
+  if (scan.listingSource === 'feed-preview' || scan.state === 'incomplete') return 'Feed preview';
+  if (scan.listingSource === 'detail') return 'Full listing detail';
+  if (scan.listingSource === 'listing') return 'Isolated listing';
+  return 'Page extraction';
 }
 
 function scanIsCurrent() {
@@ -353,20 +362,35 @@ function renderUploads() {
 function renderAssistant() {
   const scan = scanIsCurrent() ? state.scan : null;
   const analysis = state.localAnalysis;
-  $('detectedLabel').textContent = analysis?.heading || (state.phase === 'READING' ? 'Reading page…' : 'No page read yet');
+  const selectedTitle = scan?.title || '';
+  $('detectedLabel').textContent = selectedTitle
+    ? `${selectedTitle} · ${listingSourceLabel(scan)}`
+    : (analysis?.heading || (state.phase === 'READING' ? 'Reading page…' : 'No page read yet'));
   $('opportunityChoices').innerHTML = '';
   if (scan?.needsSelection && Array.isArray(scan.opportunities)) {
     $('opportunityChoices').innerHTML = scan.opportunities.map((item, index) => (
       `<button type="button" class="secondary" data-opportunity="${index}">${escapeHtml(item.title || 'Opportunity')}</button>`
     )).join('');
+  } else if (scan && Array.isArray(scan.opportunities) && scan.opportunities.length > 1 && scan.listingSource === 'feed-preview') {
+    $('opportunityChoices').innerHTML = [
+      `<p class="meta">Selected listing: <b>${escapeHtml(selectedTitle || 'Unknown')}</b> (${escapeHtml(listingSourceLabel(scan))}). Open the full listing before generating.</p>`,
+      ...scan.opportunities.map((item, index) => (
+        `<button type="button" class="secondary" data-opportunity="${index}">Analyze: ${escapeHtml(item.title || 'Opportunity')}</button>`
+      )),
+    ].join('');
   }
-  $('analysisSections').innerHTML = (analysis?.sections || []).map((section) => `
-    <div class="section">
+  $('analysisSections').innerHTML = (analysis?.sections || []).map((section) => {
+    const missingOnly = /missing|not found|unclear/i.test(section.title || '');
+    return `
+    <div class="section${missingOnly ? ' missing' : ''}">
       <h3>${escapeHtml(section.title)}</h3>
-      <ul class="plain">${listHtml(section.items, 'Not stated on the page.')}</ul>
+      <ul class="plain">${listHtml(section.items, 'Not found in this listing.')}</ul>
     </div>
-  `).join('');
-  const actions = scan && scan.state === 'extracted' ? PAGE.actionsForPageType(scan.pageType) : [];
+  `;
+  }).join('');
+  const actionNames = scan && ['extracted', 'incomplete'].includes(scan.state)
+    ? PAGE.actionsForPageType(scan.pageType)
+    : [];
   const labels = {
     'create-cv': 'Create CV for this job',
     'create-application': 'Create application / cover letter for this job',
@@ -379,10 +403,22 @@ function renderAssistant() {
     'optimize-cv-for-job': 'Optimize my CV for a job',
     'business-overview': '',
   };
-  $('actionButtons').innerHTML = actions
+  const eligibilityNotes = [];
+  $('actionButtons').innerHTML = actionNames
     .filter((action) => labels[action])
-    .map((action, index) => `<button type="button" class="${index < 2 ? 'primary' : 'secondary'}" data-action="${action}">${escapeHtml(labels[action])}</button>`)
+    .map((action, index) => {
+      const needsGeneration = ['create-cv', 'create-application', 'create-proposal', 'match-cv'].includes(action);
+      const eligibility = needsGeneration
+        ? PAGE.generationEligibility({ scan, cvText: currentCvText(), action })
+        : { ok: scan?.state === 'extracted', reason: scan?.state === 'extracted' ? '' : (scan?.stateLabel || 'Listing is incomplete.') };
+      if (needsGeneration && !eligibility.ok) eligibilityNotes.push(`${labels[action]}: ${eligibility.reason}`);
+      const disabled = needsGeneration && !eligibility.ok;
+      return `<button type="button" class="${index < 2 ? 'primary' : 'secondary'}" data-action="${action}" ${disabled ? 'disabled aria-disabled="true"' : ''} title="${escapeHtml(eligibility.reason || labels[action])}">${escapeHtml(labels[action])}</button>`;
+    })
     .join('');
+  if (eligibilityNotes.length) {
+    $('actionButtons').insertAdjacentHTML('beforeend', `<p class="meta">${escapeHtml(eligibilityNotes[0])}</p>`);
+  }
   const doc = state.document;
   $('documentPanel').hidden = !doc || state.documentHidden;
   if (doc && $('documentText').value !== doc.text && document.activeElement !== $('documentText')) {
@@ -491,8 +527,16 @@ function buildScan(raw, source) {
     business: raw?.business || {},
     opportunities: Array.isArray(raw?.opportunities) ? raw.opportunities : [],
     needsSelection: raw?.needsSelection === true,
+    listingSource: String(raw?.listingSource || structured.listingSource || ''),
+    listingComplete: raw?.listingComplete !== false && support.state === 'extracted',
+    selectedListing: raw?.selectedListing || null,
+    skillTags: Array.isArray(raw?.skillTags) ? raw.skillTags : (Array.isArray(structured.skillTags) ? structured.skillTags : []),
+    skillsSource: String(raw?.skillsSource || structured.skillsSource || ''),
+    languages: Array.isArray(raw?.languages) ? raw.languages : (Array.isArray(structured.languages) ? structured.languages : []),
+    workload: clip(raw?.workload || structured.workload, 160),
+    listingId: clip(raw?.listingId || raw?.selectedListing?.id || structured.selectedListingId, 80),
     url: String(raw?.pageUrl || currentUrl()),
-    hash: String(raw?.hash || `${source}|${description.length}|${raw?.pageUrl || currentUrl()}`),
+    hash: String(raw?.hash || `${source}|${description.length}|${raw?.pageUrl || currentUrl()}|${raw?.listingId || ''}`),
     pageText: description,
     pageType: support.pageType || PAGE.pageTypeOf(raw),
     host: clip(raw?.host || state.page?.host, 120),
@@ -618,11 +662,13 @@ async function generateDocument(action) {
   if (state.generating) return;
   const scan = state.scan || {};
   const cvText = currentCvText();
-  if (action !== 'improve-cv' && !jobScanReady()) {
-    setStatus('err', 'Read a job or project page before generating a document.');
-    return;
-  }
-  if (!cvText || cvText.trim().length < 50) {
+  if (action !== 'improve-cv') {
+    const eligibility = PAGE.generationEligibility({ scan, cvText, action });
+    if (!eligibility.ok) {
+      setStatus('err', eligibility.reason);
+      return;
+    }
+  } else if (!cvText || cvText.trim().length < 50) {
     setStatus('err', 'A candidate CV is needed before generating a tailored document. Upload a CV or read a CV page first.');
     return;
   }
@@ -1330,7 +1376,57 @@ async function boot() {
     const button = event.target.closest('[data-opportunity]');
     if (!button || !state.scan?.opportunities) return;
     const item = state.scan.opportunities[Number(button.getAttribute('data-opportunity'))];
-    if (item?.url && /^https?:\/\//i.test(item.url)) {
+    if (!item) return;
+    const previewText = String(item.text || item.excerpt || '').trim();
+    if (previewText.length >= 40) {
+      state.generationSeq = (state.generationSeq || 0) + 1;
+      state.document = null;
+      state.analysis = null;
+      if ($('documentText')) $('documentText').value = '';
+      const raw = {
+        pageUrl: state.scan.url,
+        pageTitle: item.title,
+        jobTitle: item.title,
+        jobDescription: previewText,
+        pageText: previewText,
+        requiredSkills: item.skillTags || [],
+        budget: item.budget || '',
+        clientHistory: item.company || '',
+        host: state.scan.host,
+        tabId: state.scan.tabId,
+        pageType: state.scan.pageType,
+        listingSource: item.complete ? 'listing' : 'feed-preview',
+        listingComplete: item.complete === true,
+        selectedListing: { id: item.id, title: item.title, url: item.url || '', complete: item.complete === true },
+        skillTags: item.skillTags || [],
+        skillsSource: (item.skillTags || []).length ? 'skill-tags' : 'none',
+        listingId: item.id,
+        hash: `${state.scan.url}|${item.id}|${item.title}|${previewText.slice(0, 400)}`,
+        extractedAt: Date.now(),
+        structuredJob: {
+          title: item.title,
+          company: item.company || '',
+          location: item.location || '',
+          budget: item.budget || '',
+          description: previewText,
+          skills: item.skillTags || [],
+          skillTags: item.skillTags || [],
+          skillsSource: (item.skillTags || []).length ? 'skill-tags' : 'none',
+          listingSource: item.complete ? 'listing' : 'feed-preview',
+          listingComplete: item.complete === true,
+          selectedListingId: item.id,
+        },
+        opportunities: state.scan.opportunities,
+        needsSelection: false,
+      };
+      state.scan = buildScan(raw, 'page');
+      state.localAnalysis = globalThis.SovereignAnalysis.analyzeScan(state.scan);
+      state.phase = state.scan.state === 'extracted' ? 'ANALYSIS_READY' : 'CONTENT_DETECTED';
+      setStatus(state.scan.state === 'extracted' ? 'ok' : '', `Selected listing: ${item.title}. ${state.scan.stateLabel || ''}`.trim());
+      render();
+      return;
+    }
+    if (item.url && /^https?:\/\//i.test(item.url)) {
       void chrome.tabs.create({ url: item.url }).catch(() => window.open(item.url, '_blank', 'noopener'));
       setStatus('', 'Open the selected opportunity, then read that page.');
       return;
