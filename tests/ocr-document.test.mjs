@@ -69,6 +69,16 @@ test('a rotated scanned page can still be read', async () => {
   const pdf = scannedPdf(['Jordan Hale Senior Product Designer', 'Skills Figma Research Prototyping'], { rotate: 180 });
   const result = await extract.extractStoredDocumentDetailed(asBuffer(pdf), 'org-1/job/rotated.pdf');
   assert.equal(result.extraction.ocrUsed, true);
+  assert.match(result.text, /Jordan Hale/i);
+  assert.match(result.text, /Product Designer/i);
+  assert.ok((result.extraction.confidence || 0) >= 60);
+});
+
+test('a sideways scanned page can still be read', async () => {
+  const pdf = scannedPdf(['Jordan Hale Senior Product Designer', 'Skills Figma Research Prototyping'], { rotate: 90, width: 900, height: 900 });
+  const result = await extract.extractStoredDocumentDetailed(asBuffer(pdf), 'org-1/job/sideways.pdf');
+  assert.equal(result.extraction.ocrUsed, true);
+  assert.match(result.text, /Jordan Hale/i);
   assert.ok(result.text.length >= 20);
 });
 

@@ -69,12 +69,20 @@ test('source adapters mark unresolved HTML collectors and do not add new ones', 
   assert.doesNotMatch(read('server/_lib/opportunitySources.ts'), /puppeteer|playwright|captcha.?solv/i);
 });
 
+test('rotated OCR retries use word quality instead of a single confidence score', () => {
+  assert.match(read('server/_lib/documentOcr.ts'), /looksReadable/);
+  assert.match(read('server/_lib/documentOcr.ts'), /ROTATIONS/);
+  assert.match(read('src/lib/documentText.ts'), /rotateCanvas/);
+});
+
 test('opportunity activity helpers dismiss and report without inventing outcomes', () => {
   assert.equal(typeof activity.dismissOpportunity, 'function');
   assert.equal(typeof activity.reportOpportunity, 'function');
   assert.match(read('src/pages/Opportunities.tsx'), /listingStatusMessage/);
   assert.match(read('src/pages/Opportunities.tsx'), /not hiring probabilities/);
   assert.match(read('src/pages/Opportunities.tsx'), /resolveCareerPreferences/);
+  assert.match(read('src/pages/Opportunities.tsx'), /Page \{currentPage\} of \{pageCount\}/);
+  assert.match(read('src/pages/Opportunities.tsx'), /paged\.map/);
   assert.match(read('src/App.tsx'), /path="\/opportunities"/);
   assert.match(read('src/App.tsx'), /path="\/career-change"/);
 });

@@ -58,6 +58,8 @@ export default function Opportunities() {
   const [message, setMessage] = useState('Search uses your career profile. Listings stay unconfirmed until each source page is checked.');
   const [activity, setActivity] = useState(() => readOpportunityActivity(user?.id));
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
   const resolvedPrefs = resolveCareerPreferences(profile as { career_roadmap?: unknown } | null, user?.id);
   const prefs = resolvedPrefs.preferences;
 
@@ -90,6 +92,14 @@ export default function Opportunities() {
       return true;
     });
   }, [activity.dismissed, activity.reported, compensationOnly, items, kind, locationFilter, query, workMode]);
+
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const paged = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [compensationOnly, kind, locationFilter, query, workMode, items]);
 
   const recentlyViewed = activity.viewed
     .map((id) => items.find((item) => item.id === id))
@@ -265,7 +275,7 @@ export default function Opportunities() {
         </p>
 
         <div className="space-y-4">
-          {visible.map((item) => {
+          {paged.map((item) => {
             const relevance = evaluateOpportunityRelevance(
               normalizeOpportunityProfile({
                 skills,
@@ -328,6 +338,13 @@ export default function Opportunities() {
           })}
           {!visible.length && !loading ? (
             <p className="text-sm text-muted-foreground">No opportunities are shown yet. Search after adding skills or a target role to your profile.</p>
+          ) : null}
+          {visible.length > pageSize ? (
+            <div className="flex items-center gap-3 text-sm">
+              <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
+              <span className="text-muted-foreground">Page {currentPage} of {pageCount}</span>
+              <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</Button>
+            </div>
           ) : null}
         </div>
 

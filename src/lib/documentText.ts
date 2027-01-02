@@ -81,6 +81,20 @@ async function readDocx(file: File): Promise<string> {
   return text;
 }
 
+function rotateCanvas(source: HTMLCanvasElement, degrees: number): HTMLCanvasElement {
+  if (!degrees) return source;
+  const swap = degrees % 180 !== 0;
+  const canvas = document.createElement('canvas');
+  canvas.width = swap ? source.height : source.width;
+  canvas.height = swap ? source.width : source.height;
+  const context = canvas.getContext('2d');
+  if (!context) return source;
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate((degrees * Math.PI) / 180);
+  context.drawImage(source, -source.width / 2, -source.height / 2);
+  return canvas;
+}
+
 async function ocrCanvas(canvas: HTMLCanvasElement): Promise<{ text: string; confidence: number }> {
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('eng+tur', 1, {
@@ -88,11 +102,19 @@ async function ocrCanvas(canvas: HTMLCanvasElement): Promise<{ text: string; con
     gzip: true,
   });
   try {
-    const result = await worker.recognize(canvas);
-    return {
-      text: String(result.data.text || '').trim(),
-      confidence: Number(result.data.confidence) || 0,
-    };
+    let best = { text: '', confidence: 0 };
+    for (const degrees of [0, 180, 90, 270]) {
+      const result = await worker.recognize(rotateCanvas(canvas, degrees));
+      const text = String(result.data.text || '').trim();
+      const confidence = Number(result.data.confidence) || 0;
+      const words = text.split(/\s+/).filter((word) => /[A-Za-zÀ-ÿĞğÜüŞşİıÖöÇç]{3,}/.test(word)).length;
+      const bestWords = best.text.split(/\s+/).filter((word) => /[A-Za-zÀ-ÿĞğÜüŞşİıÖöÇç]{3,}/.test(word)).length;
+      if (confidence + words * 8 > best.confidence + bestWords * 8) {
+        best = { text, confidence };
+      }
+      if (best.confidence >= 60 && bestWords >= 3 && letterCount(best.text) >= 24) break;
+    }
+    return best;
   } finally {
     await worker.terminate();
   }
