@@ -1,106 +1,94 @@
 # Sovereign implementation completion report
 
 Date: 2027-01-02  
-Initial HEAD: `c476a77bbba73e4871533c8c3d188534bcb9fe3d`  
-Branch: `main`
+Initial production commit: `b958a02004dd7a29a5fb06601c4d7c2381cea0b5`  
+Application release commit: `08166c0fd073f2bb77eb8dc861cb2ec37d9b890f`  
+Branch: `main`  
+Remote: `origin/main` at the same application SHA when this report was written
 
-This report records the implementation completed for the career-platform reliability release. Production deployment evidence is in `docs/SOVEREIGN_PRODUCTION_RELEASE_REPORT.md`. Test evidence is in `docs/SOVEREIGN_FINAL_TEST_REPORT.md`.
+This report records the final implementation and the verification that was actually performed. A rendered page, a mock, or a local fixture is not treated as proof that a signed-in user workflow is finished.
 
-## A. Root causes and corrections
+Feature status uses only:
 
-### Extension general-page analysis
-- Original behavior: readable general pages were classified as `state: 'general'`, and `analysis.js` rejected that state with "No analyzable content found."
-- Root cause: `supportFromScan()` treated a non-job page as unanalyzable even when the extracted text was sufficient.
-- Files: `public/extension/page-state.js`, `public/extension/analysis.js`, `public/extension/extract.js`
-- Correction: a general page with at least 120 readable characters is extracted and analyzed as `kind: 'general'`. Short general pages stay insufficient and explain the missing readable text. General pages are not reclassified as jobs.
-- Tests: `tests/extension-workflow.test.mjs`, `tests/extension-assistant.test.mjs`, `tests/extension-extraction.test.mjs`
+- COMPLETE AND PRODUCTION-VERIFIED
+- COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE
+- IMPLEMENTED BUT NOT DEPLOYED
+- BLOCKED BY EXTERNAL AUTHORIZATION
+- NOT IMPLEMENTED
 
-### Upwork listing switching
-- Original behavior: the first listing could remain active after another listing was selected; card previews could be treated as detail panels; URL often did not change.
-- Root cause: listing identity depended on fragile selectors, feed cards could be used as detail roots, and `readActivePage()` could disturb the visible selection.
-- Files: `public/extension/extract.js`, `public/extension/sidepanel.js`, `public/extension/background.js`
-- Correction: listing tracker, detail-root isolation from feed cards, listing identity/hash, stale-result rejection, and no feed scrolling while a feed context is active. Generation stays blocked for truncated previews.
-- Tests: `tests/extension-extraction.test.mjs`, fixture `tests/fixtures/extension/upwork-feed-switch.html`
+## Feature-by-feature status
 
-### Create CV / Create Proposal eligibility
-- Original behavior: generation stayed disabled for valid listings because completeness required rigid phrases such as "responsibilities".
-- Root cause: `generationEligibility()` and listing completeness used phrase gates instead of content quality.
-- Files: `public/extension/page-state.js`, `public/extension/sidepanel.js`
-- Correction: eligibility now checks title, description length, distinct word count, truncated-preview markers, listing identity, and current CV text. Disabled reasons are shown next to the buttons. Server auth, entitlement, and credit checks remain in place.
-- Tests: `tests/extension-workflow.test.mjs`, `tests/extension-assistant.test.mjs`
-
-### Multiple CV extraction
-- Original behavior: `splitCvBlocks()` returned the whole page as one CV.
-- Root cause: no conservative structural splitter existed.
-- Files: `public/extension/page-state.js`, `public/extension/sidepanel.js`
-- Correction: split only on explicit CV/resume/candidate headings. A single multi-section CV stays one document. Uncertain segmentation is reported.
-- Tests: `tests/extension-assistant.test.mjs`
-
-### Credit display mismatch
-- Original behavior: `src/lib/plans.ts` reported `smartMatch: 20` and `optimize: 20` while the server charged 0.
-- Root cause: client informational costs drifted from `server/_lib/aiPolicy.ts`.
-- Correction: client matrix now matches server policy. CV/proposal remain 20. Match, optimize, follow-up, parse, and B2B batch evaluation are 0. Server remains authoritative.
-- Tests: `tests/career-platform-mvp.test.mjs`, existing `tests/credit-system.test.mjs` and `tests/ai-security.test.mjs`
-
-### Opportunity status
-- Original behavior: feed fetch always returned `unknown`, while later verification treated HTTP 2xx as verified open and 404 as removed.
-- Root cause: a successful fetch or missing page was treated as stronger evidence than it is.
-- Files: `src/lib/opportunityIntel.ts`, `server/_lib/opportunityIntel.ts`
-- Correction: feed fetch remains `unknown`. HTTP 2xx without source-specific open evidence is `possibly_open`. 404/410 stay `unknown`. Failed checks are `source_error`. `verified_open` requires both a successful individual check and an explicit open hint.
-- Tests: `tests/product-intelligence.test.mjs`, `tests/career-platform-mvp.test.mjs`, `tests/final-blocker-remediation.test.mjs`
-
-## B. Feature completion
-
-| Area | Status | Notes |
+| Feature | Status | Evidence and remaining gap |
 | --- | --- | --- |
-| Extension general-page analysis | Complete | Readable general pages analyze; short pages explain why they cannot. |
-| Upwork listing switching | Complete in automated fixtures | Real signed-in Upwork was not exercised in this session. |
-| CV/Proposal generation actions | Complete in extension tests | Buttons stay disabled with a visible reason when content is insufficient. |
-| Multiple CV extraction | Complete | Conservative heading split; single multi-section CVs stay together. |
-| Credit consistency | Complete | Client display matches server policy. Balances were not mutated. |
-| Career Profile | Partially complete | Uses existing `profiles` columns. Target titles, industries, employment types, location, salary, freelance specialties, and career direction are device-local and labeled as such. |
-| Opportunity source adapters | Partially complete | Existing collectors are catalogued with permission status. Unresolved HTML collectors were not expanded. Collectors themselves were not rewritten into separate runtime adapters. |
-| Opportunity status verification | Partially complete | Honest unknown / possibly-open / source-error behavior is in place. Per-listing `verified_open` is not claimed from feed fetches. |
-| Personalized Opportunities feed | Partially complete | `/opportunities` searches existing sources, filters jobs/freelance/work mode, explains matches, saves to Apply Queue, and stores dismiss/report/view on the device. Signed-in live search was not browser-tested in this session. |
-| Pipeline integrity | Partially complete | Existing duplicate guards and saved-not-applied behavior remain. Live production schema was not fully verified. |
-| Apply Queue integrity | Partially complete | Save path stays on `apply_queue`. The unique-index draft was reviewed and not applied. The app does not assume that constraint exists. |
-| SEO and organic acquisition | Complete for the reviewed local work | Acquisition routes, sitemap, canonicals, Fit Score advisory copy, and freelance-jobs copy were validated. No fabricated testimonials or hiring guarantees were added. |
+| Scanned-PDF OCR | COMPLETE AND PRODUCTION-VERIFIED | Production guest CV Builder recovered `Jordan Hale Senior Product Designer Skills Figma Research Prototyping` from an image-only PDF. Production `/tessdata/eng.traineddata.gz` and `/tessdata/tur.traineddata.gz` return `application/gzip`. Real Tesseract tests recovered English, Turkish, rotated, sideways, mixed, and multi-page fixtures. Signed-in B2B stored-document OCR was not exercised. |
+| B2B PDF/DOCX/TXT extraction | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Node extraction and stored-document contract tests pass. Production `b2b-evaluate-cv` is ACTIVE version 4 and downloads the stored organization file. A signed-in organization upload was not available. |
+| Production B2B stored-document workflow | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Function version 4 no longer treats request `cv_text` as the evaluation source. It extracts the stored file, calls `POST /api/documents/extract` when OCR is required, and rejects mismatched request text. Live organization evaluation was not performed. |
+| Career Profile persistence | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Preferences write into existing `profiles.career_roadmap.sovereignCareerPreferences`. Production `ProfileSettings` chunk contains `career_roadmap`. Guest `/profile` remains gated. Signed-in save/reload across devices was not performed. |
+| Runtime opportunity adapters | COMPLETE AND PRODUCTION-VERIFIED | Live permitted sources responded: Remotive API HTTP 200 with 9 jobs, Remote OK API HTTP 200 with 101 items, Freelancer API HTTP 200 with 5 projects, We Work Remotely RSS HTTP 200 with 25 items. Remotive and Remote OK remain separate source identities. |
+| Personalized Opportunities | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Production `/opportunities` redirects a guest to `/auth`. Production `Opportunities-BzbKM0z0.js` contains Previous/Next and `Page X of Y`. Signed-in search, save, dismiss, and reload were not performed. |
+| Apply Queue and Pipeline | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Save still uses `apply_queue`. Pipeline remains the application record. Unique-index draft was not applied. Signed-in queue and status transitions were not browser-tested. |
+| Chrome extension | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Automated extension tests passed. Production ZIP manifest version is `1.10.0`. Production ZIP scripts match committed source after newline normalization; only the build-time `BUILD_AT` stamp differs. A signed-in marketplace session was not available. |
+| Credit consistency | COMPLETE AND PRODUCTION-VERIFIED | Existing credit tests passed. No balances or ledger rows were changed. Server enforcement remains authoritative. |
+| Opportunity status honesty | COMPLETE AND PRODUCTION-VERIFIED | Feed fetch still returns `unknown`. HTTP 2xx is not treated as verified open. Production freelance page copy states that a retrieved listing is not proof that it is still open. |
+| Career-change assistant | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Production `/career-change` now exists and redirects a guest to `/auth`. Production chunk `CareerChange-Cz-XS5Mp.js` is served. Signed-in use was not browser-tested. |
+| In-app alerts | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Alert preferences persist in `career_roadmap.sovereignAlertPreferences`. Follow-up reminders stay in Pipeline. No production email was sent. Signed-in alert toggles were not exercised. |
+| Outcome intelligence | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Pipeline metrics use only user-recorded statuses and stay hidden below 5 submitted records. Sovereign does not infer rejection from silence. Signed-in Pipeline was not browser-tested. |
+| SEO and organic acquisition | COMPLETE AND PRODUCTION-VERIFIED | Production `/freelance-jobs` states that Sovereign does not list freelance jobs. Canonical, robots, and sitemap responded. Fit Score remains advisory. No fabricated testimonials were added. |
+| Paddle application billing path | COMPLETE BUT EXTERNAL LIVE TEST UNAVAILABLE | Production `/api/billing/config-check` returned `checkoutReady: true` and `paddleEnvironment: production`. Sandbox catalog and checkout domain were read. No checkout session or payment was started. |
+| Apply Queue unique index | NOT IMPLEMENTED | Draft remains unapplied. Production `apply_queue` was not given a new unique constraint. Application-side URL identity checks remain in place. |
 
-## C. Preserved and excluded work
+## Implementation notes
 
-Preserved and included:
-- Uncommitted extension listing-switch repair
-- Organic acquisition pages, sitemap, metadata, and funnel notes
-- Career profile, credit, opportunity-status, and Opportunities MVP work from this release
+### Scanned-PDF OCR
+- Text PDFs are extracted with pdfjs and are not OCRed when usable text already exists.
+- Pages with fewer than 24 letters are classified as needing OCR. Mixed PDFs keep existing page text and OCR only those pages.
+- Server OCR uses Tesseract.js 6 with English and Turkish language data. Documents are processed in memory and are not sent to an external OCR vendor.
+- Rotated pages retry 0, 180, 90, and 270 degrees. A reading is treated as readable only when confidence is at least 60, at least 3 words exist, and at least 24 letters exist.
+- Low-confidence OCR is marked `low_confidence` and is not treated as verified text.
+- Limits: 10 MB, 20 pages, 12 OCR pages. File signatures are checked. Temporary OCR cache directories are removed.
+- Edge extraction cannot run native canvas/Tesseract. It throws `ocr_required`, then the stored-document function calls the authenticated Node extract route.
+- Browser CV Builder OCR uses `/tessdata` on the same origin.
 
-Preserved and excluded from this release commit:
-- `supabase/functions/b2b-evaluate-cv/index.ts`
-- `supabase/functions/_shared/documentExtract.ts`
-- `tests/edge-functions.test.mjs`
-- `supabase/migration-drafts/pending/20261229054000_apply_queue_canonical_url_unique.sql`
-- Previous audit documents under `docs/SOVEREIGN_*.md` that were already untracked
-- `extension-*.txt` repair dumps
+### B2B evaluation
+- Function version 4 claims the evaluation row, downloads `organization-cvs` with the caller token, extracts the stored file, and refuses to evaluate unrelated request text.
+- OCR is requested from `https://sovereignapp.pro/api/documents/extract` with the caller Authorization header, `evaluation_id`, and `org_id`.
+- Client-supplied storage paths are ignored. Organization path ownership is checked.
+- Unauthenticated production `POST /api/documents/extract` returned HTTP 401 `auth_required`.
 
-The B2B evaluator change was reviewed. It switches analysis to stored organization documents and refuses request-text mismatches. It was not included because PDF extraction is a lightweight string pull, production function deploy is a separate backend change, and incomplete document extraction would be unsafe to ship as if it were complete.
+### Career Profile
+- Professional identity, skills, experience, hourly rate, portfolio, and work mode remain on existing profile columns.
+- Target titles, industries, employment types, location, salary expectation, freelance specialties, education, languages, and career direction persist in `career_roadmap.sovereignCareerPreferences`.
+- Device storage remains a cache. Profile settings tell the user when preferences are not yet stored with the account.
+- Opportunities, Apply Queue, CV Builder, and Career Change read the resolved profile preferences.
 
-The unique-index draft remains unapplied. Different users may store the same URL. Null/empty URLs are excluded from the draft uniqueness predicate. Application code continues to use client-side duplicate checks.
+### Opportunity sources
+- Remotive and Remote OK are separate public API adapters.
+- Freelancer public API, We Work Remotely RSS, and Upwork RSS remain distinct identities.
+- LinkedIn, Fiverr, Remote.co, and Indie Hackers remain unresolved HTML collectors and were not expanded.
+- A successful source fetch does not mark a listing verified open.
 
-## D. Database and billing protection
+### Apply Queue unique index
+- Draft: `supabase/migration-drafts/pending/20261229054000_apply_queue_canonical_url_unique.sql`
+- The draft was not applied. Customer records were not rewritten.
 
-- Production schema was not fully verified. Local env had an anon-only Supabase URL for project `tgexkepjmxydhmahhcnd`. OpenAPI schema inspection returned 401. A REST probe could reach `applications` and `apply_queue` under RLS with zero visible rows, while `profiles`, `organizations`, and `organization_members` returned 401. This is not a column/index/RLS inventory.
-- Sandbox schema was not inspected.
-- No migration ran.
-- No database write occurred.
-- No credit balance changed.
-- No Paddle setting changed.
+## Files and functions changed in the application release
+- `api/index.ts`, `server/documents/extract.ts`, `server/_lib/documentExtract.ts`, `server/_lib/documentOcr.ts`
+- `src/lib/documentText.ts`, `src/lib/careerProfile.ts`, `src/lib/careerChange.ts`, `src/lib/opportunities.ts`, `src/lib/opportunityActivity.ts`
+- `src/pages/Opportunities.tsx`, `src/pages/ProfileSettings.tsx`, `src/pages/CareerChange.tsx`, `src/pages/CVBuilder.tsx`, `src/pages/ApplyQueue.tsx`
+- `server/_lib/opportunityAdapters.ts`, `server/_lib/opportunitySources.ts`, `server/opportunities.ts`
+- `supabase/functions/b2b-evaluate-cv/index.ts`, `supabase/functions/_shared/documentExtract.ts`
+- `public/tessdata/eng.traineddata.gz`, `public/tessdata/tur.traineddata.gz`
+- `package.json`, `vercel.json`
+- Tests: `tests/ocr-document.test.mjs`, `tests/ocr-fixtures.mjs`, `tests/document-extract.test.mjs`, `tests/edge-functions.test.mjs`, `tests/career-platform-mvp.test.mjs`
+
+## Release commits
+- `3cd381d8512276c482f4ea9e8cfeca0b8b996b99` — career profile persistence, opportunity adapters, and scanned-PDF OCR
+- `08166c0fd073f2bb77eb8dc861cb2ec37d9b890f` — rotated scanned-PDF recovery and opportunity pagination
+
+## Protected resources
+- No production migration was run.
+- No production database write was made by this session.
+- No credit, ledger, subscription, or customer record was changed.
+- No Paddle Live setting, product, price, domain, or webhook was changed.
 - No payment was attempted.
-
-## E. Remaining limitations
-
-- Career Profile fields that need new database columns are not pretended to be server-saved.
-- Opportunity collectors with unresolved HTML terms were not expanded and were not rewritten into fully separate runtime adapters.
-- Per-listing open verification is not available from the current feed collectors; the UI must keep showing unconfirmed status.
-- `/opportunities` dismiss/report/view history is device-local.
-- Live production schema, RLS, indexes, and sandbox differences remain unverified.
-- Real Upwork, LinkedIn, and Fiverr pages were not used as live test targets.
-- Signed-in Opportunities search and profile save were not exercised with a real account in the browser.
+- Amazon SES was not re-enabled.

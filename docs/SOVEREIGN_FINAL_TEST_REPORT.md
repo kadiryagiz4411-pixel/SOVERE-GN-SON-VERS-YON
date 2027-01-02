@@ -1,68 +1,81 @@
 # Sovereign final test report
 
 Date: 2027-01-02  
-Independent verification was rerun after implementation and again after the production deployment became Ready. Earlier baseline output was not reused as proof of final correctness.
+Application release commit: `08166c0fd073f2bb77eb8dc861cb2ec37d9b890f`
+
+The full suite and release gates were rerun after the OCR rotation fix, opportunity pagination, production deploy, and B2B function deploy. Earlier baseline output was not reused as proof of the final state.
 
 ## Commands and results
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full suite | `npm test` | 1828 tests, 293 suites, 1828 pass, 0 fail, 0 cancelled, 0 skipped |
+| Full suite | `npm test` | 1854 tests, 293 suites, 1854 pass, 0 fail, 0 cancelled, 0 skipped, duration 66767 ms |
 | API TypeScript | `npm run typecheck` | exit 0 |
 | App TypeScript | `npx tsc -p tsconfig.app.json --noEmit` | exit 0 |
 | Lint | `npm run lint` | exit 0, 0 errors, 106 warnings |
-| Production build | `npm run build` | exit 0; extension ZIP rebuilt; public pages prerendered |
+| Production build | `npm run build` | exit 0; extension ZIP rebuilt; public pages prerendered; `dist/tessdata` present |
 | Legal readiness | `npm run check:legal` | PASS |
-| Extension ZIP | byte compare of `public/extension/**` against `public/sovereign-extension.zip` | 23 source files, 23 ZIP files, no missing/extra/mismatch; manifest `1.10.0` |
+| Opportunity intel copies | git hash of `src/lib/opportunityIntel.ts` and `server/_lib/opportunityIntel.ts` | identical `17b6426201fe77992e740e6aaad3c28f6c554e4b` |
 
-The first full-suite run in this session failed because the Chrome debugging endpoint did not start (`tests/extension-extraction.test.mjs`). The extraction suite was rerun alone and passed 24/24. The full suite was then rerun and passed 1828/1828. The independent pre-release `npm test` also passed 1828/1828.
+After the verification build, `public/extension/config.js` and `public/sovereign-extension.zip` were restored with `git checkout --`.
 
-After production was Ready, the same checks were rerun:
-- `npm test`: 1828 tests, 293 suites, 1828 pass, 0 fail
-- `npm run typecheck`: exit 0
-- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
-- `npm run lint`: 0 errors, 106 warnings
-- `npm run build`: exit 0
-- `npm run check:legal`: PASS
+## OCR coverage that used the real engine
 
-## Targeted coverage added or updated
+These tests call Tesseract.js. They do not mock OCR output.
 
-- Extension general pages, short pages, listing switch, truncated preview, generation eligibility, CV split: `tests/extension-workflow.test.mjs`, `tests/extension-assistant.test.mjs`, `tests/extension-extraction.test.mjs`
-- Credit matrix vs server policy, career profile completeness and local prefs, listing status honesty, adapters, Apply Queue save path, pipeline duplicate save: `tests/career-platform-mvp.test.mjs`
-- Listing status copy: `tests/product-intelligence.test.mjs`, `tests/final-blocker-remediation.test.mjs`
-- Organic acquisition routes, canonicals, Fit Score advisory language: `tests/organic-acquisition.test.mjs`
-- Existing security coverage remains in `tests/job-url-workflows.test.mjs`, `tests/pinned-fetch.test.mjs`, `tests/ai-security.test.mjs`, `tests/credit-system.test.mjs`
+- English scanned PDF recovered `Jordan Hale` and `Product Designer`, confidence at least 60
+- Turkish scanned PDF recovered `Yazilim Muhendisi` and `Istanbul`
+- Mixed PDF kept `Amina Cole` and OCRed only page 2
+- 180-degree scanned page recovered `Jordan Hale`
+- 90-degree sideways scanned page recovered readable text
+- Multi-page scanned PDF kept page order
+- OCR timeout failed closed
+- Low-confidence OCR was marked and not treated as complete
+- Temporary `sovereign-ocr-` directories were cleaned up
+- Authorized extract handler returned OCR text for a stored scanned PDF
 
-## Automated vs manual
+## Other targeted coverage
+- Text PDF extraction without OCR
+- Shared Edge extraction throws `ocr_required` for a scanned PDF
+- Corrupted, empty, password-protected, oversized, and mismatched files fail closed
+- Extract API refuses unauthenticated, cross-organization, and foreign documents
+- Career preference persistence mapping, alert preferences, career-change guidance, Remotive / Remote OK identity, and opportunity pagination
+- Stored-document B2B evaluation, organization path rejection, and request-text mismatch
 
-Automated tests passed:
-- Full Node suite
-- TypeScript
-- Lint with warnings only
-- Production build
-- ZIP equality
+## Browser tests
 
-Manual local verification completed:
-- `http://127.0.0.1:4173/` loaded the production preview
-- `/freelance-jobs` showed honest public-page copy and the signed-in retrieval FAQ
-- `/fit-score` showed advisory overlap copy and canonical `https://sovereignapp.pro/fit-score`
-- `/tools` listed the free document tools
-- `/opportunities` and `/profile` redirected unauthenticated visitors to `/auth`
-- `/cv-builder` loaded guest mode with 1 free CV
+Production, after deploy of `08166c0fd073f2bb77eb8dc861cb2ec37d9b890f`:
 
-External services not verified:
-- Live Upwork / LinkedIn / Fiverr pages
-- Signed-in Opportunities search against live collectors
-- Production schema, indexes, and RLS via a privileged read-only connection
-- Paddle Live or Sandbox checkout
-- Chrome extension installed in a real user browser against a live marketplace page
+- `https://sovereignapp.pro/cv-builder` guest mode accepted an image-only `scan-cv.pdf` and recovered `Jordan Hale Senior Product Designer Skills Figma Research Prototyping`
+- `https://sovereignapp.pro/opportunities` redirected a guest to `/auth`
+- `https://sovereignapp.pro/career-change` redirected a guest to `/auth`
+- `https://sovereignapp.pro/freelance-jobs` showed that Sovereign does not list freelance jobs
+- `https://sovereignapp.pro/pricing` showed plan prices and Subscribe controls without starting checkout
 
-## Security tests
+## Production HTTP checks
+- `/tessdata/eng.traineddata.gz` HTTP 200, `application/gzip`, 2952873 bytes
+- `/tessdata/tur.traineddata.gz` HTTP 200, `application/gzip`, 2141291 bytes
+- Unauthenticated `POST /api/documents/extract` HTTP 401 `auth_required`
+- `/api/billing/config-check` `checkoutReady: true`, `paddleEnvironment: production`, no reported problems
+- `/robots.txt` and `/sitemap.xml` HTTP 200
+- `/sovereign-extension.zip` HTTP 200, manifest version `1.10.0`
 
-Existing SSRF, DNS-rebinding, redirect revalidation, and pinned-fetch tests remained in the passing full suite. No collector expansion was added. Extension host permissions remain click-to-read.
+## Live permitted source checks
+- Remotive API HTTP 200, 9 jobs
+- Remote OK API HTTP 200, 101 items
+- Freelancer public API HTTP 200, 5 projects
+- We Work Remotely programming RSS HTTP 200, 25 items
 
-## Skipped or unavailable
+A successful source response is not treated as proof that each listing is still open.
 
-- No tests were skipped by the runner.
-- Privileged production schema inspection was unavailable because no service-role or database URL was present in the process environment.
-- Real marketplace extraction was not run; fixture-based Chrome tests were used instead.
+## Not performed
+- Signed-in profile save and reload
+- Signed-in Opportunities search, save, dismiss, and report
+- Live Upwork, LinkedIn, or Fiverr pages
+- Chrome extension installed against a live marketplace page
+- B2B organization upload and evaluation against function version 4
+- Paddle Sandbox or Live checkout transaction
+- Production RLS policy dump
+
+## Security checks covered by the existing suite
+Unauthorized B2B access, cross-organization storage paths, extract authorization, SSRF/pinned fetch, webhook signature and replay handling, insufficient credits, and duplicate generation remain in the existing tests. No security control was weakened to make a test pass.
