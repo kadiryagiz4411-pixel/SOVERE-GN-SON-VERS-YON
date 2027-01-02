@@ -1,7 +1,7 @@
 # Sovereign final test report
 
 Date: 2027-01-02  
-Independent verification was rerun after implementation, not reused from the earlier baseline.
+Independent verification was rerun after implementation and again after the production deployment became Ready. Earlier baseline output was not reused as proof of final correctness.
 
 ## Commands and results
 
@@ -15,7 +15,15 @@ Independent verification was rerun after implementation, not reused from the ear
 | Legal readiness | `npm run check:legal` | PASS |
 | Extension ZIP | byte compare of `public/extension/**` against `public/sovereign-extension.zip` | 23 source files, 23 ZIP files, no missing/extra/mismatch; manifest `1.10.0` |
 
-The first full-suite run in this session failed because the Chrome debugging endpoint did not start (`tests/extension-extraction.test.mjs`). The extraction suite was rerun alone and passed 24/24. The full suite was then rerun and passed 1828/1828. The independent final `npm test` also passed 1828/1828.
+The first full-suite run in this session failed because the Chrome debugging endpoint did not start (`tests/extension-extraction.test.mjs`). The extraction suite was rerun alone and passed 24/24. The full suite was then rerun and passed 1828/1828. The independent pre-release `npm test` also passed 1828/1828.
+
+After production was Ready, the same checks were rerun:
+- `npm test`: 1828 tests, 293 suites, 1828 pass, 0 fail
+- `npm run typecheck`: exit 0
+- `npx tsc -p tsconfig.app.json --noEmit`: exit 0
+- `npm run lint`: 0 errors, 106 warnings
+- `npm run build`: exit 0
+- `npm run check:legal`: PASS
 
 ## Targeted coverage added or updated
 
