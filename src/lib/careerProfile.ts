@@ -1,7 +1,7 @@
 /**
- * Career Profile MVP built from existing profile columns plus optional
- * device-only preferences. Fields that cannot be persisted without a
- * migration stay local and are labeled as such.
+ * Career Profile built from existing profile columns plus structured
+ * preferences stored in the existing `career_roadmap` JSON document.
+ * Device storage is only a cache or a fallback when the profile write fails.
  */
 
 export interface CareerProfileSource {
@@ -21,6 +21,7 @@ export interface CareerProfileSource {
   profession_cluster?: string | null;
   tech_stack?: string[] | string | null;
   availability?: string | null;
+  career_roadmap?: unknown;
 }
 
 export interface LocalCareerPreferences {
@@ -34,6 +35,8 @@ export interface LocalCareerPreferences {
   targetRoles: string[];
   skillsToDevelop: string[];
   careerDirection: string;
+  education: string;
+  languages: string[];
 }
 
 export interface CareerProfileView {
@@ -70,7 +73,94 @@ export const EMPTY_LOCAL_PREFERENCES: LocalCareerPreferences = {
   targetRoles: [],
   skillsToDevelop: [],
   careerDirection: '',
+  education: '',
+  languages: [],
 };
+
+export const CAREER_PREFERENCES_KEY = 'sovereignCareerPreferences';
+export const OPPORTUNITY_ACTIVITY_KEY = 'sovereignOpportunityActivity';
+export const ALERT_PREFERENCES_KEY = 'sovereignAlertPreferences';
+
+export interface OpportunityActivityRecord {
+  dismissed: string[];
+  reported: string[];
+  viewed: string[];
+}
+
+export interface AlertPreferences {
+  followUpReminders: boolean;
+  savedListingUpdates: boolean;
+  relevantOpportunities: boolean;
+}
+
+export const DEFAULT_ALERT_PREFERENCES: AlertPreferences = {
+  followUpReminders: true,
+  savedListingUpdates: true,
+  relevantOpportunities: false,
+};
+
+export function asRoadmapObject(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ...(raw as Record<string, unknown>) };
+  }
+  if (raw == null) return {};
+  return { roadmap: raw };
+}
+
+export function normalizeCareerPreferences(parsed: Partial<LocalCareerPreferences> | null | undefined): LocalCareerPreferences {
+  const source = parsed || {};
+  return {
+    ...EMPTY_LOCAL_PREFERENCES,
+    ...source,
+    targetTitles: asList(source.targetTitles),
+    preferredIndustries: asList(source.preferredIndustries),
+    employmentTypes: asList(source.employmentTypes),
+    freelanceSpecialties: asList(source.freelanceSpecialties),
+    targetRoles: asList(source.targetRoles),
+    skillsToDevelop: asList(source.skillsToDevelop),
+    languages: asList(source.languages),
+    locationPreference: String(source.locationPreference || ''),
+    salaryExpectation: String(source.salaryExpectation || ''),
+    projectPreferences: String(source.projectPreferences || ''),
+    careerDirection: String(source.careerDirection || ''),
+    education: String(source.education || ''),
+  };
+}
+
+export function readCareerPreferencesFromRoadmap(raw: unknown): LocalCareerPreferences | null {
+  const roadmap = asRoadmapObject(raw);
+  const stored = roadmap[CAREER_PREFERENCES_KEY];
+  if (!stored || typeof stored !== 'object') return null;
+  return normalizeCareerPreferences(stored as Partial<LocalCareerPreferences>);
+}
+
+export function mergeCareerPreferencesIntoRoadmap(raw: unknown, prefs: LocalCareerPreferences): Record<string, unknown> {
+  return {
+    ...asRoadmapObject(raw),
+    [CAREER_PREFERENCES_KEY]: normalizeCareerPreferences(prefs),
+  };
+}
+
+export function mergeRoadmapPayload(raw: unknown, roadmapPayload: unknown): Record<string, unknown> {
+  const current = asRoadmapObject(raw);
+  const next = asRoadmapObject(roadmapPayload);
+  return {
+    ...current,
+    ...next,
+    [CAREER_PREFERENCES_KEY]: current[CAREER_PREFERENCES_KEY] ?? next[CAREER_PREFERENCES_KEY],
+    [OPPORTUNITY_ACTIVITY_KEY]: current[OPPORTUNITY_ACTIVITY_KEY] ?? next[OPPORTUNITY_ACTIVITY_KEY],
+    [ALERT_PREFERENCES_KEY]: current[ALERT_PREFERENCES_KEY] ?? next[ALERT_PREFERENCES_KEY],
+  };
+}
+
+export function resolveCareerPreferences(
+  source: { career_roadmap?: unknown } | null | undefined,
+  userId: string | null | undefined,
+): { preferences: LocalCareerPreferences; persistence: 'profile' | 'device' } {
+  const fromProfile = readCareerPreferencesFromRoadmap(source?.career_roadmap);
+  if (fromProfile) return { preferences: fromProfile, persistence: 'profile' };
+  return { preferences: readLocalCareerPreferences(userId), persistence: 'device' };
+}
 
 function asList(value: unknown): string[] {
   if (Array.isArray(value)) return value.map((item) => String(item || '').trim()).filter(Boolean);
@@ -89,16 +179,7 @@ export function readLocalCareerPreferences(userId: string | null | undefined): L
     const raw = localStorage.getItem(careerPreferenceKey(userId));
     if (!raw) return { ...EMPTY_LOCAL_PREFERENCES };
     const parsed = JSON.parse(raw) as Partial<LocalCareerPreferences>;
-    return {
-      ...EMPTY_LOCAL_PREFERENCES,
-      ...parsed,
-      targetTitles: asList(parsed.targetTitles),
-      preferredIndustries: asList(parsed.preferredIndustries),
-      employmentTypes: asList(parsed.employmentTypes),
-      freelanceSpecialties: asList(parsed.freelanceSpecialties),
-      targetRoles: asList(parsed.targetRoles),
-      skillsToDevelop: asList(parsed.skillsToDevelop),
-    };
+    return normalizeCareerPreferences(parsed);
   } catch {
     return { ...EMPTY_LOCAL_PREFERENCES };
   }
@@ -157,23 +238,11 @@ export function buildCareerProfile(
       'onboarding_goal',
       'tech_stack',
       'availability',
+      'career_roadmap.sovereignCareerPreferences',
     ],
-    localOnlyFields: [
-      'targetTitles',
-      'preferredIndustries',
-      'employmentTypes',
-      'locationPreference',
-      'salaryExpectation',
-      'freelanceSpecialties',
-      'projectPreferences',
-      'targetRoles',
-      'skillsToDevelop',
-      'careerDirection',
-    ],
+    localOnlyFields: [],
     futureDatabaseFields: [
       'structured_employment_history',
-      'education',
-      'languages',
       'certifications',
       'excluded_roles',
       'career_change_timeline',
@@ -186,6 +255,50 @@ export function buildCareerProfile(
         : filled < fields.length
           ? `Profile is partial (${filled}/${fields.length}). Incomplete profiles remain usable.`
           : 'Core profile fields are filled.',
+    },
+  };
+}
+
+export function readOpportunityActivityFromRoadmap(raw: unknown): OpportunityActivityRecord | null {
+  const stored = asRoadmapObject(raw)[OPPORTUNITY_ACTIVITY_KEY];
+  if (!stored || typeof stored !== 'object') return null;
+  const row = stored as Partial<OpportunityActivityRecord>;
+  return {
+    dismissed: asList(row.dismissed),
+    reported: asList(row.reported),
+    viewed: asList(row.viewed),
+  };
+}
+
+export function mergeOpportunityActivityIntoRoadmap(raw: unknown, activity: OpportunityActivityRecord): Record<string, unknown> {
+  return {
+    ...asRoadmapObject(raw),
+    [OPPORTUNITY_ACTIVITY_KEY]: {
+      dismissed: asList(activity.dismissed).slice(0, 200),
+      reported: asList(activity.reported).slice(0, 200),
+      viewed: asList(activity.viewed).slice(0, 40),
+    },
+  };
+}
+
+export function readAlertPreferencesFromRoadmap(raw: unknown): AlertPreferences {
+  const stored = asRoadmapObject(raw)[ALERT_PREFERENCES_KEY];
+  if (!stored || typeof stored !== 'object') return { ...DEFAULT_ALERT_PREFERENCES };
+  const row = stored as Partial<AlertPreferences>;
+  return {
+    followUpReminders: row.followUpReminders !== false,
+    savedListingUpdates: row.savedListingUpdates !== false,
+    relevantOpportunities: row.relevantOpportunities === true,
+  };
+}
+
+export function mergeAlertPreferencesIntoRoadmap(raw: unknown, prefs: AlertPreferences): Record<string, unknown> {
+  return {
+    ...asRoadmapObject(raw),
+    [ALERT_PREFERENCES_KEY]: {
+      followUpReminders: prefs.followUpReminders !== false,
+      savedListingUpdates: prefs.savedListingUpdates !== false,
+      relevantOpportunities: prefs.relevantOpportunities === true,
     },
   };
 }

@@ -11,6 +11,11 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getOpenAIApiKey, missingOpenAIKeyResponse } from "../_shared/openaiKey.ts";
 import { clampText, jsonError, requireB2BCaller, requireOwnOrg } from "../_shared/b2bAccess.ts";
 import {
+  extractStoredDocument,
+  pathBelongsToOrganization,
+  requestTextMatchesDocument,
+} from "../_shared/documentExtract.ts";
+import {
   buildExtractionUserPrompt,
   EVIDENCE_EXTRACTION_JSON_SCHEMA,
   EVIDENCE_EXTRACTION_SYSTEM_PROMPT,
@@ -82,14 +87,14 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => null) as Partial<EvaluationRequest> | null;
     if (!body || typeof body !== "object") return bad(400, "invalid_body", "Invalid request body.");
     const evaluationId = typeof body.evaluation_id === "string" ? body.evaluation_id : "";
-    const cvText = clampText(body.cv_text, MAX_CV_CHARS);
+    const requestCvText = clampText(body.cv_text, MAX_CV_CHARS);
     let jobDescription = clampText(body.job_description, MAX_JD_CHARS);
     let jobTitle = clampText(body.job_title, 200);
     let requirements = parseRequirements([
       ...(Array.isArray(body.required_skills) ? body.required_skills : []),
       ...(Array.isArray(body.requirements) ? body.requirements : []),
     ].filter((s): s is string => typeof s === "string").slice(0, 60).map((s) => s.slice(0, 200)));
-    if (!evaluationId || !cvText.trim() || !jobDescription.trim()) {
+    if (!evaluationId || !jobDescription.trim()) {
       return bad(400, "missing_fields", "Missing required fields.");
     }
 
@@ -129,7 +134,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", evaluationId)
       .eq("organization_id", caller.orgId)
       .in("processing_status", ["pending", "failed"])
-      .select("id, candidate_name, job_posting_id");
+      .select("id, candidate_name, job_posting_id, organization_id, cv_storage_path");
     if (claimError) return bad(503, "claim_failed", "The analysis could not be started. Please try again.");
     if (!claimed || claimed.length !== 1) {
       return bad(409, "evaluation_unavailable", "This document does not exist, is not yours, or was already processed.");
@@ -137,6 +142,45 @@ Deno.serve(async (req: Request) => {
     claimedId = claimed[0].id as string;
     const documentLabel = typeof claimed[0].candidate_name === "string" ? claimed[0].candidate_name : "";
     const jobPostingId = typeof claimed[0].job_posting_id === "string" ? claimed[0].job_posting_id : "";
+    const storagePath = typeof claimed[0].cv_storage_path === "string" ? claimed[0].cv_storage_path : "";
+    if (!storagePath || !pathBelongsToOrganization(storagePath, caller.orgId)) {
+      await releaseClaim(supabase, claimedId, "Stored document is unavailable");
+      return bad(409, "document_unavailable", "The uploaded document for this evaluation could not be loaded.");
+    }
+    const downloaded = await supabase.storage.from("organization-cvs").download(storagePath);
+    if (downloaded.error || !downloaded.data) {
+      await releaseClaim(supabase, claimedId, "Stored document is unavailable");
+      return bad(409, "document_unavailable", "The uploaded document for this evaluation could not be loaded.");
+    }
+    let cvText = "";
+    let extraction: Record<string, unknown> | null = null;
+    const fileBytes = await downloaded.data.arrayBuffer();
+    try {
+      cvText = clampText(await extractStoredDocument(fileBytes, storagePath), MAX_CV_CHARS);
+      extraction = { method: storagePath.toLowerCase().endsWith(".pdf") ? "pdf_text" : "stored_document", ocrUsed: false, status: "complete" };
+    } catch (extractError) {
+      const reason = extractError instanceof Error ? extractError.message : "";
+      if (reason === "ocr_required" || reason === "image_only_or_empty_pdf") {
+        const ocr = await extractWithServerOcr(authHeader, evaluationId, caller.orgId);
+        if (!ocr.ok) {
+          await releaseClaim(supabase, claimedId, "Stored document could not be read");
+          return bad(ocr.status, ocr.error, ocr.message);
+        }
+        cvText = clampText(ocr.text, MAX_CV_CHARS);
+        extraction = ocr.extraction;
+      } else {
+        await releaseClaim(supabase, claimedId, "Stored document could not be read");
+        return bad(409, "document_unreadable", "The uploaded document could not be read. The request text was not used.");
+      }
+    }
+    if (cvText.trim().length < 20) {
+      await releaseClaim(supabase, claimedId, "Stored document could not be read");
+      return bad(409, "document_unreadable", "The uploaded document could not be read. The request text was not used.");
+    }
+    if (!requestTextMatchesDocument(requestCvText, cvText)) {
+      await releaseClaim(supabase, claimedId, "Request text does not match the uploaded document");
+      return bad(409, "document_mismatch", "The submitted text does not match the uploaded document.");
+    }
     if (jobPostingId) {
       const { data: storedJob } = await supabase
         .from("job_postings")
@@ -217,7 +261,8 @@ Deno.serve(async (req: Request) => {
         match_score_percentage: null,
         confidence_score: null,
         statistical_metrics: null,
-        ai_analysis: { schema_version: EVIDENCE_SCHEMA_VERSION, evidence_report: report },
+        ai_analysis: { schema_version: EVIDENCE_SCHEMA_VERSION, evidence_report: report, extraction },
+        cv_text_extracted: cvText,
         processing_status: "completed",
       })
       .eq("id", claimedId)
@@ -225,7 +270,7 @@ Deno.serve(async (req: Request) => {
 
     if (updateError) throw updateError;
 
-    return new Response(JSON.stringify({ success: true, report }), {
+    return new Response(JSON.stringify({ success: true, report, extraction }), {
       headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   } catch (err) {
@@ -236,6 +281,52 @@ Deno.serve(async (req: Request) => {
     return bad(500, "evaluation_failed", "The analysis could not be completed. Please try again.");
   }
 });
+
+function appOrigin(): string {
+  const configured = String(Deno.env.get("SOVEREIGN_APP_ORIGIN") || "https://sovereignapp.pro").replace(/\/$/, "");
+  if (configured === "https://sovereignapp.pro" || configured === "http://127.0.0.1:4173" || configured === "http://localhost:4173") {
+    return configured;
+  }
+  return "https://sovereignapp.pro";
+}
+
+async function extractWithServerOcr(
+  authHeader: string,
+  evaluationId: string,
+  orgId: string | null,
+): Promise<{ ok: true; text: string; extraction: Record<string, unknown> } | { ok: false; status: number; error: string; message: string }> {
+  if (!orgId) {
+    return { ok: false, status: 409, error: "document_unreadable", message: "The uploaded document could not be read. The request text was not used." };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 50_000);
+  try {
+    const response = await fetch(`${appOrigin()}/api/documents/extract`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ evaluation_id: evaluationId, org_id: orgId }),
+    });
+    const payload = await response.json().catch(() => ({})) as { text?: unknown; extraction?: Record<string, unknown>; error?: unknown; message?: unknown };
+    const text = typeof payload.text === "string" ? payload.text.trim() : "";
+    if (!response.ok || text.length < 20) {
+      return {
+        ok: false,
+        status: response.status === 504 ? 504 : 409,
+        error: typeof payload.error === "string" ? payload.error : "document_unreadable",
+        message: "The uploaded document could not be read. The request text was not used.",
+      };
+    }
+    return { ok: true, text, extraction: payload.extraction && typeof payload.extraction === "object" ? payload.extraction : { method: "pdf_ocr", ocrUsed: true } };
+  } catch {
+    return { ok: false, status: 504, error: "ocr_timeout", message: "Reading this scanned document took too long. Please try again or upload a clearer file." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function releaseClaim(
   // deno-lint-ignore no-explicit-any

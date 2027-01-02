@@ -34,6 +34,7 @@ import emailWebhook from '../server/email/webhook.js';
 import growthApi from '../server/growth/router.js';
 import downloadAuthorize from '../server/downloads/authorize.js';
 import jobsAnalyze from '../server/jobs/analyze.js';
+import documentsExtract from '../server/documents/extract.js';
 
 export const config = { runtime: 'nodejs', maxDuration: 60 };
 
@@ -86,6 +87,7 @@ const ROUTES: Record<string, ApiModule> = {
   '/api/growth/admin/pilots': growthApi,
   '/api/downloads/authorize': downloadAuthorize,
   '/api/jobs/analyze': jobsAnalyze,
+  '/api/documents/extract': documentsExtract,
 };
 
 function decodePath(raw: string): string {

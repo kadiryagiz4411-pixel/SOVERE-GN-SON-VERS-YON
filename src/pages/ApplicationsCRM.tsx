@@ -383,6 +383,7 @@ export default function ApplicationsCRM() {
                 Proposals CRM
               </h1>
               <p className="text-sm text-muted-foreground">Track proposals you add yourself. Statuses are records you enter, not employer decisions predicted by Sovereign.</p>
+              <p className="text-xs text-muted-foreground mt-1">This board stays on this device. The application record used across sessions is <a className="underline" href="/pipeline">Pipeline</a>.</p>
             </div>
             {/* Quick stats */}
             <div className="flex items-center gap-4 text-sm flex-wrap">

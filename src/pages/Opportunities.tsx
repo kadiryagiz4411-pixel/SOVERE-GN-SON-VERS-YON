@@ -7,11 +7,22 @@ import { useSession } from '@/contexts/SessionContext';
 import { useProfile } from '@/hooks/useProfile';
 import { resolveRemainingCredits } from '@/lib/credits';
 import { fetchLiveOpportunities, normalizeOpportunityUrl, type OpportunityItem } from '@/lib/opportunities';
-import { listingStatusMessage, normalizeOpportunityProfile, evaluateOpportunityRelevance } from '@/lib/opportunityIntel';
+import { detectEmploymentType, listingStatusMessage, normalizeOpportunityProfile, evaluateOpportunityRelevance } from '@/lib/opportunityIntel';
 import { skillsForMatching } from '@/lib/matchScore';
 import { opportunityToQueueRow } from '@/lib/opportunityFallback';
-import { readLocalCareerPreferences } from '@/lib/careerProfile';
-import { dismissOpportunity, markOpportunityViewed, readOpportunityActivity, reportOpportunity } from '@/lib/opportunityActivity';
+import {
+  mergeOpportunityActivityIntoRoadmap,
+  readAlertPreferencesFromRoadmap,
+  readOpportunityActivityFromRoadmap,
+  resolveCareerPreferences,
+} from '@/lib/careerProfile';
+import {
+  dismissOpportunity,
+  hydrateOpportunityActivity,
+  markOpportunityViewed,
+  readOpportunityActivity,
+  reportOpportunity,
+} from '@/lib/opportunityActivity';
 import { isUniqueViolation } from '@/lib/applicationIdentity';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -34,21 +45,26 @@ function listingWorkMode(item: OpportunityItem): string {
 
 export default function Opportunities() {
   const { user, session, displayTier } = useSession();
-  const { profile } = useProfile(user);
+  const { profile, updateProfile } = useProfile(user);
   const credits = resolveRemainingCredits(profile);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<'all' | 'job' | 'freelance'>('all');
   const [workMode, setWorkMode] = useState<'all' | 'remote' | 'hybrid' | 'onsite'>('all');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [compensationOnly, setCompensationOnly] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [items, setItems] = useState<OpportunityItem[]>([]);
   const [message, setMessage] = useState('Search uses your career profile. Listings stay unconfirmed until each source page is checked.');
   const [activity, setActivity] = useState(() => readOpportunityActivity(user?.id));
   const [savingId, setSavingId] = useState<string | null>(null);
-  const prefs = readLocalCareerPreferences(user?.id);
+  const resolvedPrefs = resolveCareerPreferences(profile as { career_roadmap?: unknown } | null, user?.id);
+  const prefs = resolvedPrefs.preferences;
 
   useEffect(() => {
-    setActivity(readOpportunityActivity(user?.id));
-  }, [user?.id]);
+    const fromProfile = readOpportunityActivityFromRoadmap((profile as { career_roadmap?: unknown } | null)?.career_roadmap);
+    setActivity(hydrateOpportunityActivity(user?.id, fromProfile));
+  }, [user?.id, profile]);
 
   const skills = skillsForMatching(profile);
   const visible = useMemo(() => {
@@ -63,9 +79,17 @@ export default function Opportunities() {
         const hay = `${item.title} ${item.description} ${item.platform}`.toLowerCase();
         if (!hay.includes(query.trim().toLowerCase())) return false;
       }
+      if (locationFilter.trim()) {
+        const hay = `${item.title} ${item.description} ${item.clientCountry || ''}`.toLowerCase();
+        if (!hay.includes(locationFilter.trim().toLowerCase())) return false;
+      }
+      if (compensationOnly) {
+        const disclosed = Boolean(item.compensationDisplay && !/not disclosed/i.test(item.compensationDisplay));
+        if (!disclosed) return false;
+      }
       return true;
     });
-  }, [activity.dismissed, activity.reported, items, kind, query, workMode]);
+  }, [activity.dismissed, activity.reported, compensationOnly, items, kind, locationFilter, query, workMode]);
 
   const recentlyViewed = activity.viewed
     .map((id) => items.find((item) => item.id === id))
@@ -75,11 +99,19 @@ export default function Opportunities() {
   const search = async () => {
     if (!user) return;
     setLoading(true);
+    setError('');
     try {
-      const localPrefs = readLocalCareerPreferences(user.id);
+      const currentPrefs = resolveCareerPreferences(profile as { career_roadmap?: unknown } | null, user.id).preferences;
       const defaultQuery = query
-        || localPrefs.targetTitles[0]
+        || currentPrefs.targetTitles[0]
+        || currentPrefs.careerDirection
         || String(profile?.profession || profile?.onboarding_role || skills.slice(0, 3).join(' '));
+      const locationPref = currentPrefs.locationPreference.toLowerCase();
+      const workArrangement = String(profile?.work_mode || '')
+        || (locationPref.includes('remote') ? 'remote'
+          : locationPref.includes('hybrid') ? 'hybrid'
+            : locationPref.includes('site') || locationPref.includes('office') ? 'onsite'
+              : '');
       const result = await fetchLiveOpportunities({
         query: defaultQuery,
         accessToken: session?.access_token,
@@ -89,6 +121,15 @@ export default function Opportunities() {
           experience: String(profile?.experience || ''),
           profession: String(profile?.profession || profile?.onboarding_role || ''),
           hourlyRate: profile?.hourly_rate ?? null,
+          secondaryRoles: [...currentPrefs.targetTitles, ...currentPrefs.freelanceSpecialties].slice(0, 8),
+          preferredIndustries: currentPrefs.preferredIndustries,
+          workArrangement,
+          languages: currentPrefs.languages,
+          compensationExpectation: currentPrefs.salaryExpectation,
+          employmentTypes: currentPrefs.employmentTypes
+            .map((item) => detectEmploymentType(item))
+            .filter((item) => item !== 'unspecified'),
+          locations: currentPrefs.locationPreference ? [currentPrefs.locationPreference] : [],
         },
         persist: false,
       });
@@ -96,9 +137,21 @@ export default function Opportunities() {
       setMessage(result.searchMessage || listingStatusMessage('unknown'));
     } catch {
       setItems([]);
+      setError("We couldn't complete your opportunity search. Please try again.");
       setMessage("We couldn't complete your opportunity search. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const persistActivity = async (next: ReturnType<typeof readOpportunityActivity>) => {
+    setActivity(next);
+    if (!user) return;
+    const { error } = await updateProfile({
+      career_roadmap: mergeOpportunityActivityIntoRoadmap((profile as { career_roadmap?: unknown } | null)?.career_roadmap, next),
+    } as never);
+    if (error) {
+      toast.error('This action was kept on this device. It could not be saved to your account.');
     }
   };
 
@@ -183,11 +236,33 @@ export default function Opportunities() {
           </select>
           <Button onClick={() => void search()} disabled={loading}>{loading ? 'Searching…' : 'Search opportunities'}</Button>
         </div>
+        <div className="flex flex-col gap-3 md:flex-row">
+          <Input value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)} placeholder="Filter by location text when the listing includes it" />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" checked={compensationOnly} onChange={(event) => setCompensationOnly(event.target.checked)} />
+            Only listings with disclosed compensation
+          </label>
+        </div>
 
         <p className="text-sm text-muted-foreground">{message}</p>
-        {prefs.targetTitles.length ? (
-          <p className="text-xs text-muted-foreground">Using device-only target titles: {prefs.targetTitles.join(', ')}</p>
+        {readAlertPreferencesFromRoadmap((profile as { career_roadmap?: unknown } | null)?.career_roadmap).relevantOpportunities && items.length ? (
+          <p className="text-xs text-muted-foreground">
+            {items.length} listing{items.length === 1 ? '' : 's'} matched this search. This notice stays in the app and is not emailed.
+          </p>
         ) : null}
+        {error ? (
+          <Button variant="outline" onClick={() => void search()}>Retry search</Button>
+        ) : null}
+        {prefs.targetTitles.length ? (
+          <p className="text-xs text-muted-foreground">
+            Using {resolvedPrefs.persistence === 'profile' ? 'account' : 'device'} target titles: {prefs.targetTitles.join(', ')}
+          </p>
+        ) : null}
+        <p className="text-xs text-muted-foreground">
+          <Link to="/career-change">Open career-change guidance</Link>
+          {' · '}
+          <Link to="/profile">Correct profile preferences</Link>
+        </p>
 
         <div className="space-y-4">
           {visible.map((item) => {
@@ -198,7 +273,14 @@ export default function Opportunities() {
                 experience: String(profile?.experience || ''),
                 cvText,
                 workArrangement: arrangement,
-                secondaryRoles: prefs.targetTitles,
+                secondaryRoles: [...prefs.targetTitles, ...prefs.freelanceSpecialties].slice(0, 8),
+                preferredIndustries: prefs.preferredIndustries,
+                languages: prefs.languages,
+                compensationExpectation: prefs.salaryExpectation,
+                employmentTypes: prefs.employmentTypes
+                  .map((item) => detectEmploymentType(item))
+                  .filter((item) => item !== 'unspecified'),
+                locations: prefs.locationPreference ? [prefs.locationPreference] : [],
               }),
               item,
             );
@@ -224,7 +306,7 @@ export default function Opportunities() {
                       href={item.url}
                       target="_blank"
                       rel="noreferrer"
-                      onClick={() => user && setActivity(markOpportunityViewed(user.id, item.id))}
+                      onClick={() => user && void persistActivity(markOpportunityViewed(user.id, item.id))}
                     >
                       Open source listing
                     </a>
@@ -232,8 +314,8 @@ export default function Opportunities() {
                   <Button size="sm" onClick={() => void saveItem(item)} disabled={savingId === item.id}>
                     {savingId === item.id ? 'Saving…' : 'Save'}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => user && setActivity(dismissOpportunity(user.id, item.id))}>Dismiss</Button>
-                  <Button size="sm" variant="outline" onClick={() => user && setActivity(reportOpportunity(user.id, item.id))}>Report irrelevant</Button>
+                  <Button size="sm" variant="outline" onClick={() => user && void persistActivity(dismissOpportunity(user.id, item.id))}>Dismiss</Button>
+                  <Button size="sm" variant="outline" onClick={() => user && void persistActivity(reportOpportunity(user.id, item.id))}>Report irrelevant</Button>
                   <Button asChild size="sm" variant="outline">
                     <Link to="/cv-builder">Prepare CV</Link>
                   </Button>
@@ -251,7 +333,7 @@ export default function Opportunities() {
 
         {recentlyViewed.length ? (
           <div className="space-y-2">
-            <h2 className="text-sm font-medium text-foreground">Recently viewed on this device</h2>
+            <h2 className="text-sm font-medium text-foreground">Recently viewed</h2>
             <ul className="text-xs text-muted-foreground space-y-1">
               {recentlyViewed.map((item) => (
                 <li key={`viewed-${item.id}`}>{item.title}</li>

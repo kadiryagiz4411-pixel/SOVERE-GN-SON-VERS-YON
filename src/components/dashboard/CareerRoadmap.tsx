@@ -5,6 +5,7 @@ import {
   Map, Target, Briefcase, TrendingUp, Clock, CheckCircle, Loader2, ArrowRight, Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { mergeRoadmapPayload } from '@/lib/careerProfile';
 
 interface CareerRoadmapProps {
   userId: string;
@@ -80,7 +81,7 @@ export const CareerRoadmap = ({ userId, profile, onRoadmapGenerated }: CareerRoa
       // Save roadmap to profile
       await supabase
         .from('profiles')
-        .update({ career_roadmap: data.roadmap })
+        .update({ career_roadmap: mergeRoadmapPayload(profile.career_roadmap, data.roadmap) as never })
         .eq('user_id', userId);
 
       onRoadmapGenerated();

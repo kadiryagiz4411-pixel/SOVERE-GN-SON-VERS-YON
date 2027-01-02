@@ -45,6 +45,8 @@ const PLATFORM_TONE: Record<string, string> = {
   Remote: 'border-teal-500/40 text-teal-300',
   'We Work Remotely': 'border-orange-500/40 text-orange-300',
   'Remote.co': 'border-teal-500/40 text-teal-300',
+  Remotive: 'border-teal-500/40 text-teal-300',
+  'Remote OK': 'border-teal-500/40 text-teal-300',
   'Indie Hackers': 'border-yellow-500/40 text-yellow-300',
 };
 

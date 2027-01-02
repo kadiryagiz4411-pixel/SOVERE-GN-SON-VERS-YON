@@ -1,3 +1,4 @@
+import { OPPORTUNITY_ADAPTERS } from './opportunityAdapters.js';
 import { resolveAndVerifyPublicHost, validateJobUrlSyntax } from './jobIngestion.js';
 import { fetchPinnedPublicUrl, OPPORTUNITY_FETCH_MAX_BYTES } from './pinnedFetch.js';
 import { safeErrorMessage } from './safeLog.js';
@@ -9,11 +10,15 @@ export type OpportunityPlatform =
   | 'LinkedIn'
   | 'We Work Remotely'
   | 'Remote.co'
+  | 'Remotive'
+  | 'Remote OK'
   | 'Indie Hackers';
 
 export const INDIE_PLATFORMS: OpportunityPlatform[] = [
   'We Work Remotely',
   'Remote.co',
+  'Remotive',
+  'Remote OK',
   'Indie Hackers',
 ];
 
@@ -85,17 +90,14 @@ export function detectPlatform(url: string, fallback?: string): OpportunityPlatf
   if (u.includes('linkedin.com') || fallback === 'LinkedIn') return 'LinkedIn';
   if (u.includes('weworkremotely.com') || fallback === 'We Work Remotely') return 'We Work Remotely';
   if (u.includes('indiehackers.com') || fallback === 'Indie Hackers') return 'Indie Hackers';
-  if (
-    u.includes('remote.co')
-    || u.includes('remoteok.com')
-    || u.includes('remotive.com')
-    || fallback === 'Remote.co'
-    || fallback === 'Remote'
-  ) return 'Remote.co';
+  if (u.includes('remotive.com') || fallback === 'Remotive') return 'Remotive';
+  if (u.includes('remoteok.com') || fallback === 'Remote OK') return 'Remote OK';
+  if (u.includes('remote.co') || fallback === 'Remote.co' || fallback === 'Remote') return 'Remote.co';
   const named = String(fallback || '');
   if (
     named === 'Fiverr' || named === 'Upwork' || named === 'Freelancer' || named === 'LinkedIn'
-    || named === 'We Work Remotely' || named === 'Remote.co' || named === 'Indie Hackers'
+    || named === 'We Work Remotely' || named === 'Remote.co' || named === 'Remotive'
+    || named === 'Remote OK' || named === 'Indie Hackers'
   ) {
     return named;
   }
@@ -109,6 +111,8 @@ export function platformSearchUrl(platform: string, query?: string): string {
   if (platform === 'LinkedIn') return `https://www.linkedin.com/jobs/search/?keywords=${q}`;
   if (platform === 'We Work Remotely') return `https://weworkremotely.com/remote-jobs/search?term=${q}`;
   if (platform === 'Indie Hackers') return `https://www.indiehackers.com/jobs?q=${q}`;
+  if (platform === 'Remotive') return `https://remotive.com/remote-jobs?search=${q}`;
+  if (platform === 'Remote OK') return `https://remoteok.com/remote-${q}-jobs`;
   if (platform === 'Remote.co' || platform === 'Remote') return `https://remote.co/remote-jobs/search/?search_keywords=${q}`;
   return `https://www.upwork.com/nx/search/jobs/?q=${q}`;
 }
@@ -119,6 +123,8 @@ export function platformOrigin(platform: string): string {
   if (platform === 'LinkedIn') return 'https://www.linkedin.com';
   if (platform === 'We Work Remotely') return 'https://weworkremotely.com';
   if (platform === 'Indie Hackers') return 'https://www.indiehackers.com';
+  if (platform === 'Remotive') return 'https://remotive.com';
+  if (platform === 'Remote OK') return 'https://remoteok.com';
   if (platform === 'Remote.co' || platform === 'Remote') return 'https://remote.co';
   return 'https://www.upwork.com';
 }
@@ -575,95 +581,92 @@ export async function fetchWeWorkRemotely(keywords: string[]): Promise<Opportuni
   }
 }
 
-export async function fetchRemoteCo(keywords: string[]): Promise<OpportunityItem[]> {
-  try {
+export async function fetchRemotive(keywords: string[]): Promise<OpportunityItem[]> {
   if (!keywords[0]) return [];
   const query = encodeURIComponent(keywords[0]);
-  const urls = [
-    `https://remote.co/remote-jobs/search/?search_keywords=${query}`,
-    `https://remotive.com/api/remote-jobs?search=${query}&limit=20`,
-    'https://remoteok.com/api',
-  ];
-  const pages = await Promise.allSettled(urls.map((url) => fetchText(url, 5000, {
-    Accept: url.includes('/api') ? 'application/json' : 'text/html,application/xhtml+xml',
-  })));
+  const raw = await fetchText(`https://remotive.com/api/remote-jobs?search=${query}&limit=20`, 5000, {
+    Accept: 'application/json',
+  });
+  const parsed = JSON.parse(raw) as { jobs?: Array<{
+    id?: number;
+    url?: string;
+    title?: string;
+    description?: string;
+    company_name?: string;
+    salary?: string;
+    publication_date?: string;
+    candidate_required_location?: string;
+  }> };
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.jobs)) {
+    throw new Error('Remotive returned a malformed payload');
+  }
   const items: OpportunityItem[] = [];
-  for (let i = 0; i < pages.length; i += 1) {
-    const page = pages[i];
-    if (page.status !== 'fulfilled') continue;
-    const raw = page.value;
-    if (urls[i].includes('remotive.com/api')) {
-      try {
-        const parsed = JSON.parse(raw) as { jobs?: Array<{
-          id?: number;
-          url?: string;
-          title?: string;
-          description?: string;
-          company_name?: string;
-          salary?: string;
-          publication_date?: string;
-          candidate_required_location?: string;
-        }> };
-        for (const job of (parsed.jobs || []).slice(0, 20)) {
-          const title = String(job.title || '').trim();
-          const href = String(job.url || '').trim();
-          if (!title || !href) continue;
-          const description = stripHtml(String(job.description || job.company_name || '')).slice(0, 1200);
-          items.push({
-            id: makeId('Remote.co', href, title),
-            platform: 'Remote.co',
-            title,
-            description,
-            budget: String(job.salary || extractBudget(description)),
-            postedAt: toIso(job.publication_date),
-            url: href,
-            skills: extractSkills(`${title} ${description}`, keywords),
-            compatibilityScore: scoreAgainstKeywords(title, description, keywords),
-            clientCountry: job.candidate_required_location || undefined,
-          });
-        }
-      } catch { /* ignore malformed remotive payload */ }
-      continue;
-    }
-    if (urls[i].includes('remoteok.com/api')) {
-      try {
-        const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
-        const jobs = Array.isArray(parsed) ? parsed.slice(1, 25) : [];
-        for (const job of jobs) {
-          const title = String(job.position || job.title || '').trim();
-          const href = String(job.url || job.apply_url || '').trim();
-          if (!title || !href) continue;
-          const description = stripHtml(String(job.description || job.company || '')).slice(0, 1200);
-          const tags = Array.isArray(job.tags) ? job.tags.map(String) : [];
-          items.push({
-            id: makeId('Remote.co', href, title),
-            platform: 'Remote.co',
-            title,
-            description,
-            budget: extractBudget(`${job.salary_min || ''} ${job.salary_max || ''} ${description}`),
-            postedAt: toIso(Number(job.epoch) || String(job.date || '')),
-            url: href,
-            skills: tags.length ? tags.slice(0, 6) : extractSkills(`${title} ${description}`, keywords),
-            compatibilityScore: scoreAgainstKeywords(title, `${description} ${tags.join(' ')}`, keywords),
-            clientCountry: String(job.location || '') || undefined,
-          });
-        }
-      } catch { /* ignore malformed remoteok payload */ }
-      continue;
-    }
-    items.push(...parseHtmlJobLinks(
-      raw,
-      'Remote.co',
-      'https://remote.co',
-      /(?:remote\.co)?\/(?:remote-jobs|job)\//i,
-      keywords,
-    ));
+  for (const job of parsed.jobs.slice(0, 20)) {
+    const title = String(job.title || '').trim();
+    const href = String(job.url || '').trim();
+    if (!title || !href) continue;
+    const description = stripHtml(String(job.description || job.company_name || '')).slice(0, 1200);
+    items.push({
+      id: makeId('Remotive', href, title),
+      platform: 'Remotive',
+      title,
+      description,
+      budget: String(job.salary || extractBudget(description)),
+      postedAt: toIso(job.publication_date),
+      url: href,
+      skills: extractSkills(`${title} ${description}`, keywords),
+      compatibilityScore: scoreAgainstKeywords(title, description, keywords),
+      clientCountry: job.candidate_required_location || undefined,
+    });
   }
   return dedupeOpportunities(items);
-  } catch (err) {
-    console.warn('[opportunities] Remote.co skipped', safeErrorMessage(err));
-    return [];
+}
+
+export async function fetchRemoteOk(keywords: string[]): Promise<OpportunityItem[]> {
+  if (!keywords[0]) return [];
+  const raw = await fetchText('https://remoteok.com/api', 5000, { Accept: 'application/json' });
+  const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
+  if (!Array.isArray(parsed)) throw new Error('Remote OK returned a malformed payload');
+  const jobs = parsed.slice(1, 25);
+  const items: OpportunityItem[] = [];
+  const needle = keywords[0].toLowerCase();
+  for (const job of jobs) {
+    const title = String(job.position || job.title || '').trim();
+    const href = String(job.url || job.apply_url || '').trim();
+    if (!title || !href) continue;
+    const description = stripHtml(String(job.description || job.company || '')).slice(0, 1200);
+    const tags = Array.isArray(job.tags) ? job.tags.map(String) : [];
+    const hay = `${title} ${description} ${tags.join(' ')}`.toLowerCase();
+    if (needle && !hay.includes(needle) && !keywords.some((word) => hay.includes(String(word).toLowerCase()))) continue;
+    items.push({
+      id: makeId('Remote OK', href, title),
+      platform: 'Remote OK',
+      title,
+      description,
+      budget: extractBudget(`${job.salary_min || ''} ${job.salary_max || ''} ${description}`),
+      postedAt: toIso(Number(job.epoch) || String(job.date || '')),
+      url: href,
+      skills: tags.length ? tags.slice(0, 6) : extractSkills(`${title} ${description}`, keywords),
+      compatibilityScore: scoreAgainstKeywords(title, `${description} ${tags.join(' ')}`, keywords),
+      clientCountry: String(job.location || '') || undefined,
+    });
   }
+  return dedupeOpportunities(items);
+}
+
+export async function fetchRemoteCo(keywords: string[]): Promise<OpportunityItem[]> {
+  if (!keywords[0]) return [];
+  const query = encodeURIComponent(keywords[0]);
+  const raw = await fetchText(`https://remote.co/remote-jobs/search/?search_keywords=${query}`, 5000, {
+    Accept: 'text/html,application/xhtml+xml',
+  });
+  return dedupeOpportunities(parseHtmlJobLinks(
+    raw,
+    'Remote.co',
+    'https://remote.co',
+    /(?:remote\.co)?\/(?:remote-jobs|job)\//i,
+    keywords,
+  ));
 }
 
 export async function fetchIndieHackers(keywords: string[]): Promise<OpportunityItem[]> {
@@ -762,6 +765,26 @@ export function fromExtensionPayload(body: {
   return dedupeOpportunities(items.map(withValidUrl));
 }
 
+export interface RuntimeOpportunityAdapter {
+  id: string;
+  sourceKey: string;
+  fetch: (keywords: string[]) => Promise<OpportunityItem[]>;
+}
+
+export function runtimeOpportunityAdapters(): RuntimeOpportunityAdapter[] {
+  return [
+    { id: 'upwork-rss', sourceKey: 'Upwork', fetch: fetchUpwork },
+    { id: 'freelancer-api', sourceKey: 'Freelancer', fetch: fetchFreelancer },
+    { id: 'linkedin-guest', sourceKey: 'LinkedIn', fetch: fetchLinkedIn },
+    { id: 'fiverr-html', sourceKey: 'Fiverr', fetch: fetchFiverr },
+    { id: 'wwr-rss', sourceKey: 'We Work Remotely', fetch: fetchWeWorkRemotely },
+    { id: 'remotive-api', sourceKey: 'Remotive', fetch: fetchRemotive },
+    { id: 'remoteok-api', sourceKey: 'Remote OK', fetch: fetchRemoteOk },
+    { id: 'remoteco-html', sourceKey: 'Remote.co', fetch: fetchRemoteCo },
+    { id: 'indiehackers-html', sourceKey: 'Indie Hackers', fetch: fetchIndieHackers },
+  ].filter((adapter) => OPPORTUNITY_ADAPTERS.some((meta) => meta.id === adapter.id));
+}
+
 export async function collectLiveOpportunities(
   keywords: string[],
   platformFilter?: string,
@@ -778,7 +801,9 @@ export async function collectLiveOpportunities(
     Freelancer: { ok: false, count: 0 },
     LinkedIn: { ok: false, count: 0 },
     'We Work Remotely': { ok: false, count: 0 },
-    'Remote.co': { ok: false, count: 0 },
+    Remotive: { ok: false, count: 0 },
+    'Remote OK': { ok: false, count: 0 },
+    'Remote.co': { ok: false, count: 0, note: 'Remote.co uses the existing public search page. Terms remain unresolved and this collector was not expanded.' },
     'Indie Hackers': { ok: false, count: 0 },
   };
 
@@ -819,44 +844,20 @@ export async function collectLiveOpportunities(
     );
   };
 
-  if (want('Upwork')) {
-    runSource('Upwork', () => fetchUpwork(query), (err) => {
-      sources.Upwork = { ok: false, count: 0, error: safeErrorMessage(err) || 'Upwork feed unavailable' };
-    });
-  }
-  if (want('Freelancer')) {
-    runSource('Freelancer', () => fetchFreelancer(query), (err) => {
-      sources.Freelancer = { ok: false, count: 0, error: safeErrorMessage(err) || 'Freelancer API unavailable' };
-    });
-  }
-  if (want('LinkedIn')) {
-    runSource('LinkedIn', () => fetchLinkedIn(query), (err) => {
-      sources.LinkedIn = {
-        ok: false,
+  for (const adapter of runtimeOpportunityAdapters()) {
+    const name = adapter.sourceKey as OpportunityPlatform;
+    if (!want(name)) continue;
+    runSource(adapter.sourceKey, () => adapter.fetch(query), (err) => {
+      sources[adapter.sourceKey] = {
+        ok: adapter.sourceKey === 'Fiverr',
         count: 0,
-        error: safeErrorMessage(err) || 'LinkedIn guest feed unavailable',
-        note: 'Use Analyze Active Page on a LinkedIn job to ingest it.',
+        error: adapter.sourceKey === 'Fiverr' ? undefined : (safeErrorMessage(err) || `${adapter.sourceKey} unavailable`),
+        note: adapter.sourceKey === 'Fiverr'
+          ? 'Fiverr buyer briefs ingest on-demand from the Chrome extension.'
+          : adapter.sourceKey === 'LinkedIn'
+            ? 'Use Analyze Active Page on a LinkedIn job to ingest it.'
+            : sources[adapter.sourceKey]?.note,
       };
-    });
-  }
-  if (want('Fiverr')) {
-    runSource('Fiverr', () => fetchFiverr(query), () => {
-      sources.Fiverr = { ok: true, count: 0, note: 'Fiverr buyer briefs ingest on-demand from the Chrome extension.' };
-    });
-  }
-  if (want('We Work Remotely')) {
-    runSource('We Work Remotely', () => fetchWeWorkRemotely(query), (err) => {
-      sources['We Work Remotely'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'We Work Remotely feed unavailable' };
-    });
-  }
-  if (want('Remote.co')) {
-    runSource('Remote.co', () => fetchRemoteCo(query), (err) => {
-      sources['Remote.co'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'Remote.co feed unavailable' };
-    });
-  }
-  if (want('Indie Hackers')) {
-    runSource('Indie Hackers', () => fetchIndieHackers(query), (err) => {
-      sources['Indie Hackers'] = { ok: false, count: 0, error: safeErrorMessage(err) || 'Indie Hackers board unavailable' };
     });
   }
 

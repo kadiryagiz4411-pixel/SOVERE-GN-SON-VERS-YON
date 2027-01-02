@@ -16,6 +16,12 @@ import {
 export interface StoredAnalysis {
   schema_version?: string;
   evidence_report?: EvidenceReport;
+  extraction?: {
+    ocrUsed?: boolean;
+    status?: string;
+    warnings?: string[];
+    confidence?: number | null;
+  };
   [legacyKey: string]: unknown;
 }
 
@@ -334,9 +340,6 @@ export async function triggerAIEvaluation(params: {
   const token = sessionData.session?.access_token;
 
   // Diagnostic — surfaces auth state in the console for debugging.
-  const userEmail = sessionData.session?.user?.email;
-  console.log('[Auth Check]', { component: 'triggerAIEvaluation', userId: sessionData.session?.user?.id, hasSession: !!token });
-
   if (!token) {
     throw new Error('Please sign in to continue.');
   }
@@ -347,8 +350,6 @@ export async function triggerAIEvaluation(params: {
   }
 
   const anonKey = getSupabaseAnonKey();
-
-  console.log('[AI Engine Request]', { functionName: 'b2b-evaluate-cv', hasKey: !!anonKey, orgId: params.orgId });
 
   const response = await fetch(`${supabaseUrl}/functions/v1/b2b-evaluate-cv`, {
     method: "POST",

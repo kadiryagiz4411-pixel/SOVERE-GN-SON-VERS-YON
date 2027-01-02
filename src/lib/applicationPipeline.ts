@@ -145,6 +145,29 @@ export function pipelineStats(records: PipelineRecord[]) {
   };
 }
 
+export function userReportedOutcomeMetrics(records: PipelineRecord[]) {
+  const normalized = records.map((row) => normalizePipelineStatus(row.status));
+  const submitted = normalized.filter((status) => ['applied', 'waiting', 'interview', 'offer', 'rejected', 'withdrawn'].includes(status)).length;
+  if (submitted < 5) {
+    return {
+      ready: false,
+      submitted,
+      message: 'Outcome rates stay hidden until at least 5 applications have a user-recorded status. Sovereign does not infer a rejection from silence.',
+    };
+  }
+  const interviews = normalized.filter((status) => status === 'interview' || status === 'offer').length;
+  const offers = normalized.filter((status) => status === 'offer').length;
+  const rejections = normalized.filter((status) => status === 'rejected').length;
+  return {
+    ready: true,
+    submitted,
+    interviews,
+    offers,
+    rejections,
+    message: 'These figures use only statuses you recorded. They are not employer-verified outcomes and they do not prove cause.',
+  };
+}
+
 export function learningObservations(records: PipelineRecord[], profile: { portfolioUrl?: string; skills?: string[] }): string[] {
   const observations: string[] = [];
   const titles = records.map((row) => String(row.job_title || '').toLowerCase()).filter(Boolean);

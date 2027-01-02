@@ -14,20 +14,34 @@ function empty(): OpportunityActivity {
   return { dismissed: [], reported: [], viewed: [] };
 }
 
+function normalize(parsed: Partial<OpportunityActivity> | null | undefined): OpportunityActivity {
+  return {
+    dismissed: Array.isArray(parsed?.dismissed) ? parsed.dismissed.map(String) : [],
+    reported: Array.isArray(parsed?.reported) ? parsed.reported.map(String) : [],
+    viewed: Array.isArray(parsed?.viewed) ? parsed.viewed.map(String) : [],
+  };
+}
+
 export function readOpportunityActivity(userId: string | null | undefined): OpportunityActivity {
   if (!userId) return empty();
   try {
     const raw = localStorage.getItem(key(userId));
     if (!raw) return empty();
-    const parsed = JSON.parse(raw) as Partial<OpportunityActivity>;
-    return {
-      dismissed: Array.isArray(parsed.dismissed) ? parsed.dismissed.map(String) : [],
-      reported: Array.isArray(parsed.reported) ? parsed.reported.map(String) : [],
-      viewed: Array.isArray(parsed.viewed) ? parsed.viewed.map(String) : [],
-    };
+    return normalize(JSON.parse(raw) as Partial<OpportunityActivity>);
   } catch {
     return empty();
   }
+}
+
+export function hydrateOpportunityActivity(
+  userId: string | null | undefined,
+  profileActivity: OpportunityActivity | null,
+): OpportunityActivity {
+  if (profileActivity) {
+    if (userId) write(userId, profileActivity);
+    return normalize(profileActivity);
+  }
+  return readOpportunityActivity(userId);
 }
 
 function write(userId: string, activity: OpportunityActivity) {

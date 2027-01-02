@@ -5,6 +5,8 @@ export type OpportunityPlatform =
   | 'LinkedIn'
   | 'We Work Remotely'
   | 'Remote.co'
+  | 'Remotive'
+  | 'Remote OK'
   | 'Indie Hackers';
 
 export type OpportunityFilter = 'All' | 'Remote' | OpportunityPlatform;
@@ -12,6 +14,8 @@ export type OpportunityFilter = 'All' | 'Remote' | OpportunityPlatform;
 export const INDIE_PLATFORMS: OpportunityPlatform[] = [
   'We Work Remotely',
   'Remote.co',
+  'Remotive',
+  'Remote OK',
   'Indie Hackers',
 ];
 
@@ -73,6 +77,8 @@ export function platformSearchUrl(platform: string, query?: string): string {
   if (platform === 'LinkedIn') return `https://www.linkedin.com/jobs/search/?keywords=${q}`;
   if (platform === 'We Work Remotely') return `https://weworkremotely.com/remote-jobs/search?term=${q}`;
   if (platform === 'Indie Hackers') return `https://www.indiehackers.com/jobs?q=${q}`;
+  if (platform === 'Remotive') return `https://remotive.com/remote-jobs?search=${q}`;
+  if (platform === 'Remote OK') return `https://remoteok.com/remote-${q}-jobs`;
   if (platform === 'Remote.co' || platform === 'Remote') return `https://remote.co/remote-jobs/search/?search_keywords=${q}`;
   return `https://www.upwork.com/nx/search/jobs/?q=${q}`;
 }
@@ -90,8 +96,10 @@ export function resolveOpportunityHref(platform: string, rawUrl?: string | null,
         : platform === 'LinkedIn' ? 'https://www.linkedin.com'
           : platform === 'We Work Remotely' ? 'https://weworkremotely.com'
             : platform === 'Indie Hackers' ? 'https://www.indiehackers.com'
-              : platform === 'Remote.co' || platform === 'Remote' ? 'https://remote.co'
-                : 'https://www.upwork.com';
+              : platform === 'Remotive' ? 'https://remotive.com'
+                : platform === 'Remote OK' ? 'https://remoteok.com'
+                  : platform === 'Remote.co' || platform === 'Remote' ? 'https://remote.co'
+                    : 'https://www.upwork.com';
     value = `${origin}${value}`;
   }
   try {
@@ -140,6 +148,13 @@ export async function fetchLiveOpportunities(opts: {
     experience?: string;
     profession?: string;
     hourlyRate?: number | null;
+    secondaryRoles?: string[];
+    preferredIndustries?: string[];
+    workArrangement?: string;
+    languages?: string[];
+    compensationExpectation?: string;
+    employmentTypes?: string[];
+    locations?: string[];
   };
   persist?: boolean;
 } = {}): Promise<OpportunityScanResponse> {

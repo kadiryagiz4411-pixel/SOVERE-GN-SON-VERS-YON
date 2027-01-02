@@ -401,6 +401,22 @@ export default function DocumentReportList({ records, isLoading, onRefresh, onRe
                             {compareIds.includes(record.id) ? "Remove from comparison" : "Compare this document report"}
                           </Button>
                         )}
+                        {record.processing_status === "completed" && record.ai_analysis?.extraction?.ocrUsed ? (
+                          <p className="text-xs text-amber-200">
+                            This document was read with OCR.
+                            {record.ai_analysis.extraction.status === "low_confidence" || (record.ai_analysis.extraction.warnings || []).length
+                              ? " Review the extracted text: OCR confidence was limited, so missing text is not treated as verified."
+                              : " Review the extracted text before relying on it."}
+                          </p>
+                        ) : null}
+                        {record.processing_status === "completed" && record.ai_analysis?.extraction?.ocrUsed ? (
+                          <p className="text-xs text-amber-200">
+                            This document was read with OCR.
+                            {record.ai_analysis.extraction.status === "low_confidence" || (record.ai_analysis.extraction.warnings || []).length
+                              ? " Review the extracted text: OCR confidence was limited, so missing text is not treated as verified."
+                              : " Review the extracted text before relying on it."}
+                          </p>
+                        ) : null}
                         {record.processing_status === "completed" && report && <EvidenceReportView report={report} />}
                         {record.processing_status === "completed" && (
                           <ReviewerNotes recordId={record.id} />

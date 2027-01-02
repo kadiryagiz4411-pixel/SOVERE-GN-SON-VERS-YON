@@ -82,6 +82,7 @@ const CVBuilder = lazy(() => import("./pages/CVBuilder"));
 const ApplicationPipeline = lazy(() => import("./pages/ApplicationPipeline"));
 const ApplyQueue = lazy(() => import("./pages/ApplyQueue"));
 const Opportunities = lazy(() => import("./pages/Opportunities"));
+const CareerChange = lazy(() => import("./pages/CareerChange"));
 const Organization = lazy(() => import("./pages/Organization"));
 const B2BDashboard = lazy(() => import("./pages/B2BDashboard"));
 const TalentPool = lazy(() => import("./pages/TalentPool"));
@@ -330,6 +331,7 @@ const AppRoutes = () => (
       <Route path="/redeem" element={<Navigate to="/pricing" replace />} />
       <Route path="/pipeline" element={<ProtectedRoute><ApplicationPipeline /></ProtectedRoute>} />
       <Route path="/opportunities" element={<ProtectedRoute><Opportunities /></ProtectedRoute>} />
+      <Route path="/career-change" element={<ProtectedRoute><CareerChange /></ProtectedRoute>} />
       <Route path="/b2b" element={<ProtectedRoute><B2BDashboard /></ProtectedRoute>} />
       <Route path="/b2b/talent-pool" element={<ProtectedRoute><TalentPool /></ProtectedRoute>} />
       <Route element={<ProtectedRoute allowGuest><AppShellLayout /></ProtectedRoute>}>

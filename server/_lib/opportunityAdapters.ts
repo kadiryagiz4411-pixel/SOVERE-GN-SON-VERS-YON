@@ -78,7 +78,7 @@ export const OPPORTUNITY_ADAPTERS: OpportunityAdapterMeta[] = [
     sourceType: 'html',
     permission: 'unresolved_html',
     listingType: 'job',
-    notes: 'Existing public search page fetch. Not expanded.',
+    notes: 'Existing public search page fetch. Not expanded. Remotive and Remote OK are fetched separately through their public APIs.',
   },
   {
     id: 'indiehackers-html',

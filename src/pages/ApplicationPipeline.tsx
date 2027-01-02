@@ -19,6 +19,7 @@ import {
   learningObservations,
   normalizePipelineStatus,
   pipelineStats,
+  userReportedOutcomeMetrics,
   followUpFromRecord,
   pipelineWritePayload,
   readPipelineMeta,
@@ -28,6 +29,7 @@ import {
 import { decideApplicationWrite, findExistingApplication, isUniqueViolation } from '@/lib/applicationIdentity';
 import { trackEvent } from '@/lib/analytics';
 import { Input as DateInput } from '@/components/ui/input';
+import { DEFAULT_ALERT_PREFERENCES, readAlertPreferencesFromRoadmap } from '@/lib/careerProfile';
 
 interface Application {
   id: string;
@@ -151,6 +153,7 @@ const ApplicationPipeline = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cvEvidence, setCvEvidence] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [followUpReminders, setFollowUpReminders] = useState(DEFAULT_ALERT_PREFERENCES.followUpReminders);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,7 +178,7 @@ const ApplicationPipeline = () => {
         await fetchApplications(result.data.session.user.id);
         const { data: profileRow } = await supabase
           .from('profiles')
-          .select('experience, portfolio_projects')
+          .select('experience, portfolio_projects, career_roadmap')
           .eq('user_id', result.data.session.user.id)
           .maybeSingle();
         let cvText = String((profileRow as { experience?: string } | null)?.experience || '');
@@ -186,6 +189,7 @@ const ApplicationPipeline = () => {
             ? (profileRow as { portfolio_projects: Array<{ url?: string }> }).portfolio_projects
             : [];
           setPortfolioUrl(String(projects.find((project) => project?.url)?.url || ''));
+          setFollowUpReminders(readAlertPreferencesFromRoadmap((profileRow as { career_roadmap?: unknown } | null)?.career_roadmap).followUpReminders);
         }
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'ApplicationPipeline session', err);
@@ -297,6 +301,7 @@ const ApplicationPipeline = () => {
 
   const getColumnApps = (status: string) => applications.filter(a => normalizePipelineStatus(a.status) === status);
   const stats = pipelineStats(applications);
+  const outcomes = userReportedOutcomeMetrics(applications);
   const observations = learningObservations(applications, { portfolioUrl });
 
   return (
@@ -342,6 +347,17 @@ const ApplicationPipeline = () => {
               </div>
             ))}
           </div>
+          {followUpReminders && stats.followUpsDue > 0 ? (
+            <p className="text-sm text-foreground text-center mb-4">
+              {stats.followUpsDue} follow-up {stats.followUpsDue === 1 ? 'date is' : 'dates are'} due. These reminders stay in the app and are not emailed.
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground text-center mb-4">{outcomes.message}</p>
+          {outcomes.ready ? (
+            <p className="text-xs text-muted-foreground text-center mb-4">
+              User-recorded interviews or offers: {outcomes.interviews}. Offers: {outcomes.offers}. Rejections: {outcomes.rejections}.
+            </p>
+          ) : null}
           {stats.total === 0 && (
             <p className="text-sm text-muted-foreground text-center mb-4">No applications yet. Save an opportunity from Apply Queue, then confirm when you have applied.</p>
           )}

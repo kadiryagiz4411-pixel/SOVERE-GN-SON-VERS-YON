@@ -559,7 +559,8 @@ function platformParam(raw: string | null): OpportunityPlatform | 'All' | 'Remot
   if (value === 'Remote' || value.toLowerCase() === 'remote') return 'Remote';
   if (
     value === 'Fiverr' || value === 'Upwork' || value === 'Freelancer' || value === 'LinkedIn'
-    || value === 'We Work Remotely' || value === 'Remote.co' || value === 'Indie Hackers'
+    || value === 'We Work Remotely' || value === 'Remote.co' || value === 'Remotive'
+    || value === 'Remote OK' || value === 'Indie Hackers'
   ) return value;
   const titled = value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
   if (titled === 'Fiverr' || titled === 'Upwork' || titled === 'Freelancer' || titled === 'LinkedIn') return titled;

@@ -21,7 +21,8 @@ import { CV_EXTRA_PRICE } from '@/lib/cvCredits';
 import { COST_PER_ACTION, INSUFFICIENT_CREDITS_MESSAGE, hasActionCredits, hasCreditsOrUnlimited, resolveRemainingCredits } from '@/lib/credits';
 import { freeAllowanceRemaining } from '@/lib/freeAllowance';
 import { readGeneratedText } from '@/lib/liveGenerate';
-import { readDocumentText } from '@/lib/documentText';
+import { readDocument, readDocumentText } from '@/lib/documentText';
+import { resolveCareerPreferences } from '@/lib/careerProfile';
 import { getDownloadsUsedToday, incrementDownloadsUsed, authorizePremiumDownload } from '@/lib/downloads';
 import { exportCVAsPDF, exportCVAsDOCX } from '@/lib/cvExport';
 import { CVDocumentView } from '@/components/documents/DocumentViews';
@@ -201,6 +202,7 @@ const CVBuilder = () => {
           skills?: string[] | null;
           experience?: string | null;
           bio?: string | null;
+          career_roadmap?: unknown;
           credits_balance?: number;
         }>(session.user.id, PROFILE_SELECT_WITH_TIER);
 
@@ -248,6 +250,8 @@ const CVBuilder = () => {
           if (Array.isArray(profile?.skills) && profile.skills.length) setSkills((current) => current || profile.skills!.join(', '));
           if (profile?.experience) setExperience((current) => current || String(profile.experience));
           if (profile?.bio) setSummary((current) => current || String(profile.bio));
+          const prefs = resolveCareerPreferences(profile, session.user.id).preferences;
+          if (prefs.education) setEducation((current) => current || prefs.education);
         }
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'CVBuilder init failed', err);
@@ -556,15 +560,18 @@ const CVBuilder = () => {
     // PDF files use the same text extractor as the other document tools.
     if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
       try {
-        const cleaned = await readDocumentText(file);
-        if (cleaned.length > 50) {
-          setUploadedText(cleaned);
-          toast.success(language === 'tr' ? 'PDF yüklendi! Metni kontrol edin.' : 'PDF loaded! Please review the text.');
+        const extracted = await readDocument(file);
+        if (extracted.text.length > 50) {
+          setUploadedText(extracted.text);
+          toast.success(extracted.ocrUsed
+            ? (language === 'tr' ? 'Taranmış PDF OCR ile okundu. Metni kontrol edin.' : 'Scanned PDF was read with OCR. Please review the text.')
+            : (language === 'tr' ? 'PDF yüklendi! Metni kontrol edin.' : 'PDF loaded! Please review the text.'));
+          if (extracted.warnings.length) toast.message(extracted.warnings[0]);
         } else {
           toast.error(language === 'tr' ? 'PDF\'den metin çıkarılamadı. Lütfen metni yapıştırın.' : 'Could not extract text from PDF. Please paste manually.');
         }
-      } catch {
-        toast.error(language === 'tr' ? 'PDF okunamadı.' : 'Could not read PDF.');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : (language === 'tr' ? 'PDF okunamadı.' : 'Could not read PDF.'));
       }
       return;
     }

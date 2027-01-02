@@ -54,6 +54,7 @@ const EXACT_PATHS = new Set([
   '/b2b/talent-pool',
   '/apply-queue',
   '/opportunities',
+  '/career-change',
   '/organization',
   '/interview-simulator',
   '/portfolio-builder',

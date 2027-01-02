@@ -14,8 +14,13 @@ import { VOICE_MODE_LABELS, defaultVoiceProfile, deriveVoiceDimensions, type Voi
 import { hydrateVoiceProfile, saveAccountVoiceProfile, writeDeviceVoiceProfile } from '@/lib/writingProfileStore';
 import {
   buildCareerProfile,
-  readLocalCareerPreferences,
+  DEFAULT_ALERT_PREFERENCES,
+  mergeAlertPreferencesIntoRoadmap,
+  mergeCareerPreferencesIntoRoadmap,
+  readAlertPreferencesFromRoadmap,
+  resolveCareerPreferences,
   writeLocalCareerPreferences,
+  type AlertPreferences,
   type LocalCareerPreferences,
 } from '@/lib/careerProfile';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
@@ -199,7 +204,9 @@ const ProfileSettings = () => {
     work_mode: '',
     primary_goal: '',
   });
-  const [localPrefs, setLocalPrefs] = useState<LocalCareerPreferences>(() => readLocalCareerPreferences(null));
+  const [localPrefs, setLocalPrefs] = useState<LocalCareerPreferences>(() => resolveCareerPreferences(null, null).preferences);
+  const [prefsPersistence, setPrefsPersistence] = useState<'profile' | 'device'>('device');
+  const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>({ ...DEFAULT_ALERT_PREFERENCES });
 
   const [portfolioProjects, setPortfolioProjects] = useState<PortfolioProject[]>([]);
 
@@ -279,7 +286,10 @@ const ProfileSettings = () => {
         work_mode: String((profile as { work_mode?: string | null }).work_mode || ''),
         primary_goal: String((profile as { primary_goal?: string | null }).primary_goal || ''),
       });
-      setLocalPrefs(readLocalCareerPreferences(user?.id));
+      const resolved = resolveCareerPreferences(profile as { career_roadmap?: unknown }, user?.id);
+      setLocalPrefs(resolved.preferences);
+      setPrefsPersistence(resolved.persistence);
+      setAlertPrefs(readAlertPreferencesFromRoadmap((profile as { career_roadmap?: unknown }).career_roadmap));
       setOnboardingData({
         onboarding_role: (profile as any).onboarding_role || '',
         onboarding_experience: (profile as any).onboarding_experience || '',
@@ -319,6 +329,10 @@ const ProfileSettings = () => {
       work_mode: formData.work_mode || null,
       primary_goal: formData.primary_goal || null,
       portfolio_projects: portfolioProjects,
+      career_roadmap: mergeAlertPreferencesIntoRoadmap(
+        mergeCareerPreferencesIntoRoadmap((profile as { career_roadmap?: unknown } | null)?.career_roadmap, localPrefs),
+        alertPrefs,
+      ),
       onboarding_role: onboardingData.onboarding_role || null,
       onboarding_experience: onboardingData.onboarding_experience || null,
       onboarding_goal: onboardingData.onboarding_goal || null,
@@ -333,10 +347,9 @@ const ProfileSettings = () => {
     const localSaved = writeLocalCareerPreferences(user?.id, localPrefs);
     if (error) {
       toast.error(labels.saveFailed);
-    } else if (!localSaved) {
-      toast.error('Profile fields were saved, but device-only preferences could not be stored in this browser.');
     } else {
-      toast.success(labels.saved);
+      setPrefsPersistence('profile');
+      toast.success(localSaved ? labels.saved : 'Profile saved to your account. This browser could not keep a local copy.');
     }
   };
 
@@ -553,7 +566,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="target_titles">Target titles (saved on this device)</Label>
+              <Label htmlFor="target_titles">Target titles</Label>
               <Input
                 id="target_titles"
                 placeholder="Product designer, frontend engineer"
@@ -564,12 +577,14 @@ const ProfileSettings = () => {
                 })}
               />
               <p className="text-xs text-muted-foreground">
-                Target titles, industries, and skills to develop stay on this device until a later database field exists. They are not written as if they were server profile columns.
+                {prefsPersistence === 'profile'
+                  ? 'These preferences are saved with your account profile and are available after you sign in on another device.'
+                  : 'These preferences are not on your account yet. Save the profile to store them with your account. Until then they stay on this device.'}
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="skills_to_develop">Skills to develop (saved on this device)</Label>
+              <Label htmlFor="skills_to_develop">Skills to develop</Label>
               <Input
                 id="skills_to_develop"
                 placeholder="Figma, stakeholder interviews"
@@ -582,7 +597,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="preferred_industries">Preferred industries (saved on this device)</Label>
+              <Label htmlFor="preferred_industries">Preferred industries</Label>
               <Input
                 id="preferred_industries"
                 placeholder="Healthcare, fintech"
@@ -595,7 +610,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="employment_types">Employment types (saved on this device)</Label>
+              <Label htmlFor="employment_types">Employment types</Label>
               <Input
                 id="employment_types"
                 placeholder="full-time, contract, freelance"
@@ -608,7 +623,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="location_preference">Location preference (saved on this device)</Label>
+              <Label htmlFor="location_preference">Location preference</Label>
               <Input
                 id="location_preference"
                 placeholder="Remote, Berlin, or a country you can work from"
@@ -618,7 +633,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="salary_expectation">Salary or rate expectation (saved on this device)</Label>
+              <Label htmlFor="salary_expectation">Salary or rate expectation</Label>
               <Input
                 id="salary_expectation"
                 placeholder="Only if you want matching to consider it"
@@ -628,7 +643,7 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="freelance_specialties">Freelance specialties (saved on this device)</Label>
+              <Label htmlFor="freelance_specialties">Freelance specialties</Label>
               <Input
                 id="freelance_specialties"
                 placeholder="Landing pages, brand systems"
@@ -641,12 +656,66 @@ const ProfileSettings = () => {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="career_direction">Career-change direction (saved on this device)</Label>
+              <Label htmlFor="career_direction">Career-change direction</Label>
               <Input
                 id="career_direction"
                 placeholder="From teaching toward instructional design"
                 value={localPrefs.careerDirection}
                 onChange={(e) => setLocalPrefs({ ...localPrefs, careerDirection: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="education">Education</Label>
+              <Input
+                id="education"
+                placeholder="Degree, school, or training you want matching to consider"
+                value={localPrefs.education}
+                onChange={(e) => setLocalPrefs({ ...localPrefs, education: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>In-app alerts</Label>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.followUpReminders}
+                  onChange={(e) => setAlertPrefs({ ...alertPrefs, followUpReminders: e.target.checked })}
+                />
+                Show follow-up reminders in Pipeline
+              </label>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.savedListingUpdates}
+                  onChange={(e) => setAlertPrefs({ ...alertPrefs, savedListingUpdates: e.target.checked })}
+                />
+                Keep saved-listing status notices in the app
+              </label>
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={alertPrefs.relevantOpportunities}
+                  onChange={(e) => setAlertPrefs({ ...alertPrefs, relevantOpportunities: e.target.checked })}
+                />
+                Allow in-app notices for newly found relevant opportunities
+              </label>
+              <p className="text-xs text-muted-foreground">
+                These alerts stay in the app. Sovereign does not send bulk opportunity emails from this setting.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="languages">Languages</Label>
+              <Input
+                id="languages"
+                placeholder="English, Turkish"
+                value={localPrefs.languages.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  languages: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
               />
             </div>
 

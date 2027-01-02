@@ -20,7 +20,7 @@
     { "source": "/refund-policy", "destination": "/refund", "permanent": true }
   ],
   "functions": {
-    "api/index.ts": { "maxDuration": 60 }
+    "api/index.ts": { "maxDuration": 60, "includeFiles": "public/tessdata/**" }
   },
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api?__route=:path*" },

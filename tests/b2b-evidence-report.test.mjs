@@ -329,7 +329,9 @@ describe('historical records are preserved', () => {
     assert.match(src, /match_score_percentage: null/);
     assert.match(src, /confidence_score: null/);
     assert.match(src, /statistical_metrics: null/);
-    assert.match(src, /ai_analysis: \{ schema_version: EVIDENCE_SCHEMA_VERSION, evidence_report: report \}/);
+    assert.match(src, /ai_analysis: \{ schema_version: EVIDENCE_SCHEMA_VERSION, evidence_report: report, extraction \}/);
+    assert.match(src, /extractStoredDocument/);
+    assert.match(src, /\/api\/documents\/extract/);
   });
 
   test('legacy rows are labelled as earlier-version records in the UI, never rendered as findings', () => {

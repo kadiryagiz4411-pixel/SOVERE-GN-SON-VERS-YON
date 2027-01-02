@@ -618,6 +618,20 @@ export function evaluateOpportunityRelevance(
   if (profile.workArrangement !== 'unspecified' && (arrangement === profile.workArrangement || arrangement === 'unspecified')) {
     whyMatched.push(`The work arrangement is compatible with your preference (${profile.workArrangement}).`);
   }
+  if (profile.languages.length) {
+    const mentioned = profile.languages.filter((language) => new RegExp(`\\b${language.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(hay));
+    if (mentioned.length) {
+      whyMatched.push(`The listing mentions a language already saved on your profile: ${mentioned.slice(0, 3).join(', ')}.`);
+    }
+  }
+  if (profile.compensationExpectation) {
+    const disclosed = parseCompensation(`${hay} ${listing.budget || ''}`);
+    if (disclosed.disclosed) {
+      whyMatched.push(`Compensation is disclosed as ${disclosed.display}. Your saved expectation is ${profile.compensationExpectation}. Sovereign does not treat this as a hiring guarantee.`);
+    } else {
+      whyMatched.push('You saved a compensation expectation, and this listing does not disclose pay. Missing pay is not treated as a mismatch.');
+    }
+  }
   if (missingRequirements.length) {
     whyMatched.push(`The listing also asks for ${missingRequirements.slice(0, 3).join(', ')}, which ${missingRequirements.length === 1 ? 'is' : 'are'} not documented in your current profile.`);
   }

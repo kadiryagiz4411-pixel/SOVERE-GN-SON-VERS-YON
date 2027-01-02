@@ -57,6 +57,11 @@ function newWorld(overrides = {}) {
     other: [],
     rpcCalls: [],
     handle: () => ({ data: null, error: null }),
+    documentText: '',
+    documentBytes: null,
+    ocrResponse: null,
+    storageCalls: [],
+    storageError: null,
     openai: () => new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }], data: [{ embedding: [0.1, 0.2] }] }), { status: 200 }),
     ...overrides,
   };
@@ -91,6 +96,16 @@ function installWorld() {
       auth: { getUser: async () => (world.user ? { data: { user: world.user }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } }) },
       from: (table) => makeBuilder(table, world),
       rpc: async (name, args) => { world.rpcCalls.push({ name, args }); return world.rpcResult ?? { data: [], error: null }; },
+      storage: {
+        from: (bucket) => ({
+          download: async (path) => {
+            world.storageCalls.push({ bucket, path });
+            if (world.storageError) return { data: null, error: world.storageError };
+            if (world.documentBytes) return { data: new Blob([world.documentBytes], { type: 'application/pdf' }), error: null };
+            return { data: new Blob([world.documentText || ''], { type: 'text/plain' }), error: null };
+          },
+        }),
+      },
     };
   };
 }
@@ -103,6 +118,11 @@ function installFetch() {
     if (url.startsWith('https://api.openai.com/')) {
       world.openaiCalls.push({ url, seq: world.ops.length, init });
       return world.openai(url, init);
+    }
+    if (url.startsWith('https://sovereignapp.pro/api/documents/extract')) {
+      world.other.push(url);
+      if (typeof world.ocrResponse === 'function') return world.ocrResponse(url, init);
+      return new Response(JSON.stringify({ error: 'document_unreadable' }), { status: 409 });
     }
     world.other.push(url);
     throw new Error(`unexpected network call: ${url}`);
@@ -243,11 +263,24 @@ describe('b2b-evaluate-cv', () => {
   const BODY = { evaluation_id: 'eval-1', cv_text: CV_TEXT, job_title: 'Engineer', job_description: 'Build APIs.', required_skills: ['go', 'haskell'], org_id: 'org-1' };
   const okOpenAI = () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(EXTRACTION) } }] }), { status: 200 });
   let handler;
-  beforeEach(async () => { handler = await loadHandler('supabase/functions/b2b-evaluate-cv/index.ts'); });
+  beforeEach(async () => {
+    handler = await loadHandler('supabase/functions/b2b-evaluate-cv/index.ts');
+    world.documentText = CV_TEXT;
+  });
 
   const claimHandler = (rows) => (q) => {
     if (q.table === 'candidate_evaluations' && q.op === 'select') return { count: 0, data: null, error: null };
-    if (q.table === 'candidate_evaluations' && q.op === 'update' && q.vals.processing_status === 'processing') return { data: rows, error: null };
+    if (q.table === 'candidate_evaluations' && q.op === 'update' && q.vals.processing_status === 'processing') {
+      return {
+        data: rows.map((row) => ({
+          candidate_name: 'cv.txt',
+          organization_id: 'org-1',
+          cv_storage_path: 'org-1/job/cv.txt',
+          ...row,
+        })),
+        error: null,
+      };
+    }
     return { data: null, error: null };
   };
   const touchedModel = () => world.openaiCalls.length;
@@ -341,7 +374,8 @@ describe('b2b-evaluate-cv', () => {
     assert.equal(done.vals.match_score_percentage, null);
     assert.equal(done.vals.confidence_score, null);
     assert.equal(done.vals.statistical_metrics, null);
-    assert.deepEqual(Object.keys(done.vals.ai_analysis).sort(), ['evidence_report', 'schema_version']);
+    assert.deepEqual(Object.keys(done.vals.ai_analysis).sort(), ['evidence_report', 'extraction', 'schema_version']);
+    assert.equal(done.vals.ai_analysis.extraction.ocrUsed, false);
   }));
 
   test('the model is asked for evidence extraction with a strict schema, deterministically, with no verdict fields', silence(async () => {
@@ -405,14 +439,65 @@ describe('b2b-evaluate-cv', () => {
   test('oversized and malformed inputs are bounded', silence(async () => {
     world.handle = claimHandler([{ id: 'eval-1' }]);
     world.openai = okOpenAI;
-    assert.equal((await handler(post({ ...BODY, cv_text: '' }))).status, 400);
+    assert.equal((await handler(post({ ...BODY, cv_text: '' }))).status, 200);
     assert.equal((await handler(post({ ...BODY, evaluation_id: 42 }))).status, 400);
-    assert.equal(touchedModel(), 0);
+    world.openaiCalls.length = 0;
     const res = await handler(post({ ...BODY, cv_text: 'x'.repeat(500_000), required_skills: Array(500).fill('y'.repeat(500)) }));
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'document_mismatch');
+    assert.equal(touchedModel(), 0);
+    world.documentText = `${CV_TEXT}\n${'PostgreSQL operations. '.repeat(800)}`;
+    world.openai = okOpenAI;
+    const clipped = await handler(post({ ...BODY, cv_text: world.documentText }));
+    assert.equal(clipped.status, 200);
     const sent = JSON.parse(world.openaiCalls[0].init.body);
     assert.ok(sent.messages[1].content.length < 20_000, 'the prompt is capped');
     assert.ok(sent.messages[1].content.length > 12_000, 'the document part is clipped, not dropped');
+  }));
+
+  test('unrelated request text is not analyzed against the uploaded document', silence(async () => {
+    world.handle = claimHandler([{ id: 'eval-1' }]);
+    world.openai = okOpenAI;
+    const res = await handler(post({ ...BODY, cv_text: 'Unrelated candidate text about graphic design and brand illustration work only.' }));
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'document_mismatch');
+    assert.equal(touchedModel(), 0);
+    assert.equal(world.storageCalls[0].path, 'org-1/job/cv.txt');
+  }));
+
+  test('a storage path outside the organization is refused before the model', silence(async () => {
+    world.handle = claimHandler([{ id: 'eval-1', cv_storage_path: 'org-OTHER/job/cv.txt' }]);
+    world.openai = okOpenAI;
+    const res = await handler(post(BODY));
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'document_unavailable');
+    assert.equal(touchedModel(), 0);
+    assert.equal(world.storageCalls.length, 0);
+  }));
+
+  test('a missing uploaded document is refused and request text is not used', silence(async () => {
+    world.handle = claimHandler([{ id: 'eval-1', cv_storage_path: null }]);
+    world.openai = okOpenAI;
+    const res = await handler(post(BODY));
+    assert.equal(res.status, 409);
+    assert.equal(touchedModel(), 0);
+  }));
+
+  test('a scanned stored PDF is read through the OCR extract API, not request text', silence(async () => {
+    const { scannedPdf } = await import('./ocr-fixtures.mjs');
+    world.documentBytes = scannedPdf(['Jordan Hale Senior Product Designer Skills Figma Research']);
+    world.handle = claimHandler([{ id: 'eval-1', cv_storage_path: 'org-1/job/scan.pdf', candidate_name: 'scan.pdf' }]);
+    world.openai = okOpenAI;
+    world.ocrResponse = () => new Response(JSON.stringify({
+      success: true,
+      text: CV_TEXT,
+      extraction: { method: 'pdf_ocr', ocrUsed: true, status: 'complete', warnings: [] },
+    }), { status: 200 });
+    const res = await handler(post({ ...BODY, cv_text: CV_TEXT }));
+    assert.equal(res.status, 200);
+    assert.equal(world.other.some((url) => String(url).includes('/api/documents/extract')), true);
+    const saved = world.ops.find((o) => o.op === 'update' && o.vals?.processing_status === 'completed');
+    assert.equal(saved.vals.ai_analysis.extraction.ocrUsed, true);
   }));
 
   test('source: no service role, no client-supplied key, no string error leak', () => {
@@ -420,6 +505,13 @@ describe('b2b-evaluate-cv', () => {
     assert.doesNotMatch(src, /SERVICE_ROLE/);
     assert.doesNotMatch(src, /customApiKey|resolveEdgeOpenAIKey/);
     assert.doesNotMatch(src, /String\(err\)|err\.message\s*[,}]|\$\{err/);
+    assert.match(src, /extractStoredDocument/);
+    assert.match(src, /\/api\/documents\/extract/);
+    assert.match(src, /ocr_required/);
+    assert.match(src, /organization-cvs/);
+    assert.match(src, /document_mismatch/);
+    assert.match(src, /requestTextMatchesDocument\(requestCvText, cvText\)/);
+    assert.match(src, /buildExtractionUserPrompt\(cvText,/);
   });
 });
 

@@ -15,11 +15,12 @@ import { decideApplyQueueScan } from '@/lib/paidOperations';
 import { opportunityToQueueRow } from '@/lib/opportunityFallback';
 import { fetchLiveOpportunities, isIndiePlatform, normalizeOpportunityUrl, type OpportunityFilter } from '@/lib/opportunities';
 import { skillsForMatching } from '@/lib/matchScore';
-import { COMPENSATION_NOT_DISCLOSED, applyFreeVisibility, evaluateOpportunityRelevance, listingStatusMessage, parseCompensation, profileSearchKeywords, normalizeOpportunityProfile, visibilitySummary } from '@/lib/opportunityIntel';
+import { COMPENSATION_NOT_DISCLOSED, applyFreeVisibility, detectEmploymentType, evaluateOpportunityRelevance, listingStatusMessage, parseCompensation, profileSearchKeywords, normalizeOpportunityProfile, visibilitySummary } from '@/lib/opportunityIntel';
 import { applicationWriteKey, decideApplicationWrite, findExistingApplication, isMissingColumn, isUniqueViolation, withApplicationWriteLock, type ExistingApplicationRef } from '@/lib/applicationIdentity';
 import { trackEvent } from '@/lib/analytics';
 import { evaluateApplicationReadiness, FIT_SCORE_EXPLANATION } from '@/lib/applicationQuality';
 import { computeCareerInsights } from '@/lib/careerIntelligence';
+import { resolveCareerPreferences } from '@/lib/careerProfile';
 import { OpportunitiesScanner, OpportunityJobLink } from '@/components/apply/OpportunitiesScanner';
 import { useApplyQueue } from '@/hooks/useApplyQueue';
 import { compareApplyQueueRows } from '@/lib/applyQueuePage';
@@ -40,6 +41,8 @@ const PLATFORM_COLORS: Record<string, string> = {
   LinkedIn: 'bg-blue-500/15 text-blue-500 border-blue-500/30',
   'We Work Remotely': 'bg-orange-500/15 text-orange-400 border-orange-500/30',
   'Remote.co': 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+  Remotive: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+  'Remote OK': 'bg-teal-500/15 text-teal-400 border-teal-500/30',
   'Indie Hackers': 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30',
 };
 
@@ -66,6 +69,7 @@ async function insertApplicationRow(row: Record<string, unknown>) {
 }
 
 function opportunityProfileFromUser(profile: Record<string, unknown> | null | undefined, profileSkills: string[]) {
+  const prefs = resolveCareerPreferences(profile, String(profile?.user_id || profile?.id || '')).preferences;
   const workMode = String(profile?.work_mode || '').toLowerCase();
   const workArrangement = workMode.includes('remote') ? 'remote'
     : workMode.includes('hybrid') ? 'hybrid'
@@ -83,6 +87,14 @@ function opportunityProfileFromUser(profile: Record<string, unknown> | null | un
     cvText,
     portfolioUrl,
     workArrangement: workArrangement as 'remote' | 'hybrid' | 'onsite' | 'unspecified',
+    secondaryRoles: [...prefs.targetTitles, ...prefs.freelanceSpecialties].slice(0, 8),
+    preferredIndustries: prefs.preferredIndustries,
+    languages: prefs.languages,
+    compensationExpectation: prefs.salaryExpectation,
+    employmentTypes: prefs.employmentTypes
+      .map((item) => detectEmploymentType(item))
+      .filter((item) => item !== 'unspecified'),
+    locations: prefs.locationPreference ? [prefs.locationPreference] : [],
   });
 }
 

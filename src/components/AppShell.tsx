@@ -5,7 +5,7 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { LanguageSelector } from '@/components/LanguageSelector';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  LayoutDashboard, FileText, Briefcase, Settings, LogOut, Target,
+  LayoutDashboard, FileText, Briefcase, Settings, LogOut, Target, TrendingUp,
   Crown, Zap, Menu, X, Shield, ChevronLeft, Building2, Key, Users, Rocket, Loader2,
 } from 'lucide-react';
 import { useAdmin } from '@/hooks/useAdmin';
@@ -187,6 +187,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
     { to: '/dashboard', label: txt.dashboard, icon: LayoutDashboard },
     { to: '/pipeline', label: txt.pipeline, icon: Briefcase },
     { to: '/opportunities', label: 'Opportunities', icon: Target },
+    { to: '/career-change', label: 'Career change', icon: TrendingUp },
     { to: '/apply-queue', label: txt.applyQueue, icon: Target },
     { to: '/proposals', label: txt.history, icon: FileText },
     { to: '/cv-builder', label: txt.cvBuilder, icon: FileText },
