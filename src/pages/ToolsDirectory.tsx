@@ -5,6 +5,27 @@ import { SEOHead } from '@/components/seo/SEOHead';
 
 const TOOLS = [
   {
+    href: '/proposal-checker',
+    title: 'Proposal checker',
+    does: 'Reviews a proposal draft you paste. It flags a weak opening, generic wording, missing points from an optional job brief, unclear value, and unsupported claims. It does not invent qualifications.',
+    needs: 'Your proposal draft. A job description is optional. No account is required. The review runs in the browser.',
+    next: 'Edit the draft yourself, then use the document match checker if you want an overlap estimate.',
+  },
+  {
+    href: '/fiverr-gig-optimizer',
+    title: 'Fiverr gig optimizer',
+    does: 'Reviews a gig title and description you enter for clarity, specificity, readability, and whether your own keywords appear. It does not predict ranking or sales. Sovereign is not affiliated with Fiverr.',
+    needs: 'Your gig title, description, category, and target audience. Keywords are optional. No account is required.',
+    next: 'Read the gig description guide if you want the checklist before you edit.',
+  },
+  {
+    href: '/freelance-jobs',
+    title: 'Freelance workflow',
+    does: 'Explains what to do with a brief you already found. This public page does not list live marketplace jobs.',
+    needs: 'A brief you are allowed to use.',
+    next: 'Open the proposal checker or the application guide.',
+  },
+  {
     href: '/cv-job-match',
     title: 'CV to job match checker',
     does: 'Compares your own CV with a job description and marks each stated requirement Supported, Partially supported, Not found, or Unclear. Excerpts are copied from the CV. The fit score is an advisory estimate, not a hiring probability.',
@@ -74,7 +95,8 @@ export default function ToolsDirectory() {
           ))}
         </div>
         <p className="mt-8 text-sm text-zinc-400">
-          The match checker is also available at <Link className="text-amber-400 underline" to="/proposal-checker">/proposal-checker</Link>, which uses the same tool and the same canonical page.
+          The document match checker stays at <Link className="text-amber-400 underline" to="/fit-score">/fit-score</Link>.
+          Upwork-specific review is on the <Link className="text-amber-400 underline" to="/upwork-proposal-checker">Upwork proposal checker</Link>.
           Enterprise document review is described on the <Link className="text-amber-400 underline" to="/enterprise">Agency page</Link>.
         </p>
       </main>

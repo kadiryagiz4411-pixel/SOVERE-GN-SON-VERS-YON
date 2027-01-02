@@ -197,6 +197,10 @@ const CVBuilder = () => {
           plan_type?: string;
           subscription_expires_at?: string | null;
           full_name?: string | null;
+          profession?: string | null;
+          skills?: string[] | null;
+          experience?: string | null;
+          bio?: string | null;
           credits_balance?: number;
         }>(session.user.id, PROFILE_SELECT_WITH_TIER);
 
@@ -238,6 +242,13 @@ const CVBuilder = () => {
           setActiveTab('form');
         }
         if (profile?.full_name) setFullName(profile.full_name);
+        let existingCv = '';
+        try { existingCv = localStorage.getItem('sovereign_last_cv') || ''; } catch { /* storage unavailable */ }
+        if (!existingCv.trim()) {
+          if (Array.isArray(profile?.skills) && profile.skills.length) setSkills((current) => current || profile.skills!.join(', '));
+          if (profile?.experience) setExperience((current) => current || String(profile.experience));
+          if (profile?.bio) setSummary((current) => current || String(profile.bio));
+        }
       } catch (err) {
         console.error('[Sovereign Load Error]:', 'CVBuilder init failed', err);
       } finally {

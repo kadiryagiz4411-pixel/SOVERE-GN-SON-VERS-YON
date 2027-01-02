@@ -111,13 +111,30 @@ export const PLAN_CREDITS: Record<string, number> = {
   B2B_ENTERPRISE: 10000,
 };
 
-// Cost per action in credits (dollar prices / LS IDs are unchanged)
+/**
+ * Client-side informational costs. Server enforcement lives in
+ * server/_lib/aiPolicy.ts and remains authoritative.
+ * CV/proposal generation: 20. Match, optimize, follow-up, parse, B2B: 0.
+ */
 export const CREDIT_COSTS = {
   proposal: 20,
   cv: 20,
-  smartMatch: 20,
-  optimize: 20,
+  smartMatch: 0,
+  optimize: 0,
+  followup: 0,
+  parseDom: 0,
+  batchEvaluate: 0,
 };
+
+export const ACTION_COST_MATRIX = [
+  { action: 'cv', credits: 20, authority: 'server', display: 'client' },
+  { action: 'proposal', credits: 20, authority: 'server', display: 'client' },
+  { action: 'smart_match', credits: 0, authority: 'server', display: 'client' },
+  { action: 'optimize_proposal', credits: 0, authority: 'server', display: 'client' },
+  { action: 'followup', credits: 0, authority: 'server', display: 'client' },
+  { action: 'parse_dom', credits: 0, authority: 'server', display: 'client' },
+  { action: 'batch_evaluate', credits: 0, authority: 'server', display: 'client' },
+] as const;
 
 export const getAnnualSavings = (plan: 'pro' | 'elite') => {
   const monthly = PLAN_PRICES[plan].monthly;

@@ -29,7 +29,9 @@ describe('source and listing status language', () => {
   });
 
   test('each listing state has a distinct honest message', () => {
-    assert.match(intel.listingStatusMessage('active'), /individually verified/i);
+    assert.doesNotMatch(intel.listingStatusMessage('active'), /individually verified/i);
+    assert.match(intel.listingStatusMessage('verified_open'), /individually verified/i);
+    assert.match(intel.listingStatusMessage('possibly_open'), /not been individually verified/i);
     assert.match(intel.listingStatusMessage('unknown'), /unconfirmed/i);
     assert.match(intel.listingStatusMessage('expired'), /stale or expired/i);
     assert.match(intel.listingStatusMessage('closed'), /closed/i);

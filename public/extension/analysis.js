@@ -20,11 +20,30 @@
     const type = String(scan?.pageType || '');
     const job = scan?.structuredJob || {};
     const cv = scan?.cvSections || {};
-    if (!scan || scan.state === 'insufficient' || scan.state === 'general' || type === 'unsupported') {
+    if (!scan || scan.state === 'insufficient' || type === 'unsupported') {
       return {
         kind: 'none',
         heading: 'No analyzable content found.',
         sections: [{ title: 'What was missing', items: [scan?.stateLabel || 'No analyzable content found.'] }],
+      };
+    }
+    if (type === 'general' || scan.state === 'general') {
+      if (scan.state !== 'extracted') {
+        return {
+          kind: 'none',
+          heading: 'No analyzable content found.',
+          sections: [{ title: 'What was missing', items: [scan?.stateLabel || 'This general page does not have enough readable text to analyze.'] }],
+        };
+      }
+      return {
+        kind: 'general',
+        heading: 'General page analyzed.',
+        sections: [
+          { title: 'Page', items: [scan.title || 'Title was not stated.', scan.url ? `Source: ${scan.url}` : 'Source URL was not captured.'] },
+          { title: 'Content type', items: ['General webpage. This page was not classified as a job, freelance project, CV, or company profile.'] },
+          { title: 'What the page says', items: lines(scan.description || scan.pageText, 6) },
+          { title: 'Limits', items: ['Job, CV, and proposal actions stay off until a specific listing or CV is read.'] },
+        ],
       };
     }
     if (scan.state === 'selection' || type === 'list') {

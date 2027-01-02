@@ -416,9 +416,55 @@ describe('extension user journeys', () => {
     assert.equal(business.heading, 'Business page detected.');
     assert.deepEqual(pageState.actionsForPageType('business'), ['business-overview']);
 
-    const general = analysis.analyzeScan({ state: 'general', pageType: 'general', stateLabel: 'No analyzable content found.' });
-    assert.equal(general.heading, 'No analyzable content found.');
+    const general = analysis.analyzeScan({
+      state: 'extracted',
+      pageType: 'general',
+      title: 'Weeknight pasta notes',
+      url: 'https://example.test/pasta',
+      description: 'This cooking article explains tomatoes, olive oil, and a short simmer. It is not a job listing.',
+    });
+    assert.equal(general.heading, 'General page analyzed.');
+    assert.equal(general.kind, 'general');
     assert.deepEqual(pageState.actionsForPageType('general'), []);
+
+    const insufficientGeneral = analysis.analyzeScan({
+      state: 'insufficient',
+      pageType: 'general',
+      stateLabel: 'This page was read, but there is not enough readable text to analyze.',
+    });
+    assert.equal(insufficientGeneral.heading, 'No analyzable content found.');
+  });
+
+  test('conservative CV splitting keeps one multi-section CV together and separates explicit candidate documents', () => {
+    const single = pageState.splitCvBlocks([
+      'Curriculum Vitae',
+      'Alex Rivera',
+      'Professional summary',
+      'Backend engineer with documented Node.js work.',
+      'Work experience',
+      'Northwind Labs, 2021-2024. Built billing APIs.',
+      'Education',
+      'BSc Computer Science',
+      'Skills',
+      'Node.js, PostgreSQL, TypeScript',
+    ].join('\n'));
+    assert.equal(single.blocks.length, 1);
+    assert.equal(single.uncertain, false);
+
+    const multi = pageState.splitCvBlocks([
+      'Curriculum Vitae - Alex Rivera',
+      'Professional summary. Backend engineer with documented Node.js work at Northwind Labs from 2021 to 2024.',
+      'Work experience. Built billing APIs and wrote integration tests for the payments team.',
+      'Education. BSc Computer Science. Skills: Node.js, PostgreSQL.',
+      'Curriculum Vitae - Sam Chen',
+      'Professional summary. Product designer with documented Figma systems work at Harbor Studio.',
+      'Work experience. Led checkout redesign and documented accessibility fixes for mobile clients.',
+      'Education. BA Design. Skills: Figma, research, prototyping.',
+    ].join('\n'));
+    assert.equal(multi.blocks.length, 2);
+    assert.match(multi.blocks[0].text, /Alex Rivera/);
+    assert.match(multi.blocks[1].text, /Sam Chen/);
+    assert.doesNotMatch(multi.blocks[0].text, /Sam Chen/);
   });
 
   test('generation and export stay guarded against duplicate clicks, missing CVs, and account changes', () => {

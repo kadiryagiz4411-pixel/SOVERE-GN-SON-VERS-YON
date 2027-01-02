@@ -157,10 +157,12 @@ test('duplicate detection keeps the first listing and does not merge different c
 });
 
 test('failed verification is not treated as an expired listing', () => {
-  assert.equal(intel.listingStatusFromVerification({ failed: true, httpStatus: 503 }), 'verification_failed');
-  assert.equal(intel.listingStatusFromVerification({ httpStatus: 404 }), 'removed');
-  assert.equal(intel.listingStatusFromVerification({ httpStatus: 200 }), 'active');
+  assert.equal(intel.listingStatusFromVerification({ failed: true, httpStatus: 503 }), 'source_error');
+  assert.equal(intel.listingStatusFromVerification({ httpStatus: 404 }), 'unknown');
+  assert.equal(intel.listingStatusFromVerification({ httpStatus: 200 }), 'possibly_open');
+  assert.equal(intel.listingStatusFromVerification({ httpStatus: 200, openHint: true }), 'verified_open');
   assert.equal(intel.listingStatusFromFeedFetch(), 'unknown');
+  assert.notEqual(intel.listingStatusFromFeedFetch(), 'verified_open');
 });
 
 test('search outcomes distinguish empty, partial, failed and unavailable sources', () => {

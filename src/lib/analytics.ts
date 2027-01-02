@@ -127,7 +127,12 @@ export type EventName =
   | 'opportunity_expired'
   | 'opportunity_cache_fallback'
   | 'writing_quality_validation_failed'
-  | 'subscription_cancel_feedback';
+  | 'subscription_cancel_feedback'
+  | 'seo_landing_view'
+  | 'free_tool_started'
+  | 'free_tool_completed'
+  | 'signup_cta_clicked'
+  | 'first_product_action';
 
 export type AnalyticsParamValue = string | number | boolean | undefined;
 
@@ -566,6 +571,9 @@ export function recordProductActionAndTrackRepeat(
   const safePrev = Number.isFinite(prev) && prev >= 0 ? Math.floor(prev) : 0;
   const next = safePrev + 1;
   writeLocalStorage(storageKey, String(next));
+  if (next === 1) {
+    trackEvent('first_product_action', { action_kind: kind, action_type: actionType });
+  }
   if (next >= 2) {
     trackEvent(kind === 'cv' ? 'repeat_cv_action' : 'repeat_proposal_action', {
       action_type: actionType,
@@ -605,6 +613,15 @@ const LANDING_ROUTE_PREFIXES = [
   '/cv-job-match',
   '/proposal-checker',
   '/tools',
+  '/freelance-jobs',
+  '/upwork-proposal-guide',
+  '/upwork-proposal-checker',
+  '/fiverr-gig-optimizer',
+  '/fiverr-gig-description-guide',
+  '/freelance-application-tracker',
+  '/freelance-job-application-guide',
+  '/demo',
+  '/cv-builder',
   '/proposals-for',
   '/get-hired-at',
   '/how-to-get-job-at',
@@ -662,6 +679,9 @@ export function trackPageEntryEvents(opts: {
 
   const cleanPath = sanitizeAnalyticsPath(opts.pathname);
   if (isLandingAnalyticsPath(cleanPath)) {
+    trackEventOncePerSession('seo_landing_view', cleanPath, {
+      landing_path: cleanPath,
+    });
     trackEventOncePerSession('landing_page_view', cleanPath, {
       landing_path: cleanPath,
       utm_source: attribution.source,

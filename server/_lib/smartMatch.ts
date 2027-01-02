@@ -56,11 +56,18 @@ function fallbackSmartMatch(
     depth?: 'basic' | 'deep';
     clientHistory?: string;
     jobTitle?: string;
+    cvText?: string;
   },
 ) {
   const required = extractRequiredSkills(job, extras?.listedSkills || skills).slice(0, 8);
+  const cvSkills = String(extras?.cvText || '')
+    .split(/[^A-Za-z0-9+#.]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length >= 3 && item.length <= 32)
+    .slice(0, 24);
+  const mergedSkills = [...new Set([...skills, ...cvSkills.filter((skill) => job.toLowerCase().includes(skill.toLowerCase()))])];
   const scored = scoreOpportunity(
-    { skills, experience: extras?.experience, hourlyRate: extras?.hourlyRate },
+    { skills: mergedSkills, experience: extras?.experience || extras?.cvText, hourlyRate: extras?.hourlyRate },
     extras?.jobTitle || titleFrom(job),
     job,
     extras?.budget || '',
@@ -176,6 +183,7 @@ export async function handleSmartMatchPost(body: Record<string, unknown>): Promi
     depth: body.matchDepth === 'deep' || body.deepMatch ? 'deep' as const : 'basic' as const,
     clientHistory: textOf(body.clientHistory, 500),
     jobTitle: textOf(body.jobTitle ?? body.pageTitle, 180),
+    cvText: textOf(body.cvText ?? body.cv, 4000),
   };
   const fallback = fallbackSmartMatch(jobDescription, skills, extras);
 

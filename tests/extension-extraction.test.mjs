@@ -352,6 +352,59 @@ describe('extension active page extraction', () => {
     assert.match(page.workload || page.structuredJob.workload || '', /part-time|less than/i);
   });
 
+  test('clicking later Upwork listings replaces the previous listing and can return to the first', async () => {
+    await open('/tests/fixtures/extension/upwork-feed-switch.html');
+    const first = await extract();
+    assert.equal(first.jobTitle, 'Listing A Word Game Russian');
+    assert.equal(first.selectedListing?.id, 'job-a');
+    assert.equal(first.listingComplete, false);
+    assert.doesNotMatch(first.jobDescription, /UGC creator|Shopify/);
+
+    await evaluate(chrome.ws, `document.querySelector('[data-job-id="job-b"]').click()`);
+    const second = await extract();
+    assert.equal(second.jobTitle, 'Listing B UGC creator Turkish');
+    assert.equal(second.selectedListing?.id, 'job-b');
+    assert.match(second.jobDescription, /Turkish-speaking UGC creator/);
+    assert.match(second.budget, /120/);
+    assert.match(second.structuredJob.location, /Greece/);
+    assert.doesNotMatch(second.jobDescription, /Word Game|Shopify|Russian-speaking/);
+    assert.doesNotMatch(second.structuredJob.location || '', /Turkey|Canada/);
+    assert.notEqual(second.hash, first.hash);
+
+    await evaluate(chrome.ws, `window.selectListing('job-c', true)`);
+    const third = await extract();
+    assert.equal(third.jobTitle, 'Listing C Shopify theme fixes');
+    assert.equal(third.selectedListing?.id, 'job-c');
+    assert.match(third.jobDescription, /Shopify developer/);
+    assert.match(third.budget, /25/);
+    assert.match(third.structuredJob.location, /Canada/);
+    assert.doesNotMatch(third.jobDescription, /UGC creator|Word Game|Greece|\$120/);
+    assert.notEqual(third.hash, second.hash);
+
+    await evaluate(chrome.ws, `window.selectListing('job-a', true)`);
+    const restored = await extract();
+    assert.equal(restored.jobTitle, 'Listing A Word Game Russian');
+    assert.equal(restored.selectedListing?.id, 'job-a');
+    assert.match(restored.jobDescription, /ideal candidate/);
+    assert.match(restored.structuredJob.location, /Turkey/);
+    assert.doesNotMatch(restored.jobDescription, /UGC creator|Shopify/);
+    assert.equal(restored.listingComplete, true);
+    assert.equal(restored.listingSource, 'detail');
+  });
+
+  test('rapid consecutive listing switches keep only the last selected listing', async () => {
+    await open('/tests/fixtures/extension/upwork-feed-switch.html');
+    await evaluate(chrome.ws, `window.selectListing('job-a', true)`);
+    await evaluate(chrome.ws, `window.selectListing('job-b', true)`);
+    await evaluate(chrome.ws, `window.selectListing('job-c', true)`);
+    const page = await extract();
+    assert.equal(page.jobTitle, 'Listing C Shopify theme fixes');
+    assert.equal(page.selectedListing?.id, 'job-c');
+    assert.match(page.jobDescription, /Shopify developer/);
+    assert.doesNotMatch(page.jobDescription, /UGC creator|Word Game|Russian-speaking/);
+    assert.equal(page.listingSource, 'detail');
+  });
+
   test('an opened Upwork detail panel takes precedence over truncated feed previews', async () => {
     await open('/tests/fixtures/extension/upwork-feed-with-detail.html');
     const page = await extract();

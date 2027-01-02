@@ -13,9 +13,10 @@ type TesterVariant = 'page' | 'landing' | 'dashboard';
 interface FitScorePanicTesterProps {
   variant?: TesterVariant;
   signedIn?: boolean;
+  heading?: string;
 }
 
-export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitScorePanicTesterProps) {
+export function FitScorePanicTester({ variant = 'page', signedIn = false, heading = 'Document match checker' }: FitScorePanicTesterProps) {
   const [job, setJob] = useState('');
   const [proposal, setProposal] = useState('');
   const [result, setResult] = useState<FitScoreResult | null>(null);
@@ -50,10 +51,10 @@ export function FitScorePanicTester({ variant = 'page', signedIn = false }: FitS
       <div className="mb-5">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-400">Free document check</p>
         {variant === 'page' ? (
-          <h1 className="mt-2 text-3xl font-black text-white md:text-4xl">Upwork Proposal & Resume Match Checker</h1>
+          <h1 className="mt-2 text-3xl font-black text-white md:text-4xl">{heading}</h1>
         ) : (
           <h2 className={`mt-2 font-black text-white ${compact ? 'text-xl' : 'text-3xl md:text-4xl'}`}>
-            Upwork Proposal & Resume Match Checker
+            {heading}
           </h2>
         )}
         <p className="mt-2 max-w-2xl text-sm text-zinc-400 md:text-base">

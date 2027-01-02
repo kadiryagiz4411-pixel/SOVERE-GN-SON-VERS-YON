@@ -417,7 +417,12 @@ function renderAssistant() {
     })
     .join('');
   if (eligibilityNotes.length) {
-    $('actionButtons').insertAdjacentHTML('beforeend', `<p class="meta">${escapeHtml(eligibilityNotes[0])}</p>`);
+    $('actionButtons').insertAdjacentHTML('beforeend', eligibilityNotes.map((note) => `<p class="meta">${escapeHtml(note)}</p>`).join(''));
+  } else if (scan && ['job', 'freelance', 'upwork'].includes(scan.pageType) && scan.state === 'extracted') {
+    const ready = PAGE.generationEligibility({ scan, cvText: currentCvText(), action: 'create-proposal' });
+    if (ready.ok) {
+      $('actionButtons').insertAdjacentHTML('beforeend', `<p class="meta">${escapeHtml(ready.reason)}</p>`);
+    }
   }
   const doc = state.document;
   $('documentPanel').hidden = !doc || state.documentHidden;
@@ -482,9 +487,21 @@ async function checkContentIdentity() {
     const reply = await withTimeout(chrome.runtime.sendMessage({ type: 'CHECK_PAGE_IDENTITY' }), 8000, 'Could not check the current page.');
     if (!reply?.success || !reply.data) return;
     const next = reply.data;
-    if (next.tabId !== state.scan.tabId || !PAGE.samePage(next.pageUrl, state.scan.url) || (next.hash && next.hash !== state.scan.hash)) {
+    const listingChanged = Boolean(next.listingId && state.scan.listingId && next.listingId !== state.scan.listingId);
+    if (
+      next.tabId !== state.scan.tabId
+      || !PAGE.samePage(next.pageUrl, state.scan.url)
+      || (next.hash && next.hash !== state.scan.hash)
+      || listingChanged
+    ) {
       if (state.opportunity?.scan?.hash === state.scan.hash) state.opportunity = null;
-      clearWork('Page changed. The previous analysis was invalidated. Read the current page again.');
+      state.generationSeq = (state.generationSeq || 0) + 1;
+      state.document = null;
+      if ($('documentText')) $('documentText').value = '';
+      clearWork('The active listing changed. Reading the newly selected listing.');
+      if (await pageAccessGranted(next.pageUrl || currentUrl())) {
+        void readPage({ automatic: true });
+      }
     }
   } catch {
     // A failed identity check does not reuse or display a previous result.
@@ -546,8 +563,9 @@ function buildScan(raw, source) {
   };
 }
 
-async function readPage() {
+async function readPage(options) {
   if (state.analyzing) return;
+  const automatic = options?.automatic === true;
   const seq = (state.readSeq || 0) + 1;
   state.readSeq = seq;
   state.invalidated = false;
@@ -556,7 +574,7 @@ async function readPage() {
   const clickPage = state.page?.tabId && state.page?.url
     ? { tabId: state.page.tabId, url: state.page.url }
     : null;
-  const earlyAccess = clickPage ? requestPageAccess(clickPage.url) : null;
+  const earlyAccess = !automatic && clickPage ? requestPageAccess(clickPage.url) : null;
   setStatus('busy', 'Reading page…');
   state.phase = 'READING';
   state.scan = null;
@@ -574,7 +592,9 @@ async function readPage() {
     let granted = false;
     if (earlyAccess) granted = await earlyAccess;
     else if (await pageAccessGranted(intended.url)) granted = true;
-    else {
+    else if (automatic) {
+      throw new Error('The active listing changed. Press Read current page to extract the newly selected listing.');
+    } else {
       const decisionNeeded = PAGE.decidePageRead({ intended, current: intended, permission: 'needed' });
       throw new Error(decisionNeeded.reason);
     }
@@ -663,6 +683,10 @@ async function generateDocument(action) {
   const scan = state.scan || {};
   const cvText = currentCvText();
   if (action !== 'improve-cv') {
+    if (!scanIsCurrent()) {
+      setStatus('err', 'The active listing changed. Read the current listing again before generating.');
+      return;
+    }
     const eligibility = PAGE.generationEligibility({ scan, cvText, action });
     if (!eligibility.ok) {
       setStatus('err', eligibility.reason);
@@ -1236,9 +1260,7 @@ async function handleAgencyFiles(fileList) {
 }
 
 function splitCvBlocks(text) {
-  const clean = String(text || '').replace(/\r/g, '').trim();
-  if (clean.length < 80) return [];
-  return [clean.slice(0, 12000)];
+  return PAGE.splitCvBlocks(text);
 }
 
 async function readCvs() {
@@ -1251,10 +1273,17 @@ async function readCvs() {
     const reply = await withTimeout(chrome.runtime.sendMessage({ type: 'SCRAPE_ACTIVE_TAB' }), 12000, 'The page took too long to read.');
     if (!reply?.success || !reply.data) throw new Error(reply?.error || 'Could not read this page.');
     const text = String(reply.data.pageText || reply.data.jobDescription || '');
-    const blocks = splitCvBlocks(text);
-    if (!blocks.length) throw new Error('No readable CV text on this page.');
-    state.screenCvs = blocks.map((block, index) => ({ name: `CV ${index + 1}`, text: block }));
-    setStatus('ok', 'CV text read from the current page. Review stays in Sovereign.');
+    const split = splitCvBlocks(text);
+    const blocks = Array.isArray(split?.blocks) ? split.blocks : [];
+    if (!blocks.length) throw new Error(split?.reason || 'No readable CV text on this page.');
+    state.screenCvs = blocks.map((block, index) => ({ name: block.name || `CV ${index + 1}`, text: block.text }));
+    if (split.uncertain) {
+      setStatus('err', split.reason || 'CV boundaries were unclear. Select or upload the intended CV before review.');
+    } else {
+      setStatus('ok', blocks.length > 1
+        ? `${blocks.length} CV candidates were separated. Review stays in Sovereign.`
+        : 'CV text read from the current page. Review stays in Sovereign.');
+    }
   } catch (err) {
     state.screenCvs = [];
     setStatus('err', String(err?.message || err));
@@ -1383,6 +1412,10 @@ async function boot() {
       state.document = null;
       state.analysis = null;
       if ($('documentText')) $('documentText').value = '';
+      void chrome.runtime.sendMessage({
+        type: 'SET_ACTIVE_LISTING',
+        listing: { id: item.id, title: item.title, url: item.url || '' },
+      }).catch(() => {});
       const raw = {
         pageUrl: state.scan.url,
         pageTitle: item.title,

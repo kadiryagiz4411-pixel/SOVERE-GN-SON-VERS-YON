@@ -106,7 +106,7 @@ describe('extension page identity', () => {
     assert.equal(support.pageType, 'cv');
   });
 
-  test('a general webpage with enough text is not treated as a job', () => {
+  test('a general webpage with enough text is analyzable and is not treated as a job', () => {
     const support = pageState.supportFromScan({
       pageUrl: 'https://example.test/pasta',
       pageType: 'general',
@@ -114,8 +114,22 @@ describe('extension page identity', () => {
       pageText: 'This cooking article is long enough to pass a length check. It mentions a job, a company, and experience in ordinary language without a posting.',
       discarded: false,
     }, 'https://example.test/pasta');
-    assert.equal(support.state, 'general');
-    assert.match(support.reason, /No analyzable content found/i);
+    assert.equal(support.state, 'extracted');
+    assert.equal(support.pageType, 'general');
+    assert.equal(support.reason, '');
+  });
+
+  test('a short general webpage stays insufficient and is not treated as a job', () => {
+    const support = pageState.supportFromScan({
+      pageUrl: 'https://example.test/short',
+      pageType: 'general',
+      jobDescription: 'Too short to analyze as a readable page.',
+      pageText: 'Too short to analyze as a readable page.',
+      discarded: false,
+    }, 'https://example.test/short');
+    assert.equal(support.state, 'insufficient');
+    assert.equal(support.pageType, 'general');
+    assert.match(support.reason, /not enough readable text/i);
   });
 
   test('a stale asynchronous result is rejected when the sequence or hash changed', () => {
@@ -154,6 +168,20 @@ describe('extension page identity', () => {
     });
     assert.equal(ready.ok, true);
 
+    const cvReady = pageState.generationEligibility({
+      action: 'create-cv',
+      cvText: 'Experienced software QA tester with documented Russian-language client work.',
+      scan: {
+        pageType: 'upwork',
+        state: 'extracted',
+        title: 'Word Game Play Testing in Russian',
+        description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience.',
+        listingSource: 'detail',
+        listingComplete: true,
+      },
+    });
+    assert.equal(cvReady.ok, true);
+
     const noCv = pageState.generationEligibility({
       action: 'create-cv',
       cvText: '',
@@ -168,6 +196,28 @@ describe('extension page identity', () => {
     });
     assert.equal(noCv.ok, false);
     assert.match(noCv.reason, /CV/i);
+
+    const truncated = pageState.generationEligibility({
+      action: 'create-proposal',
+      cvText: 'Experienced software QA tester with documented Russian-language client work.',
+      scan: {
+        pageType: 'upwork',
+        state: 'extracted',
+        title: 'Word Game Play Testing in Russian',
+        description: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience...',
+        listingSource: 'detail',
+        listingComplete: true,
+        listingId: 'job-a',
+      },
+    });
+    assert.equal(truncated.ok, false);
+    assert.match(truncated.reason, /truncated preview/i);
+  });
+
+  test('a stale listing hash cannot be treated as the current listing result', () => {
+    assert.equal(pageState.acceptAsyncResult(4, 5, 'listing-a', 'listing-a'), false);
+    assert.equal(pageState.acceptAsyncResult(5, 5, 'listing-a', 'listing-b'), false);
+    assert.equal(pageState.resultBelongsToPage({ url: jobA.pageUrl, hash: 'listing-a' }, jobA.pageUrl, 'listing-b'), false);
   });
 
   test('feed-preview scans are marked incomplete while complete isolated listings stay extracted', () => {
@@ -269,6 +319,9 @@ describe('extension scan and analysis wiring', () => {
     assert.match(sidepanel, /type: 'SAVE_OPPORTUNITY'/);
     assert.match(sidepanel, /type: 'ADD_APPLY_QUEUE'/);
     assert.match(sidepanel, /type: 'CHECK_PAGE_IDENTITY'/);
+    assert.match(sidepanel, /SET_ACTIVE_LISTING/);
+    assert.match(sidepanel, /listing changed|newly selected listing|active listing changed/i);
+    assert.match(read('public/extension/background.js'), /SET_ACTIVE_LISTING/);
     assert.match(sidepanel, /Match Against Opportunity|matchOpportunity/);
     assert.match(background, /intent: 'save'/);
     assert.match(background, /intent: 'queue'/);

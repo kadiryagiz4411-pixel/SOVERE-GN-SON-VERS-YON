@@ -205,11 +205,12 @@ describe('1. Consent Mode v2, Privacy & URL Sanitization', () => {
     const afterNav = customEvents();
     assert.deepEqual(
       afterNav.map((c) => c[1]),
-      ['traffic_source', 'pricing_viewed', 'returning_user', 'landing_page_view'],
+      ['traffic_source', 'pricing_viewed', 'returning_user', 'seo_landing_view', 'landing_page_view'],
     );
-    assert.equal(afterNav[3][2].utm_source, 'google');
-    assert.equal(afterNav[3][2].utm_content, 'hero_v1');
-    assert.equal('source' in afterNav[3][2], false);
+    assert.equal(afterNav[3][2].landing_path, '/');
+    assert.equal(afterNav[4][2].utm_source, 'google');
+    assert.equal(afterNav[4][2].utm_content, 'hero_v1');
+    assert.equal('source' in afterNav[4][2], false);
   });
 
   test('sanitizes sensitive URLs, strips checkout/token query params, preserves UTMs, and blocks /pay', () => {

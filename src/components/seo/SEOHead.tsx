@@ -44,6 +44,10 @@ export const SEOHead = ({ title, description, canonical, schema, keywords, noind
         document.head.appendChild(link);
       }
       link.setAttribute('href', canonical);
+    } else if (noindex) {
+      const link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (link) link.remove();
+      document.querySelector('meta[property="og:url"]')?.remove();
     }
 
     // Schema

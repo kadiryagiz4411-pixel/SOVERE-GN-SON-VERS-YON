@@ -77,7 +77,7 @@ function opportunityProfileFromUser(profile: Record<string, unknown> | null | un
   const portfolioUrl = String(projects.find((project) => project?.url)?.url || '');
   return normalizeOpportunityProfile({
     skills: profileSkills,
-    profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+    profession: String(profile?.profession || profile?.profession_cluster || profile?.onboarding_role || ''),
     onboardingRole: String(profile?.onboarding_role || ''),
     experience: String(profile?.experience || ''),
     cvText,
@@ -175,7 +175,7 @@ const ApplyQueue = () => {
         profile: {
           skills: profileSkills,
           experience: String(profile?.experience || ''),
-          profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+          profession: String(profile?.profession || profile?.profession_cluster || profile?.onboarding_role || ''),
           hourlyRate: typeof profile?.hourly_rate === 'number' ? profile.hourly_rate : null,
         },
       });
@@ -192,7 +192,7 @@ const ApplyQueue = () => {
       const matchProfile = {
         skills: profileSkills,
         experience: String(profile?.experience || ''),
-        profession: String(profile?.profession_cluster || profile?.onboarding_role || ''),
+        profession: String(profile?.profession || profile?.profession_cluster || profile?.onboarding_role || ''),
         hourlyRate: typeof profile?.hourly_rate === 'number' ? profile.hourly_rate : null,
       };
 

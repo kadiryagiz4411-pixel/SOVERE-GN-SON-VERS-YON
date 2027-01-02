@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { PRICING_TIERS, CREDIT_RULES_NOTE, CREDIT_TERMS_NOTE, TAX_NOTE, formatMoney, pricingDisplayName } from '@/config/pricing';
 import { MERCHANT_OF_RECORD_STATEMENT, SELLER_PROFILE, SUPPORT_RESPONSIBILITY_STATEMENT } from '@/config/legal';
 import { Header, Footer } from './StaticChrome';
+import { type AcquisitionPageContent } from '@/lib/acquisitionContent';
 
 export const PRODUCT_DESCRIPTION =
   'Sovereign is software: an AI-powered web application that helps individuals prepare job applications and helps organizations analyze documents using structured evidence reports. It helps job seekers and freelancers analyze job postings, improve their own CV or resume, check ATS compatibility, estimate how well a CV fits a job text, build a CV and export it as PDF or DOCX, and draft proposals and cover letters. Teams and agencies on the Enterprise / Agency plan can upload CVs they are authorized to process and get a neutral document report per file: what the document states and where it mentions each job requirement, with source excerpts. Sovereign is not a recruitment agency and does not score, rank, categorize or recommend people or make hiring decisions. Match estimates for your own CV are advisory only and no outcome (interview, offer, ATS result) is guaranteed.';
@@ -111,6 +112,51 @@ export function StaticCvJobMatch() {
         <Link to="/privacy">Privacy Policy</Link>
         {' · '}
         <Link to="/cv-builder">CV builder</Link>
+      </p>
+    </Shell>
+  );
+}
+
+export function StaticAcquisitionPage({ page }: { page: AcquisitionPageContent }) {
+  return (
+    <Shell title={page.h1}>
+      {page.disclaimer ? <p>{page.disclaimer}</p> : null}
+      {page.intro.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+      {page.tool ? <p>The interactive checker needs JavaScript. It reviews only the text you paste, stays in the browser, and does not use credits.</p> : null}
+      {page.sections.map((section) => (
+        <section key={section.heading}>
+          <h2>{section.heading}</h2>
+          {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        </section>
+      ))}
+      <section>
+        <h2>{page.exampleTitle}</h2>
+        {page.example.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+      </section>
+      <section>
+        <h2>Limitations</h2>
+        <ul>
+          {page.limitations.map((item) => <li key={item}>{item}</li>)}
+        </ul>
+      </section>
+      <section>
+        <h2>Questions</h2>
+        {page.faqs.map((faq) => (
+          <p key={faq.question}><strong>{faq.question}</strong> {faq.answer}</p>
+        ))}
+      </section>
+      <p>
+        {page.links.map((link, index) => (
+          <span key={link.to}>
+            {index > 0 ? ' · ' : ''}
+            <Link to={link.to}>{link.label}</Link>
+          </span>
+        ))}
+      </p>
+      <p>
+        <Link to="/privacy">Privacy Policy</Link>
+        {' · '}
+        <Link to="/tools">Free tools</Link>
       </p>
     </Shell>
   );

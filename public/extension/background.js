@@ -26,7 +26,7 @@ const ALLOWED_MESSAGES = new Set([
   'LIST_SAVED_OPPORTUNITIES', 'LOGOUT', 'INJECT_PROPOSAL',
   'PARSE_DOM', 'GENERATE_CV', 'GENERATE_PROPOSAL', 'AUTHORIZE_DOWNLOAD', 'SMART_MATCH', 'FETCH_ME', 'SYNC_SESSION', 'PING_API',
   'JOB_TARGET_CHANGED', 'VIEWPORT_FOCUS', 'VIEWPORT_SCANNING', 'FORCE_VIEWPORT_SCAN',
-  'SCAN_ACTIVE_SCREEN', 'GET_VIEWPORT_TARGET', 'PAGE_IDENTITY_CHANGED',
+  'SCAN_ACTIVE_SCREEN', 'GET_VIEWPORT_TARGET', 'PAGE_IDENTITY_CHANGED', 'SET_ACTIVE_LISTING',
 ]);
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -34,6 +34,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (!request || typeof request.type !== 'string' || !ALLOWED_MESSAGES.has(request.type)) return false;
   if (request.type === 'GET_ACTIVE_PAGE') {
     readActivePage()
+      .then((data) => sendResponse({ success: true, data }))
+      .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
+    return true;
+  }
+
+  if (request.type === 'SET_ACTIVE_LISTING') {
+    setActiveListing(request.listing || {})
       .then((data) => sendResponse({ success: true, data }))
       .catch((err) => sendResponse({ success: false, error: err.message || String(err) }));
     return true;
@@ -765,8 +772,33 @@ async function checkPageIdentity() {
     tabId: startedTabId,
     pageUrl,
     hash: String(data.hash || ''),
+    listingId: String(data.listingId || ''),
+    listingTitle: String(data.listingTitle || ''),
     restricted: false,
   };
+}
+
+async function setActiveListing(listing) {
+  const tab = await activeBrowserTab();
+  if (!tab?.id) throw new Error('No active browser tab found.');
+  if (!tab.url || isRestrictedUrl(tab.url)) throw new Error(RESTRICTED_SCAN_MESSAGE);
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id, frameIds: [0] },
+    files: ['extract.js'],
+  });
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id, frameIds: [0] },
+    func: (next) => {
+      window.__sovereignActiveListing = {
+        id: String(next?.id || ''),
+        title: String(next?.title || ''),
+        url: String(next?.url || ''),
+        at: Date.now(),
+      };
+    },
+    args: [listing || {}],
+  });
+  return { tabId: tab.id };
 }
 
 async function scrapeActiveTab() {

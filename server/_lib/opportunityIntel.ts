@@ -20,14 +20,28 @@ export const STALE_RESULTS_MESSAGE = 'These listings are stale. Their last sourc
 
 export type WorkArrangement = 'remote' | 'hybrid' | 'onsite' | 'unspecified';
 export type EmploymentKind = 'freelance' | 'contract' | 'full_time' | 'part_time' | 'internship' | 'unspecified';
-export type ListingStatus = 'active' | 'expired' | 'closed' | 'removed' | 'unknown' | 'verification_failed';
+export type ListingStatus =
+  | 'verified_open'
+  | 'possibly_open'
+  | 'active'
+  | 'expired'
+  | 'stale'
+  | 'closed'
+  | 'removed'
+  | 'unknown'
+  | 'source_error'
+  | 'verification_failed';
 
 export const LISTING_STATUS_MESSAGES: Record<ListingStatus, string> = {
-  active: 'Listing individually verified as open.',
+  verified_open: 'Listing individually verified as open.',
+  possibly_open: 'Listing may still be open, but it has not been individually verified.',
+  active: 'Legacy listing status. This is not proof that the job is still open.',
   unknown: 'Listing status unconfirmed. A source feed fetch is not proof that this job is still open.',
   expired: 'Listing is stale or expired.',
+  stale: 'Listing is stale. Its current status is unconfirmed.',
   closed: 'Listing is closed.',
   removed: 'Listing is no longer available.',
+  source_error: 'The source could not be checked. This is not proof that the job expired.',
   verification_failed: 'Listing verification failed. This is not proof that the job expired.',
 };
 export type SearchOutcome = 'OK' | 'NO_RESULTS' | 'SOURCE_UNAVAILABLE' | 'SEARCH_FAILED' | 'PARTIAL_RESULTS' | 'STALE_RESULTS';
@@ -694,16 +708,27 @@ export function listingStatusFromVerification(input: {
   httpStatus?: number | null;
   failed?: boolean;
   closedHint?: boolean;
+  openHint?: boolean;
 }): ListingStatus {
-  if (input.failed) return 'verification_failed';
-  if (input.httpStatus === 404 || input.httpStatus === 410) return 'removed';
+  if (input.failed) return 'source_error';
+  if (input.httpStatus === 404 || input.httpStatus === 410) return 'unknown';
   if (input.closedHint) return 'closed';
-  if (input.httpStatus && input.httpStatus >= 200 && input.httpStatus < 300) return 'active';
+  if (input.openHint && input.httpStatus && input.httpStatus >= 200 && input.httpStatus < 300) return 'verified_open';
+  if (input.httpStatus && input.httpStatus >= 200 && input.httpStatus < 300) return 'possibly_open';
   return 'unknown';
 }
 
 /** A successful feed or search fetch does not verify that each listing is still active. */
 export function listingStatusFromFeedFetch(): ListingStatus {
+  return 'unknown';
+}
+
+export function displayListingStatus(status: ListingStatus | string | null | undefined): ListingStatus {
+  const key = String(status || 'unknown');
+  if (key === 'active') return 'possibly_open';
+  if (key === 'verification_failed') return 'source_error';
+  if (key === 'expired') return 'stale';
+  if ((LISTING_STATUS_MESSAGES as Record<string, string>)[key]) return key as ListingStatus;
   return 'unknown';
 }
 

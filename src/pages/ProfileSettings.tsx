@@ -12,6 +12,12 @@ import { UserStatsCard } from '@/components/profile/UserStatsCard';
 import { PortfolioManager, type PortfolioProject } from '@/components/dashboard/PortfolioManager';
 import { VOICE_MODE_LABELS, defaultVoiceProfile, deriveVoiceDimensions, type VoiceMode, type VoiceProfile } from '@/lib/writingIntelligence';
 import { hydrateVoiceProfile, saveAccountVoiceProfile, writeDeviceVoiceProfile } from '@/lib/writingProfileStore';
+import {
+  buildCareerProfile,
+  readLocalCareerPreferences,
+  writeLocalCareerPreferences,
+  type LocalCareerPreferences,
+} from '@/lib/careerProfile';
 import { MobileBottomNav, SwipeablePageWrapper } from '@/components/MobileBottomNav';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { resolveDisplayTier } from '@/lib/displayTier';
@@ -185,11 +191,15 @@ const ProfileSettings = () => {
 
   const [formData, setFormData] = useState({
     full_name: '',
+    profession: '',
     skills: '',
     experience: '',
     hourly_rate: '',
     bio: '',
+    work_mode: '',
+    primary_goal: '',
   });
+  const [localPrefs, setLocalPrefs] = useState<LocalCareerPreferences>(() => readLocalCareerPreferences(null));
 
   const [portfolioProjects, setPortfolioProjects] = useState<PortfolioProject[]>([]);
 
@@ -261,11 +271,15 @@ const ProfileSettings = () => {
     if (profile) {
       setFormData({
         full_name: profile.full_name || '',
+        profession: String((profile as { profession?: string | null }).profession || ''),
         skills: Array.isArray(profile.skills) ? profile.skills.join(', ') : '',
         experience: profile.experience || '',
         hourly_rate: profile.hourly_rate?.toString() || '',
         bio: profile.bio || '',
+        work_mode: String((profile as { work_mode?: string | null }).work_mode || ''),
+        primary_goal: String((profile as { primary_goal?: string | null }).primary_goal || ''),
       });
+      setLocalPrefs(readLocalCareerPreferences(user?.id));
       setOnboardingData({
         onboarding_role: (profile as any).onboarding_role || '',
         onboarding_experience: (profile as any).onboarding_experience || '',
@@ -297,10 +311,13 @@ const ProfileSettings = () => {
 
     const { error } = await updateProfile({
       full_name: formData.full_name || null,
+      profession: formData.profession || null,
       skills: skillsArray.length > 0 ? skillsArray : null,
       experience: formData.experience || null,
       hourly_rate: formData.hourly_rate ? parseFloat(formData.hourly_rate) : null,
       bio: formData.bio || null,
+      work_mode: formData.work_mode || null,
+      primary_goal: formData.primary_goal || null,
       portfolio_projects: portfolioProjects,
       onboarding_role: onboardingData.onboarding_role || null,
       onboarding_experience: onboardingData.onboarding_experience || null,
@@ -313,8 +330,11 @@ const ProfileSettings = () => {
 
     setSaving(false);
 
+    const localSaved = writeLocalCareerPreferences(user?.id, localPrefs);
     if (error) {
       toast.error(labels.saveFailed);
+    } else if (!localSaved) {
+      toast.error('Profile fields were saved, but device-only preferences could not be stored in this browser.');
     } else {
       toast.success(labels.saved);
     }
@@ -430,6 +450,31 @@ const ProfileSettings = () => {
               />
             </div>
 
+            <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-2">
+              <p className="text-sm font-medium text-foreground">Career Profile</p>
+              <p className="text-xs text-muted-foreground">
+                {buildCareerProfile({
+                  ...formData,
+                  skills: formData.skills.split(',').map((item) => item.trim()).filter(Boolean),
+                  hourly_rate: formData.hourly_rate ? Number(formData.hourly_rate) : null,
+                  portfolio_projects: portfolioProjects,
+                }, localPrefs).completeness.label}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Incomplete profiles remain usable. Saved CV files in this browser are not replaced by profile edits.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="profession">Professional headline</Label>
+              <Input
+                id="profession"
+                placeholder="Product designer, freelance writer, career changer"
+                value={formData.profession}
+                onChange={(e) => setFormData({ ...formData, profession: e.target.value })}
+              />
+            </div>
+
             {/* Skills */}
             <div className="space-y-2">
               <Label htmlFor="skills" className="flex items-center gap-2">
@@ -484,6 +529,124 @@ const ProfileSettings = () => {
                 value={formData.bio}
                 onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
                 className="min-h-[80px]"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="work_mode">Work mode</Label>
+              <Input
+                id="work_mode"
+                placeholder="remote, hybrid, or onsite"
+                value={formData.work_mode}
+                onChange={(e) => setFormData({ ...formData, work_mode: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="primary_goal">Career goal</Label>
+              <Input
+                id="primary_goal"
+                placeholder="Find freelance projects, change careers, or target a role"
+                value={formData.primary_goal}
+                onChange={(e) => setFormData({ ...formData, primary_goal: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="target_titles">Target titles (saved on this device)</Label>
+              <Input
+                id="target_titles"
+                placeholder="Product designer, frontend engineer"
+                value={localPrefs.targetTitles.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  targetTitles: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Target titles, industries, and skills to develop stay on this device until a later database field exists. They are not written as if they were server profile columns.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="skills_to_develop">Skills to develop (saved on this device)</Label>
+              <Input
+                id="skills_to_develop"
+                placeholder="Figma, stakeholder interviews"
+                value={localPrefs.skillsToDevelop.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  skillsToDevelop: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="preferred_industries">Preferred industries (saved on this device)</Label>
+              <Input
+                id="preferred_industries"
+                placeholder="Healthcare, fintech"
+                value={localPrefs.preferredIndustries.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  preferredIndustries: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employment_types">Employment types (saved on this device)</Label>
+              <Input
+                id="employment_types"
+                placeholder="full-time, contract, freelance"
+                value={localPrefs.employmentTypes.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  employmentTypes: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="location_preference">Location preference (saved on this device)</Label>
+              <Input
+                id="location_preference"
+                placeholder="Remote, Berlin, or a country you can work from"
+                value={localPrefs.locationPreference}
+                onChange={(e) => setLocalPrefs({ ...localPrefs, locationPreference: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="salary_expectation">Salary or rate expectation (saved on this device)</Label>
+              <Input
+                id="salary_expectation"
+                placeholder="Only if you want matching to consider it"
+                value={localPrefs.salaryExpectation}
+                onChange={(e) => setLocalPrefs({ ...localPrefs, salaryExpectation: e.target.value })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="freelance_specialties">Freelance specialties (saved on this device)</Label>
+              <Input
+                id="freelance_specialties"
+                placeholder="Landing pages, brand systems"
+                value={localPrefs.freelanceSpecialties.join(', ')}
+                onChange={(e) => setLocalPrefs({
+                  ...localPrefs,
+                  freelanceSpecialties: e.target.value.split(',').map((item) => item.trim()).filter(Boolean),
+                })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="career_direction">Career-change direction (saved on this device)</Label>
+              <Input
+                id="career_direction"
+                placeholder="From teaching toward instructional design"
+                value={localPrefs.careerDirection}
+                onChange={(e) => setLocalPrefs({ ...localPrefs, careerDirection: e.target.value })}
               />
             </div>
 

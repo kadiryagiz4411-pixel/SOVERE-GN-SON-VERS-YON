@@ -155,9 +155,60 @@
       '#job-details',
       '[data-test="jobDescriptionText"]',
       '#jobDescriptionText',
-      '[aria-selected="true"] article',
-      '[data-selected="true"]',
+      '[role="dialog"] [data-test="job-title"]',
+      '[role="dialog"]',
+      '[data-test="slider"]',
+      '.air3-slider-job-details',
     ];
+  }
+
+  function isListingCard(el) {
+    return Boolean(el?.matches?.('[data-test="job-tile"], [data-test="JobTile"], article[data-ev-sublocation="job_tile"], article.job-tile, [data-job-id], .job-card'));
+  }
+
+  function isTruncatedPreview(text) {
+    const body = String(text || '').trim();
+    return /(?:^|\n)\s*(?:more|see more|read more)\s*$/i.test(body)
+      || /(?:\.\.\.|…)\s*$/.test(body);
+  }
+
+  function jobIdFromUrl(url) {
+    const href = String(url || '');
+    const tilde = href.match(/~([0-9a-z]{6,})/i);
+    if (tilde) return tilde[1].toLowerCase();
+    const path = href.match(/\/jobs\/([^/?#]+)/i);
+    return path ? decodeURIComponent(path[1]).replace(/^~/, '').toLowerCase() : '';
+  }
+
+  function listingKey(listing) {
+    return clean(listing?.id || listing?.url || listing?.title || '', 120).toLowerCase();
+  }
+
+  function installListingTracker(doc) {
+    const view = doc?.defaultView;
+    if (!view || view.__sovereignListingTrackerInstalled) return;
+    view.__sovereignListingTrackerInstalled = true;
+    view.__sovereignActiveListing = view.__sovereignActiveListing || null;
+    doc.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!target?.closest) return;
+      const card = target.closest('[data-test="job-tile"], [data-test="JobTile"], article[data-ev-sublocation="job_tile"], article.job-tile, [data-job-id], .job-card');
+      if (!card || card.closest?.('aside, [role="complementary"], nav, footer')) return;
+      const titleNode = card.querySelector('[data-test="job-title"], .role-name, h1, h2, h3, a[href*="/jobs/"]');
+      const title = clean(titleNode?.innerText || '', 160);
+      const link = card.querySelector('a[href*="/jobs/"], a[href*="/job/"], a[href]');
+      view.__sovereignActiveListing = {
+        id: clean(card.getAttribute('data-job-id') || card.getAttribute('data-ev-job-uid') || title, 80),
+        title,
+        url: link ? String(link.href || '') : '',
+        at: Date.now(),
+      };
+    }, true);
+  }
+
+  function trackedListing(doc) {
+    installListingTracker(doc);
+    return doc?.defaultView?.__sovereignActiveListing || null;
   }
 
   function pickRoot(doc) {
@@ -293,11 +344,13 @@
     return 'article[data-job-id], [data-job-id], .job-card, [data-test="job-tile"], article';
   }
 
-  function listingCompleteness(text) {
-    const body = String(text || '');
-    const hasBody = body.replace(/\s+/g, ' ').trim().length >= 160;
-    const hasSections = /responsib|requirement|qualification|scope of work|deliverable|ideal candidate|the task involves/i.test(body);
-    return hasBody && hasSections;
+  function listingCompleteness(text, options) {
+    const raw = String(text || '');
+    const body = raw.replace(/\s+/g, ' ').trim();
+    if (body.length < 80) return false;
+    if (isTruncatedPreview(raw)) return false;
+    if (options?.detail) return body.length >= 120;
+    return body.length >= 160;
   }
 
   function cardSkillTags(card) {
@@ -365,12 +418,14 @@
         text: clean(text, MAX_TEXT),
         url: link ? String(link.href || '') : '',
         complete: listingCompleteness(text),
+        truncated: isTruncatedPreview(text),
         skillTags: cardSkillTags(card),
         budget: rateFromListing(text),
         location: locationFromListing(text),
         top: rect.top,
         left: rect.left,
-        selected: card.matches('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')
+        selected: card.matches('[aria-selected="true"], [aria-current="true"], [data-selected="true"], [data-selected="true"]')
+          || card.getAttribute('data-selected') === 'true'
           || Boolean(card.querySelector('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')),
       });
       if (found.length >= 12) break;
@@ -394,9 +449,37 @@
     }));
   }
 
-  function selectPrimaryListing(listings) {
+  function visibleArea(el) {
+    const view = el?.ownerDocument?.defaultView;
+    const rect = el?.getBoundingClientRect?.();
+    if (!rect || !view) return 0;
+    const width = Math.max(0, Math.min(rect.right, view.innerWidth || 0) - Math.max(rect.left, 0));
+    const height = Math.max(0, Math.min(rect.bottom, view.innerHeight || 0) - Math.max(rect.top, 0));
+    return width * height;
+  }
+
+  function matchListing(listings, hints) {
+    const id = clean(hints?.id || '', 80).toLowerCase();
+    const title = clean(hints?.title || '', 160).toLowerCase();
+    const url = String(hints?.url || '');
+    const jobId = jobIdFromUrl(url) || jobIdFromUrl(hints?.pageUrl || '');
+    return listings.find((item) => id && String(item.id || '').toLowerCase() === id)
+      || listings.find((item) => jobId && (`${item.url} ${item.id}`.toLowerCase().includes(jobId)))
+      || listings.find((item) => title && String(item.title || '').toLowerCase() === title)
+      || listings.find((item) => title && String(item.title || '').toLowerCase().includes(title))
+      || null;
+  }
+
+  function selectPrimaryListing(listings, doc) {
     if (!listings.length) return null;
-    return listings.find((item) => item.selected) || [...listings].sort((a, b) => (a.top - b.top) || (a.left - b.left))[0];
+    const tracked = doc ? trackedListing(doc) : null;
+    const fromTrack = tracked ? matchListing(listings, tracked) : null;
+    if (fromTrack) return fromTrack;
+    const fromUrl = doc ? matchListing(listings, { pageUrl: String(doc.location?.href || '') }) : null;
+    if (fromUrl && jobIdFromUrl(String(doc.location?.href || ''))) return fromUrl;
+    const selected = listings.find((item) => item.selected);
+    if (selected) return selected;
+    return [...listings].sort((a, b) => (visibleArea(b.el) - visibleArea(a.el)) || (a.top - b.top) || (a.left - b.left))[0];
   }
 
   function isFeedContext(listings, detailNode) {
@@ -481,51 +564,63 @@
       return { pageType: 'business', kind: 'business', discarded: false, reason: '', status: '' };
     }
     if (String(text || '').replace(/\s+/g, ' ').trim().length >= 80) {
-      return { pageType: 'general', kind: 'other', discarded: false, reason: '', status: 'No analyzable content found.' };
+      return { pageType: 'general', kind: 'other', discarded: false, reason: '', status: '' };
     }
     return { pageType: 'unsupported', kind: 'job', discarded: true, reason: 'insufficient', status: 'No analyzable content found.' };
+  }
+
+  function detailHeading(node) {
+    return clean(
+      node?.querySelector?.('h1, [data-test="job-title"], h2')?.innerText
+        || node?.querySelector?.('h1, h2')?.innerText
+        || '',
+      180,
+    );
   }
 
   function findDetailRoot(doc, listings) {
     const host = hostOf(String(doc.location?.href || ''));
     const candidates = Array.from(doc.querySelectorAll(detailSelectors(host).join(',')))
-      .filter((el) => inFlow(el, true) && visibleText(el).length >= 120);
-    for (const el of candidates) {
-      const nestedCards = listings.filter((item) => el.contains(item.el)).length;
+      .filter((el) => inFlow(el, true) && visibleText(el).length >= 120)
+      .filter((el) => !isListingCard(el) && !el.closest?.('[data-test="job-tile"], [data-job-id].job-tile, article.job-tile'));
+    const ranked = candidates
+      .map((el) => ({ el, text: visibleText(el), title: detailHeading(el) }))
+      .filter((item) => item.text.length >= 120)
+      .sort((a, b) => b.text.length - a.text.length);
+    for (const item of ranked) {
+      const nestedCards = listings.filter((listing) => item.el.contains(listing.el)).length;
       if (nestedCards >= 2) continue;
-      if (listingCompleteness(visibleText(el))) return el;
-      if (nestedCards <= 1 && visibleText(el).length >= 180) return el;
+      if (listingCompleteness(item.text, { detail: true }) || item.text.length >= 180) return item.el;
     }
-    return null;
+    return ranked[0]?.el || null;
   }
 
   function fingerprintPage(doc) {
+    installListingTracker(doc);
     const pageUrl = String(doc.location?.href || '');
     const listings = collectListingNodes(doc);
-    const primary = selectPrimaryListing(listings);
     const detail = findDetailRoot(doc, listings);
+    const detailTitle = detailHeading(detail);
+    const primary = matchListing(listings, { title: detailTitle, pageUrl })
+      || selectPrimaryListing(listings, doc);
     const rootNode = detail || primary?.el || pickRoot(doc);
     const heading = clean(
-      primary?.title
+      detailTitle
+        || primary?.title
         || rootNode?.querySelector?.('h1, h2, [data-test="job-title"]')?.innerText
         || doc.querySelector('h1')?.innerText
         || '',
       180,
     );
-    const selected = clean(
-      listings.find((item) => item.selected)?.title
-        || doc.querySelector('[aria-selected="true"], [aria-current="true"], [data-selected="true"]')?.innerText
-        || '',
-      180,
-    );
-    const listingId = clean(primary?.id || '', 80);
+    const tracked = trackedListing(doc);
+    const listingId = clean(primary?.id || tracked?.id || '', 80);
     const text = visibleText(rootNode).slice(0, 2500);
     return {
       pageUrl,
       pageTitle: clean(doc.title, 180),
       listingId,
       listingTitle: heading,
-      hash: hashText(`${pageUrl}|${listingId}|${heading}|${selected}|${text}`),
+      hash: hashText(`${pageUrl}|${listingId}|${heading}|${tracked?.id || ''}|${text}`),
       extractedAt: Date.now(),
     };
   }
@@ -645,6 +740,7 @@
   }
 
   function extractPage(doc) {
+    installListingTracker(doc);
     const pageUrl = String(doc.location?.href || '');
     const pageTitle = clean(doc.title, 180);
     const host = hostOf(pageUrl);
@@ -658,7 +754,9 @@
     const opportunities = collectOpportunities(doc);
     const detailRoot = findDetailRoot(doc, listingNodes);
     const feedContext = isFeedContext(listingNodes, detailRoot);
-    const primary = selectPrimaryListing(listingNodes);
+    const detailTitle = detailHeading(detailRoot);
+    const primary = matchListing(listingNodes, { title: detailTitle, pageUrl })
+      || selectPrimaryListing(listingNodes, doc);
     let extracted;
     let listingSource = 'page';
     let listingComplete = true;
@@ -666,20 +764,24 @@
 
     if (detailRoot && !feedContext) {
       listingSource = 'detail';
-      const matched = listingNodes.find((item) => detailRoot.contains(item.el)) || primary;
-      selectedListing = matched ? {
-        id: matched.id,
-        title: matched.title,
-        url: matched.url,
-        complete: matched.complete || listingCompleteness(visibleText(detailRoot)),
-      } : null;
+      const matched = listingNodes.find((item) => detailRoot.contains(item.el))
+        || matchListing(listingNodes, { title: detailTitle, pageUrl })
+        || primary;
       extracted = extractFromNode(doc, detailRoot, {
         structured,
         organization,
-        forcedTitle: matched?.title || '',
+        forcedTitle: detailTitle || matched?.title || '',
         skillTags: matched?.skillTags || [],
+        forcedBudget: matched && detailTitle && matched.title === detailTitle ? matched.budget : '',
+        forcedLocation: matched && detailTitle && matched.title === detailTitle ? matched.location : '',
       });
-      listingComplete = listingCompleteness(extracted.description);
+      listingComplete = listingCompleteness(extracted.description, { detail: true });
+      selectedListing = {
+        id: matched?.id || listingKey({ title: extracted.title, url: pageUrl }),
+        title: extracted.title || matched?.title || detailTitle,
+        url: matched?.url || pageUrl,
+        complete: listingComplete,
+      };
     } else if (feedContext && primary) {
       listingSource = 'feed-preview';
       listingComplete = primary.complete;
@@ -738,7 +840,7 @@
           extracted = extractFromNode(doc, shell, { structured, organization });
         }
       }
-      listingComplete = listingCompleteness(extracted.description);
+      listingComplete = listingCompleteness(extracted.description, { detail: listingSource === 'detail' || /\/jobs\//i.test(pageUrl) });
       if (primary) {
         selectedListing = {
           id: primary.id,
@@ -881,7 +983,10 @@
   }
 
   async function readActivePage() {
-    await revealLoadedContent(document);
+    installListingTracker(document);
+    const listings = collectListingNodes(document);
+    const detail = findDetailRoot(document, listings);
+    if (!isFeedContext(listings, detail)) await revealLoadedContent(document);
     const started = fingerprintPage(document);
     let latest = extractPage(document);
     for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -938,5 +1043,6 @@
   root.SovereignExtract = api;
   root.sovereignReadActivePage = readActivePage;
   root.sovereignFingerprintPage = () => fingerprintPage(document);
+  if (typeof document !== 'undefined') installListingTracker(document);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

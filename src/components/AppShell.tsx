@@ -186,6 +186,7 @@ const AppShellFrame = memo(({ children, user, plan = 'free', creditsBalance = 0,
   const navItems = [
     { to: '/dashboard', label: txt.dashboard, icon: LayoutDashboard },
     { to: '/pipeline', label: txt.pipeline, icon: Briefcase },
+    { to: '/opportunities', label: 'Opportunities', icon: Target },
     { to: '/apply-queue', label: txt.applyQueue, icon: Target },
     { to: '/proposals', label: txt.history, icon: FileText },
     { to: '/cv-builder', label: txt.cvBuilder, icon: FileText },

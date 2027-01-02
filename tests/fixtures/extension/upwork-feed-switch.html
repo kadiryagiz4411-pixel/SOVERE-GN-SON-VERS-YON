@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Find Work | Upwork</title>
+    <style>
+      body { margin: 0; font: 16px/1.4 sans-serif; }
+      main { min-height: 1400px; padding: 16px; }
+      .job-tile { display: block; width: 640px; min-height: 180px; margin: 0 0 18px; padding: 12px; border: 1px solid #ccc; }
+      #detail {
+        display: none;
+        position: fixed;
+        top: 24px;
+        right: 16px;
+        width: 480px;
+        height: 620px;
+        overflow: auto;
+        background: #fff;
+        border: 1px solid #999;
+        padding: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Find work</h1>
+      <article class="job-tile" data-test="job-tile" data-job-id="job-a" data-ev-sublocation="job_tile">
+        <h2 data-test="job-title"><a href="/jobs/~aaa111">Listing A Word Game Russian</a></h2>
+        <p>Hourly: $10.00 – $15.00</p>
+        <p>Client location: Turkey</p>
+        <p>We are seeking a Russian-speaking freelancer to play test our word game. Identifying bugs and UX feedback are required.</p>
+        <p>more</p>
+      </article>
+      <article class="job-tile" data-test="job-tile" data-job-id="job-b" data-ev-sublocation="job_tile">
+        <h2 data-test="job-title"><a href="/jobs/~bbb222">Listing B UGC creator Turkish</a></h2>
+        <p>Fixed-price: $120</p>
+        <p>Client location: Greece</p>
+        <p>Looking for a Turkish-speaking UGC creator to film short product videos for social media.</p>
+        <p>more</p>
+      </article>
+      <article class="job-tile" data-test="job-tile" data-job-id="job-c" data-ev-sublocation="job_tile">
+        <h2 data-test="job-title"><a href="/jobs/~ccc333">Listing C Shopify theme fixes</a></h2>
+        <p>Hourly: $25.00 – $40.00</p>
+        <p>Client location: Canada</p>
+        <p>Need a Shopify developer to fix cart bugs and update the product template this week.</p>
+        <p>more</p>
+      </article>
+    </main>
+    <section id="detail" data-test="JobDetails" hidden></section>
+    <script>
+      const jobs = {
+        'job-a': {
+          title: 'Listing A Word Game Russian',
+          budget: 'Hourly: $10.00 – $15.00',
+          location: 'Client location: Turkey',
+          body: 'We are seeking a Russian-speaking freelancer to play test our word game. The task involves playing the game, identifying bugs, and providing feedback on the user experience. The ideal candidate should have experience in software QA and be able to communicate effectively in Russian. The project is part-time and expected to last less than a month.',
+        },
+        'job-b': {
+          title: 'Listing B UGC creator Turkish',
+          budget: 'Fixed-price: $120',
+          location: 'Client location: Greece',
+          body: 'Looking for a Turkish-speaking UGC creator to film short product videos. Responsibilities: shoot three vertical videos and deliver edited cuts. Requirements: native Turkish, on-camera presence, and basic video editing. Deliverables: three finished UGC clips.',
+        },
+        'job-c': {
+          title: 'Listing C Shopify theme fixes',
+          budget: 'Hourly: $25.00 – $40.00',
+          location: 'Client location: Canada',
+          body: 'Need a Shopify developer to repair the cart drawer and product template. Responsibilities: reproduce checkout bugs, patch Liquid templates, and verify the cart on mobile. Requirements: Shopify, Liquid, and JavaScript. Timeline: this week.',
+        },
+      };
+      window.selectListing = function selectListing(id, openDetail) {
+        document.querySelectorAll('[data-job-id]').forEach((card) => {
+          card.setAttribute('data-selected', card.getAttribute('data-job-id') === id ? 'true' : 'false');
+        });
+        const job = jobs[id];
+        const panel = document.getElementById('detail');
+        if (!openDetail || !job) {
+          panel.hidden = true;
+          panel.style.display = 'none';
+          panel.innerHTML = '';
+          return;
+        }
+        panel.hidden = false;
+        panel.style.display = 'block';
+        panel.innerHTML = `
+          <h1 data-test="job-title">${job.title}</h1>
+          <p>${job.budget}</p>
+          <p>${job.location}</p>
+          <h2>Project description</h2>
+          <p>${job.body}</p>
+        `;
+      };
+      document.querySelectorAll('[data-job-id]').forEach((card) => {
+        card.addEventListener('click', () => window.selectListing(card.getAttribute('data-job-id'), true));
+      });
+    </script>
+  </body>
+</html>

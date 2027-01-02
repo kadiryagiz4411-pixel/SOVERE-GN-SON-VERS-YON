@@ -81,6 +81,7 @@ const Reviews = lazy(() => import("./pages/Reviews"));
 const CVBuilder = lazy(() => import("./pages/CVBuilder"));
 const ApplicationPipeline = lazy(() => import("./pages/ApplicationPipeline"));
 const ApplyQueue = lazy(() => import("./pages/ApplyQueue"));
+const Opportunities = lazy(() => import("./pages/Opportunities"));
 const Organization = lazy(() => import("./pages/Organization"));
 const B2BDashboard = lazy(() => import("./pages/B2BDashboard"));
 const TalentPool = lazy(() => import("./pages/TalentPool"));
@@ -117,6 +118,7 @@ const ProposalTemplatePage = lazy(() => import("./pages/seo/LanguageSEOPages").t
 const AcceptanceRatePage = lazy(() => import("./pages/seo/AcceptanceRatePage").then(m => ({ default: m.AcceptanceRatePage })));
 const FitScoreChecker = lazy(() => import("./pages/FitScoreChecker"));
 const CvJobMatch = lazy(() => import("./pages/CvJobMatch"));
+const AcquisitionPage = lazy(() => import("./pages/AcquisitionPage"));
 const ProposalsForPage = lazy(() => import("./pages/seo/ProposalsForPage"));
 const ToolsDirectory = lazy(() => import("./pages/ToolsDirectory"));
 const SharedReportPage = lazy(() => import("./pages/SharedReportPage"));
@@ -327,6 +329,7 @@ const AppRoutes = () => (
       <Route path="/buy/*" element={<Navigate to="/pricing" replace />} />
       <Route path="/redeem" element={<Navigate to="/pricing" replace />} />
       <Route path="/pipeline" element={<ProtectedRoute><ApplicationPipeline /></ProtectedRoute>} />
+      <Route path="/opportunities" element={<ProtectedRoute><Opportunities /></ProtectedRoute>} />
       <Route path="/b2b" element={<ProtectedRoute><B2BDashboard /></ProtectedRoute>} />
       <Route path="/b2b/talent-pool" element={<ProtectedRoute><TalentPool /></ProtectedRoute>} />
       <Route element={<ProtectedRoute allowGuest><AppShellLayout /></ProtectedRoute>}>
@@ -358,7 +361,14 @@ const AppRoutes = () => (
       <Route path="/ref" element={<Navigate to="/" replace />} />
       <Route path="/fit-score" element={<FitScoreChecker />} />
       <Route path="/cv-job-match" element={<CvJobMatch />} />
-      <Route path="/proposal-checker" element={<FitScoreChecker />} />
+      <Route path="/proposal-checker" element={<AcquisitionPage />} />
+      <Route path="/freelance-jobs" element={<AcquisitionPage />} />
+      <Route path="/upwork-proposal-guide" element={<AcquisitionPage />} />
+      <Route path="/upwork-proposal-checker" element={<AcquisitionPage />} />
+      <Route path="/fiverr-gig-optimizer" element={<AcquisitionPage />} />
+      <Route path="/fiverr-gig-description-guide" element={<AcquisitionPage />} />
+      <Route path="/freelance-application-tracker" element={<AcquisitionPage />} />
+      <Route path="/freelance-job-application-guide" element={<AcquisitionPage />} />
       <Route path="/proposals-for" element={<ProposalsForPage />} />
       <Route path="/proposals-for/:slug" element={<ProposalsForPage />} />
       <Route path="/affiliates" element={<Navigate to="/" replace />} />

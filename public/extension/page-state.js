@@ -61,7 +61,9 @@
       return {
         state: 'insufficient',
         pageType: pageType === 'unsupported' ? 'general' : pageType,
-        reason: 'The page was read, but there is not enough opportunity text. Open the actual job or project page, or refresh and read again.',
+        reason: pageType === 'general'
+          ? 'This page was read, but there is not enough readable text to analyze. Open a fuller page, or paste the content you want reviewed.'
+          : 'The page was read, but there is not enough opportunity text. Open the actual job or project page, or refresh and read again.',
       };
     }
     if (pageType === 'cv') {
@@ -74,10 +76,18 @@
       return { state: 'extracted', pageType: 'sovereign', reason: '' };
     }
     if (pageType === 'general') {
+      const readable = text.replace(/\s+/g, ' ').trim();
+      if (readable.length < 120) {
+        return {
+          state: 'insufficient',
+          pageType: 'general',
+          reason: 'This page was read, but there is not enough readable text to analyze. Open a fuller page, or paste the content you want reviewed.',
+        };
+      }
       return {
-        state: 'general',
+        state: 'extracted',
         pageType: 'general',
-        reason: 'No analyzable content found. This page is not a job, freelance project, CV, or company page.',
+        reason: '',
       };
     }
     if (pageType === 'job' || pageType === 'freelance' || pageType === 'upwork') {
@@ -119,8 +129,19 @@
         reason: 'This is a feed preview. Open the individual listing or its detail panel, then read again before generating.',
       };
     }
-    if (String(scan.description || '').trim().length < 120) {
+    const description = String(scan.description || '').replace(/\s+/g, ' ').trim();
+    if (description.length < 120) {
       return { ok: false, reason: 'The selected listing does not have enough description text yet.' };
+    }
+    if (/(?:^|\n)\s*(?:more|see more|read more)\s*$/i.test(String(scan.description || '')) || /(?:\.\.\.|…)\s*$/.test(description)) {
+      return { ok: false, reason: 'The selected listing is still a truncated preview. Open the full listing before generating.' };
+    }
+    const words = description.split(' ').filter((word) => word.length >= 3);
+    if (words.length < 18) {
+      return { ok: false, reason: 'The selected listing does not contain enough distinct job or project detail yet.' };
+    }
+    if (!String(scan.listingId || scan.selectedListing?.id || scan.title || '').trim()) {
+      return { ok: false, reason: 'The current listing identity is missing. Read the selected listing again before generating.' };
     }
     if (scan.state !== 'extracted') {
       return { ok: false, reason: scan.stateLabel || 'The selected listing is not ready for generation.' };
@@ -253,6 +274,51 @@
     return { action: 'need-click', origins };
   }
 
+  function splitCvBlocks(text) {
+    const clean = String(text || '').replace(/\r/g, '').trim();
+    if (clean.length < 80) {
+      return { blocks: [], uncertain: false, reason: 'No readable CV text was found.' };
+    }
+    const heading = /(?:^|\n)\s*(?:curriculum vitae|résumé|resume|cv)\s*(?:[-–:]|\bof\b)?\s*([A-Z][^\n]{1,80})?\s*(?=\n)/gi;
+    const candidateHeading = /(?:^|\n)\s*(?:candidate|applicant)\s*(?:\#?\d+|[:\-–]\s*[A-Z][^\n]{1,60})\s*(?=\n)/gi;
+    const markers = [];
+    for (const pattern of [heading, candidateHeading]) {
+      pattern.lastIndex = 0;
+      let match = pattern.exec(clean);
+      while (match) {
+        markers.push({ index: match.index + (match[0].startsWith('\n') ? 1 : 0), label: match[0].trim() });
+        match = pattern.exec(clean);
+      }
+    }
+    markers.sort((a, b) => a.index - b.index);
+    const unique = [];
+    for (const marker of markers) {
+      if (!unique.length || marker.index - unique[unique.length - 1].index >= 80) unique.push(marker);
+    }
+    if (unique.length < 2) {
+      return {
+        blocks: [{ name: 'CV 1', text: clean.slice(0, 12000) }],
+        uncertain: false,
+        reason: '',
+      };
+    }
+    const blocks = unique.map((marker, index) => {
+      const end = index + 1 < unique.length ? unique[index + 1].index : clean.length;
+      return {
+        name: marker.label.slice(0, 80) || `CV ${index + 1}`,
+        text: clean.slice(marker.index, end).trim().slice(0, 12000),
+      };
+    }).filter((block) => block.text.length >= 80);
+    if (blocks.length < 2) {
+      return {
+        blocks: [{ name: 'CV 1', text: clean.slice(0, 12000) }],
+        uncertain: true,
+        reason: 'Possible CV boundaries were found, but they were not reliable enough to separate candidates. Review the original page or upload clearer files.',
+      };
+    }
+    return { blocks, uncertain: false, reason: '' };
+  }
+
   function actionsForPageType(pageType) {
     if (pageType === 'job') {
       return ['create-cv', 'create-application', 'match-cv', 'save', 'queue'];
@@ -286,6 +352,7 @@
     pageTypeOf,
     supportFromScan,
     generationEligibility,
+    splitCvBlocks,
     structuredHints,
     matchReadiness,
     evidenceFromCv,
